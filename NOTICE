@@ -1,0 +1,68 @@
+TENSORA 3D Studio
+Copyright 2026 DOGMA-Js (TENSORA 3D Studio Contributors)
+
+TENSORA 3D Studio by CHIEFLEE is independently developed.
+It uses Google GNM. Google LLC does not sponsor or endorse this project.
+Original Studio code and documentation are offered under the TENSORA 3D Studio
+Community License v1.1 (LICENSE). See OUTPUT-LICENSE.md for your exports and
+COMMERCIAL.md for separate commercial terms. Third-party material retains
+its own terms. See THIRD-PARTY-NOTICES.md and docs/dependencies.md for the
+component inventory and the separate treatment of example media and inputs.
+
+Google GNM
+----------
+Copyright 2026 Google LLC. Apache License 2.0 (LICENSES/Apache-2.0.txt).
+engine/fit_one.py adapts the single-image example from Google GNM. Studio reads
+local checkpoints and retains geometry and fit statistics for texture export.
+https://github.com/google/GNM/blob/69a73d4e70c0daacdb2af9e71cc8e52260868781/gnm/prediction/examples/fit_gnm_to_image.py
+
+Viewer, icons and fonts
+-----------------------
+Three.js 0.187.0 and its add-ons use the MIT License.
+The full notice is at the top of static/viewport/index.js. The UUID helper
+credits Jeff Ward. See docs/dependencies-notices.txt for the MIT terms.
+
+Lucide icons use the ISC License. Icons derived from Feather also carry the
+MIT notice. See static/Lucide-LICENSE and docs/dependencies-notices.txt.
+
+Manrope and Noto Sans KR use the SIL Open Font License 1.1.
+Manrope: Copyright 2019 The Manrope Project Authors.
+Noto Sans KR: (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font
+Name 'Source'. See static/files/Manrope-LICENSE and static/files/Noto-LICENSE.
+
+Optional MCP server
+-------------------
+mcp/server.mjs includes @modelcontextprotocol/sdk, zod, ajv, ajv-formats,
+fast-deep-equal and json-schema-traverse (MIT), zod-to-json-schema (ISC)
+and fast-uri (BSD-3-Clause). See mcp/NOTICES.txt for the license texts.
+Keep the Stack Overflow credits in mcp/NOTICES.txt with the bundle. They
+identify specific validation snippets and their CC BY-SA 2.5 or 3.0 terms.
+The Community License does not add restrictions to those materials.
+See docs/dependencies-notices.txt for additional credits and build helpers.
+
+Expression demo
+---------------
+Tears of Steel (2012) (CC) Blender Foundation | mango.blender.org
+https://mango.blender.org/sharing/
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+For the speech sequence in docs/media/clean-expressions.mp4, we tracked
+facial movement across 55 frames, smoothed and adjusted the values, and
+applied them to three synthetic characters. The demo includes no footage
+or audio from the film. Blender Foundation does not sponsor or endorse
+this project. See docs/dependencies.md for the separate preset credits.
+
+Separate downloads
+------------------
+The Google GNM package and the other Python distributions are installed
+separately. setup_models.py downloads eight files from the following model
+repositories. Their model cards identify Apache License 2.0 for the weights.
+https://huggingface.co/google/gnm-v4
+https://huggingface.co/google/gmr-v4
+https://huggingface.co/google/glr-v4
+
+Google GNM separately credits Salvador Medina (2022) for tongue animation
+meshes under MIT. See docs/dependencies-notices.txt for the original notice
+and docs/dependencies.md for when to carry it with a redistribution.
+
+See docs/dependencies.md for versioned inventories, model revisions and
+redistribution considerations. This notice does not change any license.

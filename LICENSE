@@ -1,0 +1,122 @@
+TENSORA 3D Studio Community License
+Version 1.1
+
+Copyright 2026 DOGMA-Js (TENSORA 3D Studio Contributors)
+
+1. Scope
+
+This is a source-available license. "We" means the copyright holders
+licensing their work under these terms. "You" means the individual or
+legal entity exercising the rights below. "Studio" means the original
+TENSORA 3D Studio code and documentation offered under this license,
+including its portions of builds, copies, ports and modified versions.
+
+Separate notices control third-party material, including Google GNM,
+engine/fit_one.py, libraries, model files, icons and fonts. See NOTICE
+and THIRD-PARTY-NOTICES.md. This license does not restrict independent
+implementations or rights you hold under other licenses, including a
+license validly obtained for an earlier copy. It grants no trademark
+rights except to identify the project and preserve required credits.
+
+The example media in docs/media are separate from Studio. To the extent
+we hold the rights, you may display them with the documentation and keep
+them in copies shared under section 4. No standalone asset license is
+granted. See OUTPUT-LICENSE.md for exports you create.
+
+2. Community rights
+
+If you meet these terms, we grant you a worldwide, non-exclusive,
+royalty-free license to use, run, study, copy and modify Studio for
+personal use, research, education and internal work, including inside a
+commercial business. You may run it on your own infrastructure and give
+employees and contractors access solely for your internal work. You are
+responsible for their compliance while acting for you.
+
+You may use Studio to create and sell finished work, including editable
+models, for yourself or clients. You may charge for training, consulting,
+installation and custom development for a user who has their own right
+to use Studio. Any delivery of Studio itself must comply with section 4
+or a separate commercial agreement. An instructor may demonstrate Studio
+and link to a copy available independently on the same terms to everyone.
+Charging for instruction alone does not require a commercial license.
+
+3. Outputs
+
+Using Studio does not give us ownership of your inputs or outputs. You
+may use, modify, distribute, sell and license your outputs commercially
+under the terms in OUTPUT-LICENSE.md, incorporated into this license.
+No Studio attribution, royalty or source publication is required solely
+because you used Studio. Rights in source material and included third-party
+assets still apply. An output does not include Studio code, a
+copy of Studio or access to its functionality.
+
+4. Sharing Studio
+
+You may distribute Studio, including modified versions, free of charge
+for noncommercial purposes. Public community forks are allowed. A copy
+or access supplied as a benefit of payment falls under section 5. Include
+this LICENSE, OUTPUT-LICENSE.md, NOTICE, THIRD-PARTY-NOTICES.md and the
+applicable component licenses and notices with each copy. Keep copyright
+and attribution notices intact. Identify modified files and describe your
+changes. Provide the Studio portions under these same terms. Do not imply
+that your version is official or endorsed by the original authors.
+
+5. Commercial agreements
+
+A separate written license from the authorized rights holder is required
+before you do any of the following, directly or through an intermediary:
+
+- Sell, rent, sublicense for payment or otherwise commercially distribute
+  Studio, including a rebranded version, bundle or paid download.
+- Offer third parties access to Studio's fitting, editing, generation or
+  export functions as a commercial service, including a hosted interface,
+  automated upload-to-model service, API or white-label deployment.
+- Incorporate Studio in a commercial product or service supplied to
+  others so that its users can invoke those functions, even if Studio
+  runs only on your servers or is included at no separate charge.
+- Offer a public service that gives users access to those functions
+  and earns advertising or affiliate revenue from that access, uses it
+  to solicit sales leads, or sells or otherwise monetizes user data,
+  even when users pay nothing.
+- Supply a copy of Studio or access to its functions as a benefit of a
+  paid course, membership, subscription or other paid bundle, even if
+  you assign no separate price to Studio.
+
+These limits apply to modified copies and to services that expose the
+functions indirectly. A free tier of a commercial service is covered.
+A client may commission and receive a model under section 2 without
+receiving access to Studio. Optional donations that do not buy access,
+features or a license are allowed. Sponsorship is not a commercial
+license. A tutorial, a gallery of finished work or a link to the freely
+available project alone does not give users access to a hosted Studio
+service. See COMMERCIAL.md for examples and how to request terms.
+
+6. Duration
+
+This license applies to the copy with which it is supplied. It has no
+scheduled conversion to another license. It terminates automatically if
+you breach its conditions. If you cure the breach within 30 days of
+first receiving written notice, your license is reinstated on cure.
+Reinstatement does not erase liability for prior violations. Termination
+does not revoke rights already granted in compliant outputs or affect
+the independent rights of recipients who comply with this license.
+
+7. Warranty and liability
+
+To the extent permitted by applicable law, Studio is provided "as is"
+without warranties of any kind, including merchantability, fitness for
+a particular purpose and non-infringement. To that same extent, the
+authors and contributors will not be liable for damages arising from
+Studio or its use. Nothing in these terms limits rights or remedies
+that applicable law does not allow the parties to exclude.
+
+8. Governing law and venue
+
+The laws of the Republic of Korea govern this license. To the extent
+the parties can validly agree in writing on an exclusive forum for a
+dispute arising from this license, the Seoul Central District Court
+shall have exclusive jurisdiction at first instance. This choice does
+not limit mandatory rules of law, consumer protections or rights to
+bring or defend a claim in another court under mandatory law. Where
+this choice of court is ineffective, applicable jurisdiction rules
+determine the competent court.

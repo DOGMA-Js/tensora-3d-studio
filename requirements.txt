@@ -1,0 +1,17 @@
+# Tested on 64-bit CPython 3.12. Verify the upstream source by commit and SHA-256.
+# Use a fresh virtual environment. No model files are installed by pip.
+google-gnm[predict] @ https://codeload.github.com/google/GNM/zip/69a73d4e70c0daacdb2af9e71cc8e52260868781#sha256=42b7f149c191358ca7953a3942091f83320c54cc85c29f465bae8da7a242b5ea
+numpy==2.5.5
+scipy==1.18.1
+opencv-python==5.1.0.95
+pillow==13.0.0
+trimesh==5.2.6
+jax==0.12.2
+jaxlib==0.12.2
+tensorflow==2.22.0
+ai-edge-litert==2.5.0
+optax==0.2.9
+chex==0.1.92
+
+# Only setup_models.py needs the Hugging Face client for downloads.
+huggingface-hub==2.8.0

@@ -1,0 +1,186 @@
+"""Bounded edits on native GNM vertex IDs. Preserve the original UV and index buffers."""
+import io
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from scipy.sparse import coo_matrix
+from .rig import Pack, correspondence, require
+from .runtime import BODY, HEAD
+
+FACE = {'noseProjection':5, 'noseWidth':4, 'lipProjection':3, 'lipWidth':4,
+        'lipFullness':2, 'chinLength':6, 'chinProjection':5, 'jawWidth':5,
+        'cheekWidth':4, 'browHeight':3, 'earSpread':5}
+TORSO = {'shoulderWidth':12,'waistWidth':12,'hipWidth':10,'chestDepth':10,
+         'upperArmRadius':5,'thighRadius':7,'calfRadius':5}
+FINISH = {'smoothFace':100,'smoothBody':100,'shadowLift':25,'brightness':15}
+LIMITS = {**FACE, **TORSO, **FINISH}
+
+def validate_edits(values, mode):
+    require(type(values) is dict and 0<len(values)<=10, 'Choose 1–10 adjustments.')
+    for key,value in values.items():
+        require(key in LIMITS and (mode=='body' or key not in TORSO and key!='smoothBody'),
+                'Unsupported control for this mesh.')
+        minimum=0 if key in ('smoothFace','smoothBody','shadowLift') else -LIMITS[key]
+        require(type(value) in (float,int) and minimum<=value<=LIMITS[key],
+                'Adjustment outside the supported range.')
+    require(any(values.values()),'Choose a non-zero adjustment.')
+
+def blend(x,lo,hi):
+    w=np.clip((x-lo)/(hi-lo),0.,1.)
+    return w*w*(3-2*w)
+
+def normals(v,tri):
+    a,b,c=v[tri].transpose(1,0,2)
+    return np.cross(b-a,c-a)
+
+def sculpt(vertices,tri,g,mode,values):
+    # Positions are in metres. Use the subject's own lip, brow and ear anchors
+    # rather than using a fixed height in the studio camera.
+    v=vertices.astype('f8')*1000
+    x,y,z=v.T
+    ax=np.abs(x)
+    sx=np.tanh(x/12)
+    skin=g['skin_exterior']
+    head=g['head'] if mode=='body' else np.ones(len(v),bool)
+    nose=v[g['nose_region']]
+    lips=v[g['upper_lip']|g['lower_lip']]
+    lip=lips.mean(0);chin=v[g['chin_region']].mean(0)
+    brows=v[g['left_brow_region'] | g['right_brow_region']].mean(0)
+    ears=v[g['ears']].mean(0)
+    tip=nose[np.argmax(nose[:,2])]
+    delta=np.zeros_like(v)
+    def bump(d,r):return np.exp(-.5*(d/r)**2)
+    def around(center,w,h,d):
+        return bump(x-center[0],w)*bump(y-center[1],h)*bump(z-center[2],d)
+    def get(key):return values.get(key,0)
+    # Continuous displacement fields also move adjacent lip and mouth vertices.
+    noseMask=around(tip,15,17,22)
+    delta[:,2]+=get('noseProjection')*noseMask
+    delta[:,0]+=get('noseWidth')*np.tanh(x/13)*around(tip,20,15,21)
+    mouth=around(lip,22,12,18)
+    delta[:,2]+=get('lipProjection')*mouth
+    delta[:,0]+=get('lipWidth')*np.tanh((x-lip[0])/17)*around(lip,30,12,21)
+    delta[:,1]+=get('lipFullness')*np.tanh((y-lip[1])/5)*mouth
+    lower=around(chin,40,19,35)
+    delta[:,1]-=get('chinLength')*lower
+    delta[:,2]+=get('chinProjection')*lower
+    delta[:,0]+=get('jawWidth')*sx*bump(ax-48,21)*bump(y-chin[1]-17,24)*bump(z-chin[2]+38,42)
+    delta[:,0]+=get('cheekWidth')*sx*bump(ax-53,20)*bump(y-lip[1]-32,22)*bump(z-lip[2]+35,32)
+    delta[:,1]+=get('browHeight')*bump(ax-32,21)*bump(y-brows[1],10)*bump(z-brows[2],24)
+    delta[:,0]+=get('earSpread')*sx*bump(y-ears[1],32)*bump(z-ears[2],23)*blend(ax,53,85)
+    delta[~head]=0
+    if mode=='body':
+        # Relative bands follow a T-pose at the reconstructed stature.
+        height=np.ptp(y);t=(y-y.min())/height;u=ax/height
+        body=skin&~head
+        trunk=body*blend(u,.195,.11)
+        delta[:,0]+=sx*trunk*(get('shoulderWidth')*bump(t-.814,.043)*blend(u,.025,.084)
+                              +get('waistWidth')*bump(t-.607,.042)
+                              +get('hipWidth')*bump(t-.507,.047))
+        delta[:,2]+=get('chestDepth')*trunk*bump(t-.719,.045)*blend(z/height,.004,.069)
+    edge=np.concatenate([tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]])
+    adj=coo_matrix((np.ones(len(edge)),(edge[:,0],edge[:,1])),shape=(len(v),len(v))).tocsr()
+    adj=adj+adj.T
+    count=np.asarray(adj.sum(axis=1)).clip(1)
+    def avg(data):return (adj@data)/count
+    areas=normals(v,tri)
+    raw=np.zeros_like(v)
+    for i in range(3):np.add.at(raw,tri[:,i],areas)
+    normal=raw/np.maximum(np.linalg.norm(raw,axis=1,keepdims=True),1e-10)
+    if mode=='body':
+        radial=(get('upperArmRadius')*bump(u-.208,.048)*bump(t-.81,.05)
+                +blend(u,.013,.04)*blend(u,.17,.112)*(
+                    get('thighRadius')*bump(t-.389,.061)+get('calfRadius')*bump(t-.178,.051)))
+        delta+=normal*(radial*body)[:,None]
+    if get('smoothFace') or get('smoothBody'):
+        # A light two-pass Taubin filter keeps the silhouette and fine features.
+        protect=g['ears']|g['upper_lip']|g['lower_lip']|g['nose_region']|g['eyes']
+        weight=np.where(head,get('smoothFace'),get('smoothBody'))/100
+        weight*=skin&~protect
+        for _ in range(2):
+            c=v+.44*(avg(v)-v)
+            c-=.45*(avg(c)-c)
+            delta+=np.clip(c-v,-.28,.28)*weight[:,None]
+    # Bound the displacement gradient per edge to avoid a crease at a mask seam.
+    for _ in range(2):delta=.8*delta+.2*avg(delta)
+    delta[np.linalg.norm(delta,axis=1)<.002]=0
+    before=np.einsum('ij,ij->i',areas,areas)
+    # Backtrack the edit if a triangle in a thin region would turn inside out.
+    step=1.
+    if np.any(delta):
+        for _ in range(9):
+            out=((v+step*delta)/1000).astype('<f4')
+            after=normals(out.astype(float)*1000,tri)
+            dot=np.einsum('ij,ij->i',areas,after)
+            if np.all(dot[before>1e-9]>.15*before[before>1e-9]):break
+            step*=.5
+        else:raise ValueError('Unsafe triangle displacement.')
+    else:out=vertices.copy()
+    require(np.isfinite(out).all())
+    movement=np.linalg.norm((out-vertices)*1000,axis=1)
+    return out,dict(moved=int(np.sum(movement>.0001)),maxShiftMm=round(float(movement.max()),4),scale=step)
+
+def tone(pack,values):
+    lift=values.get('shadowLift',0)/100
+    gain=1+values.get('brightness',0)/100
+    if lift==0 and gain==1:return False
+    # Modify the first (skin or body) atlas only. Preserve alpha and all UVs.
+    desc=pack.doc['images'][0]
+    require(desc.get('mimeType')=='image/png')
+    view=pack.doc['bufferViews'][desc['bufferView']]
+    start=view.get('byteOffset',0);end=start+view['byteLength']
+    with Image.open(io.BytesIO(pack.data[start:end]),formats=['PNG']) as im:
+        require(im.mode in ('RGB','RGBA') and im.width*im.height<=32*1024*1024)
+        lut=[round(255*min(1.,max(0.,gain*(x+lift*4*x*(1-x)**2)))) for x in (i/255 for i in range(256))]
+        updated=im.point(lut*3+(list(range(256)) if im.mode=='RGBA' else []))
+        buf=io.BytesIO();updated.save(buf,format='PNG',compress_level=3)
+    png=buf.getvalue()
+    # Keep downstream accessor alignment, even when the old PNG ended mid-word.
+    diff=len(png)-view['byteLength']
+    pad=(-diff)%4
+    pack.data[start:end]=png+bytes(pad)
+    view['byteLength']=len(png)
+    for block in pack.doc['bufferViews']:
+        if block.get('byteOffset',0)>=end:block['byteOffset']+=diff+pad
+    return True
+
+def write_copy(src,dest,mode,values):
+    validate_edits(values,mode)
+    pack=Pack(src)
+    with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
+        groups=dict(zip(ref['vertex_group_names'].tolist(),ref['vertex_groups']>.5))
+        tri=ref['triangles']
+        v,maps=correspondence(pack,mode,ref,groups)
+        changed,info=sculpt(v,tri,groups,mode,values)
+        if info['moved']:
+            n=np.zeros_like(changed)
+            raw=normals(changed,tri)
+            for i in range(3):np.add.at(n,tri[:,i],raw)
+            n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-10)
+            written=set()
+            for mesh in pack.doc['meshes']:
+                for primitive in mesh['primitives']:
+                    attrs=primitive['attributes'];key=attrs['POSITION']
+                    for field,data in [('POSITION',changed),('NORMAL',n)]:
+                        idx=attrs[field]
+                        if idx in written:continue
+                        remapped=data[maps[key]]
+                        a=pack.doc['accessors'][idx];block=pack.doc['bufferViews'][a['bufferView']]
+                        offset=block.get('byteOffset',0)+a.get('byteOffset',0)
+                        require(a['componentType']==5126 and a['count']==len(remapped) and a['type']=='VEC3')
+                        pack.data[offset:offset+remapped.nbytes]=remapped.astype('<f4').tobytes()
+                        if field=='POSITION':
+                            a.update(min=remapped.min(0).tolist(),max=remapped.max(0).tolist())
+                        written.add(idx)
+        info['textureChanged']=tone(pack,values)
+        require(info['moved'] or info['textureChanged'],'No visible change.')
+        pack.save(dest/'model.glb')
+        with (dest/'model.obj').open('x',encoding='ascii',newline='\n') as stream:
+            np.savetxt(stream,changed,fmt='v %.8f %.8f %.8f')
+            np.savetxt(stream,tri+1,fmt='f %d %d %d')
+        # Validate the saved UV-split mesh against the exact GNM topology.
+        reread=Pack(dest/'model.glb')
+        verified,_=correspondence(reread,mode,ref,groups)
+        require(np.array_equal(verified,changed))
+    return info
+

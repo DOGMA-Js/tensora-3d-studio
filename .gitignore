@@ -1,0 +1,58 @@
+# Local jobs, exports, QA artifacts & temporary scratch
+jobs/
+exports/
+qa/
+tmp/
+temp/
+before/
+samples/
+cache/
+runtime/
+models/
+
+# Large model weights & 3D outputs
+*.npz
+*.tflite
+*.glb
+*.gltf
+*.obj
+*.mtl
+*.fbx
+*.blend
+*.blend1
+
+# Python / Node / OS artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Secrets, environment files & internal work logs
+.env
+.env.*
+.npmrc
+.pypirc
+.netrc
+_netrc
+PLAN.md
+*.log
+*.err
+*.out
+
+# Runtime state, local credentials and fitting intermediates
+logs/
+.cache/
+*.npy
+*.pem
+*.p12
+*.p8
+*.pfx
+*.key
+*.safetensors
+*.onnx
+*.zip
+!/docs/media/example-c/photos.zip

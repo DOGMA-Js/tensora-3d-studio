@@ -1,0 +1,184 @@
+import * as T from 'three';
+
+const vertex = `
+  attribute float rigHighlight;
+  varying float selectedPart;
+  attribute vec4 ambientField;
+  attribute vec3 pigment;
+  varying vec4 field;
+  varying vec3 n;
+  varying vec3 tint;
+  varying vec2 texcoord;
+  uniform mat3 worldToView;
+  void main(){
+    n = normalMatrix * normal;
+    field = vec4(ambientField.x, worldToView * ambientField.yzw);
+    selectedPart=rigHighlight;
+    tint = pigment;
+    texcoord = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+  }
+`;
+const fragment = `
+  varying vec3 n;
+  varying vec3 tint;
+  varying vec2 texcoord;
+  varying vec4 field;
+  varying float selectedPart;
+  uniform sampler2D photo;
+  uniform float photographic;
+  uniform float shadowRelief;
+  uniform float eye;
+  uniform vec3 stone;
+  // Integrated illumination across a broad studio panel, softened at the terminator.
+  float panel(float x, float softness){
+    return (x + sqrt(x*x + softness)) * .5;
+  }
+  void main(){
+    vec3 N = normalize(n);
+    if(!gl_FrontFacing) N = -N;
+    vec3 L = normalize(vec3(-.66,.63,.69));
+    vec3 B = normalize(vec3(.76,.04,.64));
+    vec3 R = normalize(vec3(.70,.55,-.63));
+    vec3 H = normalize(L + vec3(0,0,1));
+    float occlusion = clamp(field.x,0.,1.);
+    float shadow = clamp(occlusion + 1.45*dot(field.yzw,L),0.,1.);
+    float sky = N.y*.5+.5;
+    float rim = pow(1.-clamp(N.z,0.,1.),3.);
+    float key = panel(dot(N,L), .053);
+    vec3 light = mix(vec3(.092,.075,.065),vec3(.181,.194,.212),sky);
+    light += vec3(.126,.148,.19) * panel(dot(N,B),.13);
+    light += vec3(.051,.041,.034) * max(-N.y,0.);
+    light += vec3(.99,.945,.88) * key * (1. - .76*shadow);
+    light += vec3(.83,.90,1.) * panel(dot(N,R),.027) * (.46 + .42*rim);
+    light += vec3(.98,.95,.92) * (.068*rim);
+    light *= pow(max(.15,1.-.90*occlusion),1.55);
+    vec3 pigmentColor = tint;
+    #ifdef WITH_TEXTURE
+      vec4 px = texture2D(photo,texcoord);
+      pigmentColor *= px.rgb;
+    #endif
+    vec3 materialColor = mix(stone, vec3(1.),photographic) * pigmentColor;
+    float ndh = max(0.,dot(N,H));
+    float sheen = (.067*pow(ndh,13.)+.026*pow(ndh,42.))*(1.-shadow);
+    vec3 c = materialColor * light * mix(1.,1.25,photographic);
+    // The portrait already carries illumination. 53% matches the soft
+    // studio reference. Only the texture material receives this control.
+    if (shadowRelief > 0.) {
+      c = materialColor * mix(light*1.25, vec3(1.), shadowRelief);
+    }
+    c += vec3(1.,.99,.96)*sheen*mix(1.,.28,photographic);
+    c += eye*vec3(.51,.55,.59)*pow(ndh,420.);
+    // Only roll off the highlights; lifting the shadows would flatten the sculpt.
+    vec3 excess = max(c-vec3(.77),vec3(0.));
+    c = min(c,vec3(.77)) + excess/(1.+excess*4.34);
+    // Fade the remaining specular and highlight rolloff at the texture-only end.
+    c = mix(c, materialColor, smoothstep(.53,1.,shadowRelief));
+    gl_FragColor = vec4(mix(c,c*vec3(1.,.52,.30)+vec3(.105,.026,.008),.69*selectedPart),1.);
+    #include <colorspace_fragment>
+  }
+`;
+const corneaVertex = `
+  varying vec3 n;
+  void main(){
+    n=normalMatrix*normal;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  }
+`;
+const corneaFragment = `
+  varying vec3 n;
+  void main(){
+    vec3 N=normalize(n);
+    vec3 d=reflect(vec3(0.,0.,-1.),N);
+    float panel = pow(max(dot(d,normalize(vec3(-.69,.82,.83))),0.),109.);
+    float strip = pow(max(dot(d,normalize(vec3(.93,.41,.37))),0.),248.);
+    float edge = pow(1.-max(N.z,0.),4.);
+    gl_FragColor = vec4(.92,.96,1., .024 + .13*edge + .75*panel + .29*strip);
+    #include <colorspace_fragment>
+  }
+`;
+
+export function describe(mesh) {
+  const original = mesh.material;
+  const label = (mesh.name + ' ' + (original.name || '')).toLowerCase();
+  return {mesh,original,label,cornea:/cornea|eye_exterior|clear.?lens/.test(label),
+    eye:/iris|eye|sclera|pupil/.test(label),oral:/tongue|mouth|gums/.test(label)};
+}
+export function prepare(item,rotation,anisotropy) {
+  const {mesh,original,label,eye,oral,cornea} = item;
+  if(cornea){
+    item.clay=item.texture=new T.ShaderMaterial({transparent:true,depthWrite:false,
+      vertexShader:corneaVertex,fragmentShader:corneaFragment});
+    return;
+  }
+  const geom=mesh.geometry, num=geom.attributes.position.count, cols=geom.attributes.color;
+  geom.setAttribute('rigHighlight',new T.BufferAttribute(new Float32Array(num),1));
+  const clay=new Float32Array(num*3), source=new Float32Array(num*3);
+  const separateEyes = /^(eyes|irises|pupils|scleras)$/i.test(original.name);
+  const legacy = cols && /gnm.?head/.test(label);
+  const base=original.color||new T.Color();
+  for(let i=0;i<num;++i){
+    const r=cols?cols.getX(i):1, g=cols?cols.getY(i):1, b=cols?cols.getZ(i):1;
+    const j=i*3;
+    source[j]=r*base.r;source[j+1]=g*base.g;source[j+2]=b*base.b;
+    // The fitted GNM vertex palette uses photo RGB values.
+    if (cols && (eye || oral)) {
+      for(let c=j;c<j+3;c++){
+        const x=source[c];
+        source[c]=x<=.04045?x/12.92:((x+.055)/1.055)**2.4;
+      }
+    }
+    let tone=oral?.31:1;
+    if (label.includes('pupil')) tone=.033;
+    else if (label.includes('iris') && (separateEyes || !original.map)) tone=.20;
+    else if (label.includes('inner eye')) tone=.27;
+    else if ((legacy || eye) && cols) {
+      // GNM's vertex palette can be exported either as UNORM8 values or linear floats.
+      if (r<.19) tone=.038;
+      else if(r<.56 && g<.39) tone=.20;
+      else if(r>.91) tone=1.085;
+    }
+    clay[j]=clay[j+1]=clay[j+2]=tone;
+  }
+  const map=original.map;
+  if(map) map.anisotropy=anisotropy;
+  const textureEyes = eye && map && !separateEyes && !label.includes('inner eye');
+  const make=(texture)=>{
+    const usePhoto = texture || textureEyes;
+    return new T.ShaderMaterial({
+      uniforms:{
+        worldToView:{value:rotation}, photographic:{value:usePhoto?1:0},
+        shadowRelief:{value:0},
+        photo:{value:usePhoto && map?map:null},eye:{value:eye?.45:0},
+        stone:{value:new T.Color(0xf7ede0)}
+      },
+      defines:usePhoto && map ? {WITH_TEXTURE:1} : {},
+      side:T.DoubleSide,vertexShader:vertex,fragmentShader:fragment,
+      polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1
+    });
+  };
+  item.clay=make(false);item.texture=make(true);
+  item.clayColor=textureEyes?source:clay;
+  item.sourceColor=source;
+  geom.setAttribute('pigment',new T.BufferAttribute(item.clayColor.slice(),3));
+  item.isPhoto=false;
+}
+export function display(item, mode) {
+  const {mesh,cornea}=item;
+  mesh.material=mode==='texture'?item.texture:item.clay;
+  mesh.visible=!(cornea && mode==='wire');
+  if(cornea) return;
+  if(item.isPhoto!==(mode==='texture')) {
+    item.isPhoto=mode==='texture';
+    const buffer=mesh.geometry.attributes.pigment;
+    buffer.array.set(item.isPhoto?item.sourceColor:item.clayColor);
+    buffer.needsUpdate=true;
+  }
+  if(mode==='wire' && !item.wire){
+    const ink=new T.MeshBasicMaterial({color:0x263438,wireframe:true,transparent:true,
+      opacity:.67,depthWrite:false,side:T.FrontSide});
+    item.wire=new T.Mesh(mesh.geometry,ink);
+    mesh.add(item.wire);
+  }
+  if(item.wire) item.wire.visible=mode==='wire';
+}

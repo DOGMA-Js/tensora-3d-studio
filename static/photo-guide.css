@@ -1,0 +1,131 @@
+/* All colours follow the Studio theme. Keep guide controls out of the main toolbar. */
+dialog.gnm-photo-guide {
+  width: min(750px, 95vw);
+  max-width: 95vw;
+  max-height: 91dvh;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.gnm-photo-guide[open] {
+  display: flex;
+  flex-direction: column;
+}
+.gnm-photo-guide .pg-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.gnm-photo-guide h2 {font-size: 19px}
+.gnm-photo-guide h3 {font-size: 16px; margin: 21px 0 6px}
+.gnm-photo-guide h4 {font-size: 13px; margin: 14px 0 7px; color: var(--hi)}
+.gnm-photo-guide .pg-close {width: 36px; height: 36px; font-size: 23px; font-weight: 500; border-radius: 50%}
+.gnm-photo-guide .pg-page {
+  padding: 19px 25px 24px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.gnm-photo-guide p {font-size: 13px; line-height: 1.65; color: var(--sub); overflow-wrap: anywhere}
+.gnm-photo-guide p + p, .gnm-photo-guide .pg-steps {margin-top: 8px}
+.gnm-photo-guide label {display: block; font-weight: 650; margin: 13px 0 6px}
+.gnm-photo-guide :is(input,textarea) {
+  display: block;
+  background: var(--ivory);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.55;
+  padding: 10px 12px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.gnm-photo-guide textarea {resize: vertical; min-height: 90px; font-size: 13px}
+.gnm-photo-guide :is(summary,textarea):focus-visible {outline: 2px solid var(--hi); outline-offset: 3px}
+.gnm-photo-guide input::placeholder {color: var(--sub); opacity: .92}
+.gnm-photo-guide .pg-actions {display: flex; gap: 9px; margin: 12px 0 6px; flex-wrap: wrap}
+.gnm-photo-guide .pg-actions button {flex: 1 1 200px; white-space: normal; min-height: 42px; height: auto; padding: 8px 13px; border-radius: 8px}
+.gnm-photo-guide .pg-outline {border: 1px solid var(--line)}
+.gnm-photo-guide summary {padding: 8px 0; font-size: 13px; font-weight: 650; color: var(--hi); cursor: pointer; width: fit-content}
+.gnm-photo-guide .pg-grid {display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px}
+.gnm-photo-guide .pg-grid button {
+  display: grid;
+  gap: 2px;
+  justify-content: start;
+  text-align: start;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  min-height: 60px;
+  padding: 9px 12px;
+  position: relative;
+}
+.gnm-photo-guide .pg-grid strong {font-weight: 680}
+.gnm-photo-guide .pg-grid span {font-size: 12px; color: var(--sub); font-weight: 500; white-space: normal}
+.gnm-photo-guide .pg-grid button::after,
+.gnm-photo-guide .pg-grid button::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  width: 8px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--hi);
+  background: var(--paper);
+}
+.gnm-photo-guide .pg-grid button::before {top: 13px; right: 15px}
+.gnm-photo-guide :is(.pg-grid button,.pg-close,.pg-outline):hover {background: var(--sand)}
+.gnm-photo-guide .pg-tips {margin-top: 19px; border-block: 1px solid var(--line); padding-block: 5px}
+.gnm-photo-guide .pg-tips summary {font-size: 14px}
+.gnm-photo-guide .pg-tips[open] {padding-bottom: 14px}
+.gnm-photo-guide .pg-limits {font-size: 12px; color: var(--hi)}
+.gnm-photo-guide .pg-status:not(:empty) {
+  border-top: 1px solid var(--line);
+  background: var(--sand);
+  color: var(--fg);
+  padding: 11px 22px;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: center;
+}
+@media (max-width: 680px) {
+  .gnm-photo-guide .pg-grid {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .gnm-photo-guide .pg-heading {padding: 9px 16px}
+  .gnm-photo-guide .pg-page {padding: 14px 16px 22px}
+  .gnm-photo-guide .pg-grid button {padding: 9px}
+  .gnm-photo-guide .pg-actions button {flex-basis: 100%}
+}
+@media (max-width: 360px) {
+  .gnm-photo-guide .pg-grid button::before, .gnm-photo-guide .pg-grid button::after {display:none}
+  .gnm-photo-guide .pg-grid button {font-size: 12px}
+}
+
+.gnm-photo-guide .pg-warning {
+  padding: 11px 14px;
+  color: var(--fg);
+  background: var(--sand);
+  border-inline-start: 3px solid var(--hi);
+  border-radius: 4px 9px 9px 4px;
+}
+dialog.gnm-photo-guide.pg-intro {width: min(486px, 92vw)}
+.pg-intro .pg-page {padding: clamp(18px, 5vw, 27px)}
+.pg-intro h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.gnm-photo-guide:lang(ko) :is(h2, p, button) {word-break: keep-all}
+.pg-intro h2 i {flex: none}
+.pg-intro h2 i svg {width: 24px; height: 24px; flex: none; color: var(--hi)}
+.pg-intro .pg-page p {font-size: 14px; text-wrap: pretty}
+.pg-intro .pg-page .pg-warning {margin-top: 15px; font-size: 13px}
+.pg-intro .pg-actions {margin: 21px 0 0}
+.pg-intro .pg-actions button {flex: 1 1 145px}
