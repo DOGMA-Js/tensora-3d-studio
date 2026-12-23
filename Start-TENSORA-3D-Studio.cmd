@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0" || exit /b 1
-title TENSORA 3D Studio 1.0 by CHIEFLEE
+title TENSORA 3D Studio 1.0.1 by CHIEFLEE
 if not exist "studio.py" goto extract
 if not exist "engine\runtime.py" goto extract
 if not exist "static\index.html" goto extract

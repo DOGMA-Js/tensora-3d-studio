@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="studio" content="{{STUDIO_KEY}}"><link rel="icon" href="/static/mark.svg">
 <script src="/static/theme.js"></script>
-<title>TENSORA 3D Studio 1.0 by CHIEFLEE · 3D 메시 작업실</title>
+<title>TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D 메시 작업실</title>
 <link rel="stylesheet" href="/static/fonts.css"><link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/review.css"><link rel="stylesheet" href="/static/photo-guide.css"><script type="module" src="/static/app.js"></script></head>
 <body>
@@ -148,12 +148,12 @@
     <div class="between"><label for="shadowRange">그림자 완화</label><output id="shadowValue" for="shadowRange">0%</output></div>
     <input type="range" id="shadowRange" min="0" max="100" step="1" value="0" aria-describedby="shadowHint">
     <div class="between"><span>기본 조명</span><button id="shadowPreset">추천 53%</button><span>원본 색상</span></div>
-    <p id="shadowHint">미리보기 조명만 바뀝니다. 내보낸 파일에는 원본 텍스처가 유지됩니다.</p>
+    <p id="shadowHint">미리보기와 Blender 저장에 적용됩니다. GLB 원본 텍스처는 그대로 유지됩니다.</p>
    </section>
   </div>
   <button id="save" class="dark" aria-label="내보내기" aria-expanded="false"><i data-i="Download"></i><span>내보내기</span><i data-i="ChevronDown"></i></button>
  </div>
- <div id="downloads" class="popover" hidden><button data-export="rig"><i data-i="PersonStanding"></i><div>리깅 GLB<small>포즈 · 표정 · 스키닝 포함</small></div><i data-i="Download"></i></button><button data-export="glb"><i data-i="Box"></i><div>GLB<small>메시와 재질 · 텍스처 포함</small></div><i data-i="Download"></i></button><button data-export="obj"><i data-i="FileBox"></i><div>OBJ<small>편집용 메시 · 형상만</small></div><i data-i="Download"></i></button></div>
+ <div id="downloads" class="popover" hidden><button data-export="rig"><i data-i="PersonStanding"></i><div>리깅 GLB<small>포즈 · 표정 · 스키닝 포함</small></div><i data-i="Download"></i></button><button data-export="blend"><i data-i="Box"></i><div>Blender · Studio Look<small>조형실 재질과 리깅 · .blend</small></div><i data-i="Download"></i></button><button data-export="glb"><i data-i="Box"></i><div>GLB<small>메시와 재질 · 텍스처 포함</small></div><i data-i="Download"></i></button><button data-export="obj"><i data-i="FileBox"></i><div>OBJ<small>편집용 메시 · 형상만</small></div><i data-i="Download"></i></button><button id="lookKit"><i data-i="Download"></i><div>Unity · Blender<small>기존 GLB용 재질 도구 · ZIP</small></div></button></div>
  <div id="titleplate"><div><span class="tag" id="kind">예시</span><strong id="modelTitle">얼굴 메시</strong></div><span id="dimensions"></span></div>
  <div class="tools toolbar" aria-label="카메라 도구">
   <button id="fit" title="화면에 맞춤 (F)" aria-label="화면에 맞춤"><i data-i="Scan"></i></button>

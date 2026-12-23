@@ -2,7 +2,7 @@
   "name": "tensora-3d-studio",
   "author": "CHIEFLEE",
   "description": "TENSORA 3D Studio — High-res 3D Mesh, Skeleton & Expression Studio (Unofficial GNM Edition)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",

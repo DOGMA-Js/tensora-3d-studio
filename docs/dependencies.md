@@ -2,7 +2,7 @@
 
 [Studio license](../LICENSE) · [Notices](../NOTICE) · [Third-party terms](../THIRD-PARTY-NOTICES.md) · [Python packages](dependencies-python.md) · [JavaScript packages](dependencies-node.md) · [Additional notices](dependencies-notices.txt)
 
-TENSORA 3D Studio 1.0 distributes source code, two prebuilt JavaScript files, icons, fonts, expression presets and example media. Users install the Python environment and download models separately. Use the [source release check and offline packaging checklist](distribution.md) before redistribution.
+TENSORA 3D Studio 1.0.1 distributes source code, two prebuilt JavaScript files, icons, fonts, expression presets and example media. Users install the Python environment and download models separately. Use the [source release check and offline packaging checklist](distribution.md) before redistribution.
 
 ## Included in the repository
 

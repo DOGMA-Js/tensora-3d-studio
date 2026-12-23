@@ -12,7 +12,7 @@ import zipfile
 import pipeline as pipe
 
 
-GENERATOR = "TENSORA 3D Studio by CHIEFLEE 1.0"
+GENERATOR = "TENSORA 3D Studio by CHIEFLEE 1.0.1"
 SOURCE = "https://huggingface.co/google/gnm-v4/tree/8d61589a34a9d2edbaf29a36bf280421f3aab632"
 UPSTREAM = "https://github.com/google/GNM/blob/69a73d4e70c0daacdb2af9e71cc8e52260868781/LICENSE"
 CHANGES = ("Fitted geometry and textures, transferred skinning and morph targets, "
@@ -164,17 +164,20 @@ def publish(src, dest):
         src.unlink()
 
 
-def deliver(key, variant, action, mode, chunks):
+def deliver(key, variant, action, mode, chunks, *, blend=False):
     out = pipe.ROOT / "exports"
     if action == "export":
         out.mkdir(exist_ok=True)
     require(pipe.plain_local(out, directory=True))
     texts = notices(mode)
+    if blend:
+        texts["NOTICE.txt"] = (texts["NOTICE.txt"].replace(b"| Rigged GLB", b"| Blender project")
+                               + b"Studio Look uses camera-relative materials and embedded images.\n")
     digest = hashlib.sha256()
     size = 0
     staging = tempfile.TemporaryDirectory(prefix=".rig-", dir=out) if action == "export" else nullcontext()
     with staging as folder:
-        staged = Path(folder) / "model.glb" if folder else None
+        staged = Path(folder) / ("scene.blend" if blend else "model.glb") if folder else None
         with (staged.open("xb") if staged else nullcontext()) as stream:
             for block in chunks:
                 digest.update(block)
@@ -184,6 +187,8 @@ def deliver(key, variant, action, mode, chunks):
         if staged:
             require(staged.stat().st_size == size and file_digest(staged) == digest.digest())
         name = f"GNM-{mode.title()}-Rig-{key[:8]}-{variant}-{digest.hexdigest()[:12]}.glb"
+        if blend:
+            name = f"TENSORA-{mode.title()}-Look-{key[:8]}-{variant}-{digest.hexdigest()[:12]}.blend"
         glb = out / name
         bundle = glb.with_suffix(".zip")
         for dest in (glb, bundle):

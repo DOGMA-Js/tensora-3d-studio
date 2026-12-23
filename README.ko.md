@@ -1,4 +1,4 @@
-# TENSORA 3D Studio 1.0 by CHIEFLEE
+# TENSORA 3D Studio 1.0.1 by CHIEFLEE
 
 [프로그램 ZIP 다운로드](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [Windows 설치](#설치) · [English](README.md)
 
@@ -129,6 +129,10 @@ py -3.12 -m venv .venv
 1. 완성한 얼굴이나 전신 모델을 열고 **부위 · 리깅 → 기본 표정**에서 원하는 표정을 고릅니다.
 2. **표정 강도**를 0~100%로 조절합니다. 새 표정은 표정 채널 383개만 바꿉니다. 체형과 관절 자세는 유지됩니다. **무표정**을 선택하면 표정만 초기화됩니다. 개별 표정 채널을 수정하면 **직접 조정**으로 표시됩니다.
 3. 모델을 바꾸거나 새로고침하기 전에 **리깅 GLB 저장**을 누릅니다. 선택한 표정과 현재 자세가 저장됩니다. 캣워크와 달리기, 말하는 동작은 데모 영상에만 들어 있습니다.
+
+**Blender · Studio Look**을 선택하면 원본 텍스처와 리그, 조형실 조명을 재현하는 재질, 현재 그림자 완화 값을 한 파일에 담습니다. Blender가 별도 프로세스로 열리고 완료되면 새 .blend 파일과 고지 ZIP이 exports 폴더에 생깁니다. Blender 5.2.6에서 확인했습니다. 자동 탐색에 실패하면 시작 전에 환경 변수 TENSORA_BLENDER에 Blender 실행 파일의 절대 경로를 지정하세요. 일반 GLB와 OBJ를 저장할 때는 Blender가 필요 없습니다.
+
+**Unity · Blender**는 기존 GLB용 [Blender 스크립트](integrations/blender/README.md)와 [Unity 재질 도구](integrations/unity/README.md)를 별도 ZIP으로 저장합니다. 이 재질은 카메라를 따라가는 조명을 재현합니다. 장면 조명을 쓰려면 원래 재질로 복원하세요. Unity 도구는 실기 검증 전입니다.
 
 **Blender에서 표정 조정하기** · ZIP으로 받았다면 압축을 풀고 **파일 → 가져오기 → glTF 2.0**에서 리깅 GLB를 선택하세요. 메시를 선택한 뒤 **오브젝트 데이터 속성 → 셰이프 키(Shape Keys)**에서 표정 값을 조절할 수 있습니다. 머리가 여러 메시로 나뉘었다면 눈·각막·입도 각각 확인하세요. [기본 표정 10종](presets/expressions.json) 중 다른 표정을 적용하려면 Studio에서 고른 뒤 리깅 GLB를 다시 저장하세요. 별도 Blender 애드온은 필요 없습니다.
 

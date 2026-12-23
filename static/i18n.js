@@ -4,6 +4,15 @@
  const preferences='gnm-studio.language.v1';
  const locales=new Map([['ko',-1],['en',0],['ja',1],['zh-CN',2]]);
  const strings={
+  "미리보기와 Blender 저장에 적용됩니다. GLB 원본 텍스처는 그대로 유지됩니다.": ["Applies to the preview and Blender export. Original GLB textures are preserved.", "プレビューとBlender保存に反映します。GLBの元のテクスチャはそのままです。", "应用于预览和 Blender 导出。GLB 原始纹理保持不变。"],
+  "조형실 재질과 리깅 · .blend": ["Studio materials and rig · .blend", "スタジオの質感とリグ · .blend", "工作室材质和绑定 · .blend"],
+  "기존 GLB용 재질 도구 · ZIP": ["Material tools for existing GLBs · ZIP", "既存GLB用マテリアルツール · ZIP", "现有 GLB 材质工具 · ZIP"],
+  "Blender에서 조형실 재질과 리깅을 저장하고 있습니다…": ["Blender is saving Studio materials and rig…", "Blenderで質感とリグを保存中…", "正在用 Blender 保存工作室材质和绑定…"],
+  "Blender 4.5 이상을 설치하거나 TENSORA_BLENDER에 실행 파일의 절대 경로를 지정하세요.": ["Install Blender 4.5+ or set TENSORA_BLENDER to its full executable path.", "Blender 4.5 以降をインストールするか、TENSORA_BLENDER に実行ファイルの絶対パスを指定してください。", "请安装 Blender 4.5 或更高版本，或将 TENSORA_BLENDER 设为可执行文件的绝对路径。"],
+  "Blender 파일을 만들지 못했습니다. 설치 버전과 여유 공간을 확인하세요.": ["Could not save the Blender file. Check your Blender version and free space.", "Blender のバージョンと空き容量を確認してください。", "无法保存 Blender 文件。请检查版本和剩余空间。"],
+  "Blender 저장에는 여유 공간 1.2GB가 필요합니다.": ["Blender export needs 1.2 GB of free space.", "Blender 保存には 1.2 GB の空き容量が必要です。", "导出 Blender 需要 1.2 GB 可用空间。"],
+  "Studio Look 파일을 확인하세요.": ["Check the Studio Look files.", "Studio Look ファイルを確認してください。", "请检查 Studio Look 文件。"],
+
   "사진 12장이 준비됐습니다. 방향을 확인한 뒤 메시를 생성하세요.": ["All 12 photos are ready. Check the angles, then create the mesh.", "写真12枚がそろいました。向きを確認してメッシュを作成してください。", "12 张照片已就绪。请检查角度，然后生成网格。"],
   "ZIP 불러오기": ["Load ZIP", "ZIPを開く", "导入 ZIP"],
   "ZIP 확인 중…": ["Checking ZIP…", "ZIP を確認中…", "正在检查 ZIP…"],
@@ -17,7 +26,7 @@
   "사진 ZIP은 전신+얼굴에서 불러오세요.": ["Switch to Body + Head to load a photo ZIP.", "写真の ZIP は「全身と顔」で開いてください。", "请切换到全身和头部模式导入照片 ZIP。"],
   "사진 ZIP 한 개만 선택하세요.": ["Choose just one photo ZIP.", "写真の ZIP を1つだけ選んでください。", "请只选择一个照片 ZIP。"],
   "ZIP에서 전신 8장과 얼굴 4장을 불러왔습니다.": ["Loaded 8 body views and 4 head views from the ZIP.", "ZIP から全身8枚と頭部4枚を読み込みました。", "已从 ZIP 导入 8 张全身照和 4 张头部照。"],
-  "TENSORA 3D Studio 1.0 by CHIEFLEE · 3D 메시 작업실": ["TENSORA 3D Studio 1.0 by CHIEFLEE · 3D mesh studio", "TENSORA 3D Studio 1.0 by CHIEFLEE · 3Dメッシュ制作", "TENSORA 3D Studio 1.0 by CHIEFLEE · 3D 网格工作室"],
+  "TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D 메시 작업실": ["TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D mesh studio", "TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3Dメッシュ制作", "TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D 网格工作室"],
   "작업실 새로고침": ["Reload studio", "スタジオを再読み込み", "重新加载工作室"],
   "작업실": ["Studio", "スタジオ", "工作室"],
   "작업 기록": ["History", "履歴", "历史记录"],
@@ -118,7 +127,6 @@
   "기본 조명": ["Default light", "標準照明", "默认光照"],
   "추천 53%": ["Suggested 53%", "推奨 53%", "建议 53%"],
   "원본 색상": ["Original color", "元の色", "原始颜色"],
-  "미리보기 조명만 바뀝니다. 내보낸 파일에는 원본 텍스처가 유지됩니다.": ["Only preview lighting changes. Exports keep the original texture.", "プレビューの照明だけが変わります。出力には元のテクスチャが残ります。", "仅更改预览光照。导出文件保留原始纹理。"],
   "내보내기": ["Export", "出力", "导出"],
   "리깅 GLB": ["Rigged GLB", "リグ付きGLB", "绑定版 GLB"],
   "포즈 · 표정 · 스키닝 포함": ["Pose, expressions and skinning", "ポーズ・表情・スキニング", "姿势、表情和蒙皮"],

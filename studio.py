@@ -16,7 +16,7 @@ STATIC=BASE/'static'
 WELCOME_ASSETS=frozenset(('docs/landing.css','docs/landing.js','static/mark.svg',
     'static/files/Manrope.woff2','static/files/Manrope-LICENSE','docs/media/clean-expressions.mp4'))
 # The launcher and local service must identify the same release.
-TAG='TENSORA-3D-Studio/1.0.0'
+TAG='TENSORA-3D-Studio/1.0.1'
 EXAMPLE_C_SHA256='224781e1890ca2dc5a354e825f96ef8f4ef385868c2b7ede6ec3b0d4a4ac3b26'
 MIME={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.obj':'application/octet-stream','.ico':'image/x-icon'}
 types='Content-Type'
@@ -300,8 +300,16 @@ class Handler(BaseHTTPRequestHandler):
                                                         identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest))
                     return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest))
                 finally:s.slots.release()
-            rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal)',u)
+            rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal|blend)',u)
             if rig:
+                if rig[3]=='blend':
+                    if ('X-GNM-Client' in self.headers or self.headers.get_all('Origin')!=[s.origin]
+                            or len(self.headers.get_all('X-Studio-Key',[]))!=1
+                            or len(self.headers.get_all('Cookie',[]))!=1):
+                        return self.error(403)
+                    levels=self.headers.get_all('X-Studio-Relief',[])
+                    if len(levels)!=1 or not re.fullmatch(r'0|[1-9][0-9]?|100',levels[0]):
+                        return self.error(400)
                 if n>65536:return self.error(413)
                 if n and self.headers.get_content_type()!='application/json':return self.error(415)
                 data=self.rfile.read(n)
@@ -316,6 +324,13 @@ class Handler(BaseHTTPRequestHandler):
                 result=deliver(save[2],save[3],save[1]=='reveal')
                 if result:return self.reply(200,result)
                 return self.error(404)
+            if n==0 and u=='/api/studio-look/kit':
+                from engine.studio_look import deliver_tools
+                return self.reply(200,deliver_tools())
+            if n==0 and re.fullmatch(r'/api/reveal-look/TENSORA-(?:Studio-Look-[a-f0-9]{12}\.zip|(?:Face|Body)-Look-(?:face|body|[a-f0-9]{8})-(?:model|base)-[a-f0-9]{12}\.blend)',u):
+                if not pipe.plain_local(EXPORTS/u.rsplit('/',1)[-1]):return self.error(404)
+                self.server.reveal_exports()
+                return self.reply(200,{'ok':True})
             if u=='/api/exit' and n==0:
                 import rig_service
                 if rig_service.lock.locked():raise pipe.Busy('리깅 작업이 끝난 뒤 종료해 주세요.')
@@ -370,7 +385,7 @@ def build_id():
     fingerprint=hashlib.sha256()
     inputs=list(BASE.glob("*.py"))+[BASE/"presets"/"expressions.json"]
     inputs.extend((BASE/'index.html',BASE/'docs/landing.css',BASE/'docs/landing.js'))
-    for root,extensions in (("static",(".js",".css",".html")),("engine",(".py",))):
+    for root,extensions in (("static",(".js",".css",".html")),("engine",(".py",)),("integrations",(".py",".shader",".cs",".md"))):
         inputs.extend(p for p in (BASE/root).rglob("*") if p.suffix in extensions)
     for p in sorted(inputs):
         if not pipe.plain_local(p):raise SystemExit("A Studio source file is missing or linked.")

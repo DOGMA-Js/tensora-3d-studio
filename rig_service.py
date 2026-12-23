@@ -33,6 +33,9 @@ def package(handler,key,variant,action,body):
     if not lock.acquire(blocking=False):raise pipe.Busy('리깅 준비 중입니다. 잠시 후 다시 시도해 주세요.')
     try:
         if action=='preview' and body:return handler.error(400)
+        if action=='blend':
+            from engine import studio_look
+            executable=studio_look.installation()
         src=materialize(key,variant)
         if not src:return handler.error(404)
         if action=='preview':return handler.file(src)
@@ -69,7 +72,12 @@ def package(handler,key,variant,action,body):
                     changed=inv.tobytes()
             mode = doc['extras']['gnm']['mode']
             chunks = rig_delivery.portable_chunks(fp, doc, origin, changed)
-            result = rig_delivery.deliver(key, variant, action, mode, chunks)
+            if action=='blend':
+                from contextlib import closing
+                with closing(studio_look.build(executable,chunks,int(handler.headers['X-Studio-Relief']))) as project:
+                    result=rig_delivery.deliver(key,variant,'export',mode,project,blend=True)
+            else:
+                result = rig_delivery.deliver(key, variant, action, mode, chunks)
             if result is None:return handler.error(404)
             if action=='reveal':handler.server.reveal_exports()
             return handler.reply(200,result)

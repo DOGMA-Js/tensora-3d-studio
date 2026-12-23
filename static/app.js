@@ -15,6 +15,7 @@ function drawIcons(element=document){element.querySelectorAll('[data-i]').forEac
 drawIcons();
 installGuide();
 let mode='combined', files=[], item=null, demo=false, earWanted=true, legacyFace=false, selected='model', look='clay', busy='', polling, token=0, spin=false, focused=false;
+let savingLook=false;
 let checkingZip=false, exampleRead=null;
 const exampleKey='tensora.example-c.dismissed.v1';
 function dismissExample(){
@@ -139,7 +140,7 @@ function inputs(){
  zipControls();
  reviewTools?.update();
 }
-// The level belongs to this browser's interactive texture view only.
+// Apply this level to the local viewport and to explicit Studio Look exports.
 const shadowKey='gnm-studio.shadow-relief.v1';
 let reliefLevel=0,lastRelief=53;
 try{
@@ -194,12 +195,12 @@ function displayed(){return !busy&&!desk.loading&&item?.status==='done'?item:nul
 function reviewTarget(){return selected==='model'&&!desk.posed?displayed():null}
 function canExport(ext){
  if(!displayed())return false;
- if(ext==='rig')return true;
+ if(ext==='rig'||ext==='blend')return !savingLook;
  return !desk.posed&&(ext==='glb'||(ext==='obj'&&selected==='model'));
 }
 function syncActions(){
  $('#save').disabled=!displayed();
- $('#rigSave').disabled=!displayed()||!desk.attached;
+ $('#rigSave').disabled=savingLook||!displayed()||!desk.attached;
  for(const b of all('[data-export]'))b.disabled=!canExport(b.dataset.export);
  if(!displayed())menu(false);
  if(!reviewTarget())for(const b of all('[data-grant]'))b.disabled=true;
@@ -529,7 +530,7 @@ on('conn',()=>{
    </select>
   </div>
   <p class="sub" id="langNotice" role="status">선택한 언어는 이 브라우저에 저장됩니다.</p>
-  <h3><span>로컬 실행기</span> · TENSORA 3D Studio 1.0</h3>
+  <h3><span>로컬 실행기</span> · TENSORA 3D Studio 1.0.1</h3>
   <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 창을 닫아도 실행기는 유지됩니다. 종료 후에는 시작 파일을 다시 실행하세요.</p>
   ${makerLinks}
   <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button><button class="primary" id="done">확인</button></div>`);
@@ -559,27 +560,50 @@ const desk=rigDesk({req,viewport,safe,onChange:()=>{++token;syncActions()},onFai
 const rigURL=()=>'rig/'+item.id+'/'+selected+'/';
 on('rigToggle',()=>{if(displayed())return desk.open(rigURL())});
 on('rigSave',()=>{if(desk.attached&&canExport('rig'))$('[data-export=rig]').click()});
+function exportDialog(result,label,reveal){
+ studioDialog('내보내기 완료','<p class="sub" id="signed"></p><div class="code" id="destination"></div><div class="actionRow"><button id="openFolder" class="cancelDim"><i data-i="FolderOpen"></i>폴더 열기</button><button id="ok" class="primary">확인</button></div>');
+ $('#signed').textContent=label;
+ $('#destination').textContent=result.path;
+ if(result.bundle?.file){
+  const zip=document.createElement('div');
+  zip.textContent='ZIP · '+result.bundle.file;
+  $('#destination').append(zip);
+ }
+ on('openFolder',reveal);on('ok',closeModal);
+}
+function revealLook(result){
+ return req('reveal-look/'+result.file,{method:'POST'});
+}
+on('lookKit',async()=>{
+ menu(false);
+ const result=await (await req('studio-look/kit',{method:'POST'})).json();
+ exportDialog(result,'Unity · Blender · '+t('기존 GLB용 재질 도구 · ZIP'),()=>revealLook(result));
+});
 all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
  const ext=b.dataset.export;
  if(!canExport(ext))return;
  menu(false);const target=item,stamp=token;
  const variant=ext==='glb'&&selected==='base'&&target.compare?'base':ext;
- const rig=ext==='rig',path=rig?rigURL():null;
+ const blend=ext==='blend',rig=ext==='rig'||blend,path=rig?rigURL():null;
  const options={method:'POST',body:rig?desk.state():'',headers:rig?{'Content-Type':'application/json'}:{}};
- if(rig)toast('리깅과 블렌드셰이프를 저장하고 있습니다…',3200);
- const result=await (await req(rig?path+'export':'export/'+target.id+'/'+variant,options)).json();
+ if(blend){
+  options.headers['X-Studio-Relief']=String(reliefLevel);
+  savingLook=true;syncActions();
+  toast('Blender에서 조형실 재질과 리깅을 저장하고 있습니다…',300000);
+ }else if(rig)toast('리깅과 블렌드셰이프를 저장하고 있습니다…',3200);
+ let result;
+ try{
+  result=await (await req(rig?path+(blend?'blend':'export'):'export/'+target.id+'/'+variant,options)).json();
+ }finally{
+  if(blend){
+   savingLook=false;syncActions();
+   if(lastToast==='Blender에서 조형실 재질과 리깅을 저장하고 있습니다…')$('#toast').hidden=true;
+  }
+ }
  if(stamp!==token||displayed()!==target)return;
  if(rig)$('#toast').hidden=true;
- studioDialog('내보내기 완료','<p class="sub" id="signed"></p><div class="code" id="destination"></div><div class="actionRow"><button id="openFolder" class="cancelDim"><i data-i="FolderOpen"></i>폴더 열기</button><button id="ok" class="primary">확인</button></div>');
- $('#signed').textContent=(rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
- $('#destination').textContent=result.path;
- if(rig&&result.bundle?.file){
-  const zip=document.createElement('div');
-  zip.textContent='ZIP · '+result.bundle.file;
-  $('#destination').append(zip);
- }
- on('openFolder',()=>req(rig?path+'reveal':'reveal/'+target.id+'/'+variant,options));
- on('ok',closeModal);
+ const label=(blend?'Blender · Studio Look':rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
+ exportDialog(result,label,()=>blend?revealLook(result):req(rig?path+'reveal':'reveal/'+target.id+'/'+variant,options));
 }));
 async function start(){
  artState();inputs();

@@ -1,4 +1,4 @@
-# TENSORA 3D Studio 1.0 by CHIEFLEE
+# TENSORA 3D Studio 1.0.1 by CHIEFLEE
 
 [Download Studio ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [Windows setup](#setup) · [한국어](README.ko.md)
 
@@ -117,6 +117,10 @@ The installer checks model file hashes and the head-to-body mapping. The reposit
 2. Check the subject, pose and left/right assignment. In 02 the nose points to screen left. In 06 it points to screen right. Keep the face close-ups consistent with the full-body front view.
 3. Generate the mesh. Inspect it from several angles using texture, clay and wireframe views. Compare the automatic correction report, then adjust the profile choice and shape strength if needed. A setting of 100% uses the maximum fitted change and cannot guarantee an exact likeness.
 4. Save **OBJ** for geometry, **GLB** for the textured mesh or **rigged GLB** for joints and expression targets. A tested full-character export retained 88 joints and 735 morph targets.
+
+**Blender · Studio Look** saves a rigged .blend with packed textures, camera-relative materials and the current shadow relief setting. A local Blender installation runs in the background for this option only. Tested on Blender 5.2.6. Set TENSORA_BLENDER to the absolute executable path before launch for a portable installation. The project and a ZIP with attribution are saved in exports.
+
+**Unity · Blender** saves a separate ZIP of [Blender](integrations/blender/README.md) and [Unity](integrations/unity/README.md) tools for existing GLBs. Restore the original materials to use scene lighting. Unity integration awaits in-editor verification.
 
 **Delivering a rig** · In `exports/`, each new rigged GLB has a matching ZIP with the same base name. Send the ZIP to your client. It includes the identical GLB, `NOTICE.txt`, the Apache 2.0 license and the MIT notice for Salvador Medina’s mesh material. Before sharing, inspect the embedded textures and confirm you can share the images and likenesses. See [output rights](OUTPUT-LICENSE.md).
 
