@@ -240,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Chest','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Front-Size','X-Studio-Views','X-Studio-Settings')):
+                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Chest','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -263,29 +263,65 @@ class Handler(BaseHTTPRequestHandler):
                 if (not re.fullmatch(r'0|[1-9][0-9]?|100',identity) or ears not in ('0','1')
                         or (not (combined or portrait) and ('X-Studio-Identity' in self.headers or 'X-Studio-Ears' in self.headers))):
                     return self.error(400,'얼굴 형상 반영률과 귀 설정을 확인해 주세요.')
+                source_job=self.headers.get('X-Studio-Source-Job')
+                reuse_raw=self.headers.get('X-Studio-Reuse')
+                if (source_job is None) != (reuse_raw is None):
+                    return self.error(400,'재사용할 기존 작업 정보를 확인해 주세요.')
+                reuse_parts=None
+                if source_job is not None:
+                    if source_job not in ('face','body') and not pipe.VALID_ID.fullmatch(source_job):
+                        return self.error(400,'재사용할 원본 작업을 확인할 수 없습니다.')
+                    reuse_parts=[v.strip() for v in reuse_raw.split(',')]
+                    if not any(reuse_parts) or any(v and v not in pipe.REUSE_PNG_SLOTS for v in reuse_parts):
+                        return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
                 try:cut=int(self.headers.get('X-Front-Size',''))
                 except ValueError:return self.error(400)
-                if mode not in ('face','body','combined','portrait') or not 0<cut<=min(n,pipe.LIMIT):
+                front_reused=bool(reuse_parts and reuse_parts[0])
+                if mode not in ('face','body','combined','portrait'):
+                    return self.error(400,"사진 크기나 유형을 확인해 주세요.")
+                if front_reused:
+                    if cut!=0:return self.error(400,"사진 크기나 유형을 확인해 주세요.")
+                elif not 0<cut<=min(n,pipe.LIMIT):
                     return self.error(400,"사진 크기나 유형을 확인해 주세요.")
                 if mode!='face' and 'X-Studio-Settings' in self.headers:
                     return self.error(400,"이 방식에서는 이전 얼굴 가중치 설정을 사용하지 않습니다.")
-                sizes=[];cfg=None
+                sizes=[];cfg=None;reuse_map={}
+                if front_reused:reuse_map['front']=reuse_parts[0]
                 if 'X-Studio-Views' in self.headers:
                     parts=self.headers['X-Studio-Views'].split(',')
-                    if len(parts)!=(11 if combined else 3 if portrait else 7) or not all(re.fullmatch('[0-9]{1,8}',v.strip()) for v in parts):
+                    expected=11 if combined else 3 if portrait else 7
+                    if len(parts)!=expected or not all(re.fullmatch('[0-9]{1,8}',v.strip()) for v in parts):
                         return self.error(400,'방향별 입력을 확인해 주세요.')
                     sizes=[int(v) for v in parts]
-                    if (combined and not all(sizes)) or max(sizes)>pipe.LIMIT or sum(sizes)!=n-cut:return self.error(400)
+                    if reuse_parts is not None:
+                        if len(reuse_parts)!=1+expected:
+                            return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
+                        for idx,slot_name in enumerate(reuse_parts[1:]):
+                            if slot_name:
+                                if sizes[idx]!=0:return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
+                                reuse_map[f'v{idx}']=slot_name
+                    if (combined and not all(sizes[i]>0 or f'v{i}' in reuse_map for i in range(expected))) or max(sizes)>pipe.LIMIT or sum(sizes)!=n-cut:
+                        return self.error(400)
                     if mode=='face':
                         try:cfg=pipe.check_settings(json.loads(self.headers['X-Studio-Settings'] or '{}'))
                         except (ValueError,RecursionError):return self.error(400,'방향별 가중치 범위를 확인해 주세요.')
-                elif combined or n-cut>(pipe.LIMIT if mode=='body' else 0):
-                    return self.error(400,"사진 크기나 유형을 확인해 주세요.")
+                else:
+                    if reuse_parts is not None:
+                        if mode=='body' and len(reuse_parts)==2:
+                            if reuse_parts[1]:
+                                if n-cut!=0:return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
+                                reuse_map['side']=reuse_parts[1]
+                        elif len(reuse_parts)!=1:
+                            return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
+                    if combined or n-cut>(pipe.LIMIT if mode=='body' else 0):
+                        return self.error(400,"사진 크기나 유형을 확인해 주세요.")
                 if portrait:
                     sizes=sizes or [0,0,0]
-                    if profile in ('2','6') and not sizes[int(profile)//2-1]:
+                    has_left=bool(sizes[0]) or ('v0' in reuse_map)
+                    has_right=bool(sizes[2]) or ('v2' in reuse_map)
+                    if profile=='2' and not has_left or profile=='6' and not has_right:
                         return self.error(400,'선택한 기준 측면 사진을 넣어 주세요.')
-                    if ears=='1' and not (sizes[0] and sizes[2]):
+                    if ears=='1' and not (has_left and has_right):
                         return self.error(400,'귀 정밀 보정에는 양쪽 측면 사진이 필요합니다.')
                 if not s.slots.acquire(blocking=False):return self.error(429)
                 try:
@@ -297,8 +333,10 @@ class Handler(BaseHTTPRequestHandler):
                             views.append(b[start:start+size])
                             start+=size
                         return self.reply(202,pipe.create(mode,a,b'',views,cfg,auto=auto,skin_fill=fill=='1',
-                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest))
-                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest))
+                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,
+                                                        reuse_job=source_job,reuse_slots=reuse_map or None))
+                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,
+                                                    reuse_job=source_job,reuse_slots=reuse_map or None))
                 finally:s.slots.release()
             rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal|blend)',u)
             if rig:

@@ -68,9 +68,26 @@ const copy = {
  copied:['Copied','복사 완료','コピーしました','已复制'],preparing:['Preparing images…','이미지 준비 중…','画像を準備中…','正在准备图像…'],
  changedJob:['The selected job changed. Review cancelled.','작업이 바뀌어 요청을 중단했습니다.','作業が変わったため中止しました。','任务已变更，检查已取消。'],
  received:['Report received. Open AI edit to read it.','보고서가 도착했습니다. AI 편집에서 확인하세요.','レポートが届きました。AI編集で確認できます。','已收到报告，请打开 AI 编辑查看。'],
+ pastReports:['Previous review reports ({0})','이전 검수 기록 ({0}건)','過去のレビュー履歴（{0}件）','历史检查记录（{0}条）'],
+ prevModel:['Previous mesh','이전 메시','以前のメッシュ','旧版网格'],
+ sideReason_missing_photo:['photo not provided','사진 없음','写真なし','未提供照片'],
+ sideReason_not_found:['face not detected','얼굴 미검출','顔未検出','未检测到人脸'],
+ sideReason_low_confidence:['low detection confidence','검출 신뢰도 낮음','検出信頼度が低い','检测置信度低'],
+ sideReason_wrong_view:['angle outside side range','측면 각도 범위 벗어남','側面の角度範囲外','侧面角度超出范围'],
+ sideReason_uncertain_pose:['head tilt or pose unclear','기울기·자세 불확실','傾き・姿勢が不安定','倾斜或姿态不稳定'],
+ sideReason_cropped_features:['facial features cropped','얼굴 부위 일부 잘림','顔の一部が見切れ','面部特征被裁切'],
+ sideReason_uncertain_features:['eye/mouth/chin landmarks unclear','눈·입·턱 추적 불확실','目・口・顎の追跡が不安定','眼/口/下巴特征点不稳定'],
+ sideReason_unstable_scale:['scale unstable','크기 추정 불안정','スケール推定が不安定','尺度估计不稳定'],
+ sideReason_camera_solve_failed:['side camera alignment failed','측면 카메라 정합 실패','側面カメラ整合に失敗','侧面相机对齐失败'],
+ sideReason_invalid_input:['image size invalid','이미지 크기 부적합','画像サイズ不適合','图像尺寸不合'],
+ sideReason_invalid_estimates:['landmark estimate invalid','추적점 계산 오류','特徴点推定エラー','特征点估算异常'],
+ sideReason_local_inference_unavailable:['side detector unavailable','측면 추적기 사용 불가','側面検出器を利用不可','侧面检测器不可用'],
+ sideLeft:['Left 02','좌측 02','左 02','左侧 02'],
+ sideRight:['Right 06','우측 06','右 06','右侧 06'],
 };
 export const lang=()=>window.GNM_LANG.current();
 export function R(key,value){
  const row=copy[key];
+ if(!row)return '';
  return (row[['en','ko','ja','zh-CN'].indexOf(lang())]??row[0]).replace('{0}',()=>String(value))
 }

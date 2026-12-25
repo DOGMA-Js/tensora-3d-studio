@@ -37,9 +37,22 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    $('#profileLegacy').hidden=!legacy;
    const hasShape=r?.combined||r?.portrait;
    const used=hasShape?r.stats?.profileUsed:undefined;
+   const sides=hasShape?r.stats?.profileSides:null;
    const result=$('#profileResult');
    result.hidden=used===undefined;
-   result.textContent=used===0&&r.portrait&&!r.views?.some(i=>i===2||i===6)?R('front'):used===0?R('unstable'):used===2?R('left'):used===6?R('right'):'';
+   const baseProfile=used===0&&r.portrait&&!r.views?.some(i=>i===2||i===6)?R('front'):used===0?R('unstable'):used===2?R('left'):used===6?R('right'):'';
+   const skipNotes=[];
+   if(sides&&typeof sides==='object'){
+     for(const [slot,labelKey] of [['2','sideLeft'],['6','sideRight']]){
+       const info=sides[slot];
+       if(info&&!info.used&&info.reason){
+         const reasonKey='sideReason_'+info.reason;
+         const text=R(reasonKey);
+         if(text)skipNotes.push(R(labelKey)+': '+text);
+       }
+     }
+   }
+   result.textContent=skipNotes.length?baseProfile+' ('+skipNotes.join(' · ')+')':baseProfile;
    const shapeChanged=hasShape&&((r.identity??0)!==identity.valueAsNumber||Boolean(r.earDetail)!==ear.checked||
       legacy||(r.profileSide??'auto')!==profile.value);
    auto.disabled=busy();info.firstChild.nodeValue=R(r?.autoReport?'result':'criteria');
@@ -85,14 +98,32 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    modal(R(a?'metrics':'about'),html)
  }
  info.onclick=metrics;
- function reportMarkup(report){
-   if(!report)return '';
-   let html='<section id="received" data-no-i18n><div class="between"><h3>'+R('report')+'</h3><span class="tag">'+R('closed')+'</span></div><p>'+escape(report.summary)+'</p>';
-   for(const f of report.findings){
-     const level=['info','warning','critical'].includes(f.severity)?f.severity:'info';
-     html+='<div class="finding"><strong><span class="level '+level+'">'+R(level)+'</span>'+escape(f.part)+'</strong><p>'+escape(f.observation)+'</p></div>'
+ function reportMarkup(report,history=[]){
+   const items=Array.isArray(history)?history:[];
+   const renderBody=rep=>{
+     let body='<p>'+escape(rep.summary)+'</p>';
+     for(const f of rep.findings||[]){
+       const level=['info','warning','critical'].includes(f.severity)?f.severity:'info';
+       body+='<div class="finding"><strong><span class="level '+level+'">'+R(level)+'</span>'+escape(f.part)+'</strong><p>'+escape(f.observation)+'</p></div>';
+     }
+     return body;
+   };
+   const older=items.filter(h=>!(report&&(h.id&&report.id?h.id===report.id:h.created===report.created&&h.model===report.model)));
+   if(!report&&!older.length)return '';
+   let html='';
+   if(report){
+     html+='<section id="received" data-no-i18n><div class="between"><h3>'+R('report')+'</h3><span class="tag">'+R('closed')+'</span></div>'+renderBody(report)+'</section>';
    }
-   return html+'</section>'
+   if(older.length){
+     html+='<details class="reviewHistory" data-no-i18n><summary>'+R('pastReports',older.length)+'</summary>';
+     for(const h of older){
+       const when=h.created?new Date(h.created*1000).toLocaleString(lang(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+       const badge=h.currentModel===false?' · '+R('prevModel'):'';
+       html+='<div class="reviewCard"><div class="between"><span class="sub">'+escape(when+badge)+'</span></div>'+renderBody(h)+'</div>';
+     }
+     html+='</details>';
+   }
+   return html;
  }
  function statusOnly(){
    const a=state.active,p=state.pending;
@@ -162,7 +193,8 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
  async function render(){
    if(locked)return;
    const old=++serial,stamp=epoch(),rec=reviewTarget(),a=state.active,p=state.pending,signature=sig();
-   const report=ready(rec)?(await read('report/'+rec.id)).report:null;
+   const payload=ready(rec)?await read('report/'+rec.id):{report:null,history:[]};
+   const report=payload.report,history=payload.history||[];
    if(locked||serial!==old||signature!==sig()||!$('#reviewPanel'))return;
    let prompt=R('editPrompt');
    let html='<div id="reviewPanel" data-no-i18n><p class="sub" id="reviewTarget">'+escape(describe(rec))+'</p>';
@@ -183,7 +215,7 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    }else{
      html+='<div class="reviewCard"><div class="reviewModes"><button id="editMode" aria-pressed="true">'+R('editTab')+'</button><button id="readMode" aria-pressed="false">'+R('readTab')+'</button></div><p class="sub" id="modeHelp">'+R('editHint')+'</p><div class="code" id="reviewPrompt">'+escape(prompt)+'</div><div class="actionRow"><button class="cancelDim" id="copyRequest">'+R('copy')+'</button></div></div>'
    }
-   html+=reportMarkup(report);
+   html+=reportMarkup(report,history);
    html+='<div id="reviewError" class="bad" role="alert"></div><details class="how"><summary>'+R('setup')+'</summary>'
      +'<p class="sub">'+R('instructions')+'</p><p class="note">'+R('private')+'</p>'
      +'<div class="configActions"><button type="button" id="copyConfig" class="cancelDim">'+R('config')+'</button>'

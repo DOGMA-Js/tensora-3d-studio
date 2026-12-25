@@ -539,7 +539,23 @@
   "현재 메시의 검수 이미지를 먼저 확인하세요.": ["View the review images for this mesh first.", "先に現在のメッシュのレビュー画像を確認してください。", "请先查看当前网格的检查图像。"],
   "대상 메시가 변경되었습니다.": ["The selected mesh changed.", "対象のメッシュが変更されました。", "目标网格已更改。"],
   "잘못된 검수 요청입니다.": ["Invalid review request.", "無効なレビュー要求です。", "检查请求无效。"],
-  "가중치는 여러 방향으로 생성한 얼굴에만 0~100 사이로 제안할 수 있습니다.": ["Weights from 0 to 100 are only available for multi-view faces.", "0～100の重みを提案できるのは複数方向から作成した顔だけです。", "仅多视角生成的面部可使用 0 至 100 的建议权重。"]
+  "가중치는 여러 방향으로 생성한 얼굴에만 0~100 사이로 제안할 수 있습니다.": ["Weights from 0 to 100 are only available for multi-view faces.", "0～100の重みを提案できるのは複数方向から作成した顔だけです。", "仅多视角生成的面部可使用 0 至 100 的建议权重。"],
+  "저장하지 않은 편집": ["Unsaved edits", "未保存の編集", "未保存的编辑"],
+  "현재 모델의 포즈·표정 변경이 아직 저장되지 않았습니다. 전환하면 변경 내용이 사라집니다.": ["Your pose and expression changes have not been saved yet. Switching will discard them.", "現在のモデルのポーズ・表情の変更がまだ保存されていません。切り替えると変更は失われます。", "当前模型的姿势和表情更改尚未保存。切换后将丢失这些更改。"],
+  "취소": ["Cancel", "キャンセル", "取消"],
+  "변경 버리기": ["Discard changes", "変更を破棄", "放弃更改"],
+  "리깅 GLB 저장 후 계속": ["Save rigged GLB & continue", "リグ付きGLBを保存して続行", "保存绑定版 GLB 并继续"],
+  "저장할 리깅 모델이 없습니다.": ["No rigged model to save.", "保存できるリグモデルがありません。", "没有可保存的绑定模型。"],
+  "리깅 GLB를 저장했습니다.": ["Saved rigged GLB.", "リグ付きGLBを保存しました。", "已保存绑定版 GLB。"],
+  "재사용할 기존 작업 정보를 확인해 주세요.": ["Check the existing job reference for reuse.", "再利用する元の作業情報を確認してください。", "请检查要复用的原任务信息。"],
+  "재사용할 원본 작업을 확인할 수 없습니다.": ["Cannot verify the source job to reuse.", "再利用する元の作業を確認できません。", "无法确认要复用的原任务。"],
+  "재사용할 원본 작업을 찾을 수 없습니다.": ["Source job to reuse was not found.", "再利用する元の作業が見つかりません。", "未找到要复用的原任务。"],
+  "재사용할 사진 슬롯을 확인해 주세요.": ["Check the photo slot selected for reuse.", "再利用する写真スロットを確認してください。", "请检查要复用的照片槽位。"],
+  "재사용할 기존 작업 사진을 찾을 수 없습니다.": ["The existing job photo to reuse was not found.", "再利用する元の作業写真が見つかりません。", "未找到要复用的原任务照片。"],
+  "기존 작업 사진 크기를 확인할 수 없습니다.": ["Cannot verify the reused photo size.", "再利用する写真のサイズを確認できません。", "无法确认复用照片的大小。"],
+  "기존 작업 사진 형식을 확인할 수 없습니다.": ["Cannot verify the reused photo format.", "再利用する写真の形式を確認できません。", "无法确认复用照片的格式。"],
+  "기존 작업 사진을 읽을 수 없습니다. 사진을 다시 선택해 주세요.": ["Cannot read the reused photo. Please select the photo again.", "再利用する写真を読み込めません。もう一度写真を選んでください。", "无法读取复用照片，请重新选择照片。"],
+  "같은 슬롯에 신규 사진과 재사용을 동시에 지정할 수 없습니다.": ["Cannot supply both a new photo and a reused slot together.", "同じスロットに新しい写真と再利用を同時指定できません。", "不能在同一槽位同时提供新照片和复用标记。"]
  };
  let lang='en';
  try{

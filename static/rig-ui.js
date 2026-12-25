@@ -24,7 +24,7 @@ function expressionMap(data,rig,ids){
  return new Map(presets.map(p=>[p.id,p.weights]));
 }
 export function rigDesk({req,viewport,safe,onChange,onFailure}){
- let rig=null,seq=0,loading=false,ready=false;
+ let rig=null,seq=0,loading=false,ready=false,edited=false;
  const part=$('rigPart'),joint=$('rigBone'),channel=$('rigKey'),group=$('rigGroup'),amount=$('rigValue'),find=$('rigSearch'),isolate=$('rigSolo'),toggle=$('rigToggle');
  const preset=$('rigPreset'),strength=$('rigStrength'),presetError=$('rigPresetError');
  const presetIds=[...preset.options].map(o=>o.value).filter(id=>id!=='neutral'&&id!=='custom');
@@ -62,7 +62,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   if(animation){cancelAnimationFrame(animation);animation=0;rig.deform()}
   updateMotion();
  }
- motion.onchange=()=>{stop();onChange()};
+ motion.onchange=()=>{stop();edited=true;onChange()};
  play.onclick=()=>{
   if(animation)return stop();
   const mode=motion.value,track=library.tracks[mode],start=performance.now();
@@ -124,7 +124,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   presetError.querySelector('small').textContent=t(expressions?'추가 표정과 모션을 불러올 수 없습니다.':'기본 표정을 불러올 수 없습니다. 블렌드셰이프는 직접 조절할 수 있습니다.');
   showPreset();
  }
- function deform(){stop();rig.deform();onChange()}
+ function deform(){stop();rig.deform();edited=true;onChange()}
  function applyPreset(){
   if(!rig||!expressions)return;
   const weights=expressions.get(preset.value);
@@ -144,7 +144,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   toggle.setAttribute('aria-pressed',v);$('meshTab').setAttribute('aria-pressed',!v);
  }
  function close(){
-  stop();motion.value='';library=null;buildGroups();
+  stop();edited=false;motion.value='';library=null;buildGroups();
   seq++;loading=false;ready=false;$('rigTabLabel').textContent=t('부위 · 리깅');toggle.disabled=true;
   expressions=null;presetError.hidden=true;showPreset();
   if(rig){viewport().closeRig();rig=null}
@@ -198,7 +198,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   stats();
  });
  function init(){
-  stop();motion.value='';
+  stop();edited=false;motion.value='';
   preset.value='neutral';strength.value=100;showPreset();
   part.replaceChildren();option(part,'','전체 메시');
   for(const k of rig.parts)option(part,k,labels[k]||label(k));
@@ -231,11 +231,13 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   shape();deform();
  };
  $('rigZero').onclick=()=>{amount.value=0;amount.oninput()};
- $('rigReset').onclick=()=>{rig.angles.forEach(v=>v.fill(0));rig.weights.fill(0);init();rig.bones(false);deform();viewport().home()};
+ $('rigReset').onclick=()=>{rig.angles.forEach(v=>v.fill(0));rig.weights.fill(0);init();rig.bones(false);deform();edited=false;viewport().home()};
  return {close,
   get attached(){return !!rig},
   get loading(){return loading},
   get posed(){return !!rig&&(!!motion.value||rig.weights.some(Boolean)||rig.angles.some(axis=>axis.some(Boolean)))},
+  get dirty(){return edited&&this.posed},
+  markSaved(){edited=false},
   enable(ok){ready=ok;toggle.disabled=!ok||loading},
   get motion(){return rig?motion.value:''},
   state(includeObj=false){

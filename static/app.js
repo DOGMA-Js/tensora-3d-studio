@@ -54,7 +54,9 @@ async function sync(){
 const get=(id,name)=>req('file/'+id+'/'+name);
 const picture=async(record,i)=>{
  const name=i>=8?'head'+dirs[i]+'.png':i===0?'front.png':record.side&&i===2?'side.png':'view'+i+'.png';
- return (await get(record.id,name)).blob();
+ const blob=await (await get(record.id,name)).blob();
+ blob._reuse={job:record.id,slot:name};
+ return blob;
 };
 const viewIds=['front','left45','left','left135','back','right135','right','right45'];
 function showDirection(i){
@@ -294,15 +296,53 @@ async function sample(m){
  if(m==='face'&&samples.face)await loadRecord(samples.face,true);
  else blank(m)
 }
-on('reset',()=>{
+function confirmUnsavedEdit(){
+ if(!desk?.dirty)return Promise.resolve(true);
+ return new Promise(resolve=>{
+  let settled=false;
+  const finish=ok=>{
+   if(settled)return;
+   settled=true;
+   $('#modal').removeEventListener('close',onClose);
+   resolve(ok);
+  };
+  const onClose=()=>finish(false);
+  studioDialog('저장하지 않은 편집','<p class="sub">현재 모델의 포즈·표정 변경이 아직 저장되지 않았습니다. 전환하면 변경 내용이 사라집니다.</p><div class="actionRow"><button class="cancelDim" id="unsavedCancel">취소</button><button class="cancelDim" id="unsavedDiscard">변경 버리기</button><button class="primary" id="unsavedSave">리깅 GLB 저장 후 계속</button></div>');
+  $('#modal').addEventListener('close',onClose);
+  $('#unsavedCancel').onclick=()=>{closeModal();finish(false)};
+  $('#unsavedDiscard').onclick=()=>{desk.markSaved();closeModal();finish(true)};
+  $('#unsavedSave').onclick=safe(async()=>{
+   const btn=$('#unsavedSave');
+   btn.disabled=true;
+   try{
+    const target=item;
+    if(!target||!desk.attached)throw Error('저장할 리깅 모델이 없습니다.');
+    const body=desk.state(false);
+    await req('rig/'+target.id+'/'+selected+'/export',{method:'POST',body,headers:{'Content-Type':'application/json'}});
+    desk.markSaved();
+    toast('리깅 GLB를 저장했습니다.');
+    closeModal();
+    finish(true);
+   }catch(e){
+    btn.disabled=false;
+    error(e);
+   }
+  });
+ });
+}
+window.addEventListener('beforeunload',e=>{
+ if(desk?.dirty){e.preventDefault();e.returnValue=''}
+});
+on('reset',async()=>{
+ if(!await confirmUnsavedEdit())return;
  if(mode==='combined')dismissExample();
  blank(mode,true)
 });
 on('createExample',()=>{if(demo&&mode==='combined')$('#create').click()});
 on('addZip',()=>{if(!busy&&!checkingZip&&mode==='combined')$('#zipInput').click()});
 on('addPhotos',()=>{if(!busy){if(mode==='combined')$('#folderPick')?.click();else choose(0)}});
-on('demo',()=>sample('face'));
-all('[data-mode]').forEach(b=>b.onclick=safe(()=>{if(mode!==b.dataset.mode)return sample(b.dataset.mode)}));
+on('demo',async()=>{if(await confirmUnsavedEdit())return sample('face')});
+all('[data-mode]').forEach(b=>b.onclick=safe(async()=>{if(mode!==b.dataset.mode&&await confirmUnsavedEdit())return sample(b.dataset.mode)}));
 function validate(f){
  if(!f||!['image/jpeg','image/png','image/webp'].includes(f.type))throw Error('JPG, PNG 또는 WebP 사진을 선택해 주세요.');
  if(f.size>16*1024*1024)throw Error('사진 한 장은 최대 16MB까지 가능합니다.');
@@ -319,6 +359,7 @@ const zipErrors={
 // Example C uses the same ZIP checks and camera ordering as a user import.
 async function chooseExample(){
  if(busy||checkingZip||mode!=='combined'||exampleRead)return;
+ if(!await confirmUnsavedEdit())return;
  if(demo){dismissExample();blank('combined',true);return}
  if(files.some(Boolean)&&!confirm(t('현재 입력을 예시 C로 바꿀까요? 저장된 작업은 유지됩니다.')))return;
  const epoch=token, previous=files, read={};
@@ -362,6 +403,7 @@ function zipControls(){
 }
 async function importZip(file){
  if(busy||checkingZip||mode!=='combined'||document.querySelector('dialog[open],aside.editing'))return;
+ if(!await confirmUnsavedEdit())return;
  const epoch=token, previous=files;
  const current=()=>epoch===token&&previous===files&&mode==='combined'&&!busy;
  exampleRead=null;
@@ -390,13 +432,14 @@ $('#zipInput').onchange=safe(e=>{
  e.target.value='';
  if(file)return importZip(file);
 });
-function putFiles(i,list){
+async function putFiles(i,list){
  if(busy||!list.length||mode==='body')return;
  if(i!==-1&&Array.from(list).some(isZip)){
   if(mode!=='combined')throw Error('사진 ZIP은 전신+얼굴에서 불러오세요.');
   if(list.length!==1)throw Error('사진 ZIP 한 개만 선택하세요.');
   return importZip(list[0]);
  }
+ if(!await confirmUnsavedEdit())return;
  const next=mode==='combined'?assign(demo?[]:files,list,i,validate,i===-1):assignPortrait(demo?[]:files,list,i,validate);
  if(mode==='combined'&&demo)restoreShape('combined',null,true);
  files=next;
@@ -455,19 +498,34 @@ async function poll(){
 on('create',async()=>{
  const dual=mode==='combined';
  if(busy||(dual&&checkingZip)||mode==='body'||!files[0]||(dual&&!dirs.every((_,i)=>files[i])))return;
- const parts=[files[0]],headers={
-  'Content-Type':'application/octet-stream','X-Front-Size':String(files[0].size),
+ const ids=dual?dirs.map((_,i)=>i).slice(1):faceDirs.slice(1);
+ const slotIds=[0,...ids];
+ const reuseJobs=new Set(slotIds.map(i=>files[i]?._reuse?.job).filter(Boolean));
+ const sourceJob=reuseJobs.size===1?[...reuseJobs][0]:null;
+ const reuseList=sourceJob?slotIds.map(i=>files[i]?._reuse?.job===sourceJob?files[i]._reuse.slot:''):null;
+ const hasReuse=Boolean(reuseList&&reuseList.some(Boolean));
+ const parts=[];
+ if(!hasReuse||!reuseList[0])parts.push(files[0]);
+ const headers={
+  'Content-Type':'application/octet-stream',
+  'X-Front-Size':hasReuse&&reuseList[0]?'0':String(files[0].size),
   'X-Studio-Mode':dual?'combined':'portrait','X-Studio-Auto':$('#autoCheck').checked?'1':'0',
   'X-Studio-Identity':$('#identityRange').value,'X-Studio-Ears':$('#earCheck').checked?'1':'0',
   'X-Studio-Profile':$('#profileSide').value
  };
+ if(hasReuse){
+  headers['X-Studio-Source-Job']=sourceJob;
+  headers['X-Studio-Reuse']=reuseList.join(',');
+ }
  if(dual){
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';
   headers['X-Studio-Chest']=$('#chestRange').value;
  }
- const ids=dual?dirs.map((_,i)=>i).slice(1):faceDirs.slice(1);
- headers['X-Studio-Views']=ids.map(i=>files[i]?.size||0).join(',');
- for(const i of ids)if(files[i])parts.push(files[i]);
+ headers['X-Studio-Views']=ids.map((i,idx)=>(hasReuse&&reuseList[idx+1])?'0':String(files[i]?.size||0)).join(',');
+ for(let idx=0;idx<ids.length;idx++){
+  const i=ids[idx];
+  if(files[i]&&(!hasReuse||!reuseList[idx+1]))parts.push(files[i]);
+ }
  let body=new Blob(parts);
  clearResult();busy='send';waiting(true);stage({message:'사진 전달 중',progress:1});$('#cancel').disabled=true;
  try{
@@ -487,14 +545,24 @@ on('past',async()=>{
   const b=document.createElement('button');b.className='historyLine';b.disabled=!!busy;
   const when=new Date(r.created*1000).toLocaleString(current(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const used=r.stats?.profileUsed;
-  const profile=t(used===0?'측면 보정 생략':r.profileSide==='auto'&&used===2?'자동 · 좌측 02':r.profileSide==='auto'&&used===6?'자동 · 우측 06':r.profileSide==='2'?'좌측 02':r.profileSide==='6'?'우측 06':r.profileSide==='auto'?'자동(한쪽만)':'이전 방식 · 재생성 시 자동');
+  const sides=r.stats?.profileSides;
+  let sideNotes='';
+  if(sides&&typeof sides==='object'){
+   const parts=[];
+   for(const [s,lbl] of [['2','sideLeft'],['6','sideRight']]){
+    const info=sides[s];
+    if(info&&!info.used&&info.reason)parts.push(R(lbl)+': '+R('sideReason_'+info.reason));
+   }
+   if(parts.length)sideNotes=' ('+parts.join(' · ')+')';
+  }
+  const profile=t(used===0?'측면 보정 생략':r.profileSide==='auto'&&used===2?'자동 · 좌측 02':r.profileSide==='auto'&&used===6?'자동 · 우측 06':r.profileSide==='2'?'좌측 02':r.profileSide==='6'?'우측 06':r.profileSide==='auto'?'자동(한쪽만)':'이전 방식 · 재생성 시 자동')+sideNotes;
   const chest=r.mode==='body'?'<small>'+t('가슴 입체 보정')+' '+Number(r.chest??0)+'%'+(r.stats?.chestApplied===false?' · '+t('기본 형태 유지'):'')+'</small>':'';
   const shape=chest+((r.combined||r.portrait)?'<small>'+t('얼굴 형상')+' '+Number(r.identity??0)+'% · '+t('귀 정밀 보정')+' '+t(r.earDetail?'켬':'끔')+'<br>'+t('형상 기준 측면')+' · '+profile+'</small>':'');
   const views=r.combined?'':' · '+(r.views?.length?t('{0}방향',1+r.views.length):t(r.side?'정면과 옆면':'정면'));
   const name=(r.editInfo?R('edited',Number(r.editInfo.revision))+' · ':'')+t(r.combined?'전신 8 + 얼굴 4':titles[r.mode])+views+(r.auto?' · '+t('자동 보정'):'')+(r.skinFill?' · '+t('피부 채우기'):'');
   const status=t(({done:'완료',failed:'실패',running:'생성 중',cancelled:'취소됨'})[r.status]);
   b.innerHTML='<img alt=""><div>'+name+shape+'<small>'+when+'  ·  '+status+'</small></div><i data-i="ChevronRight"></i>';
-  drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();await loadRecord(r)});$('#records').append(b);
+  drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();if(!await confirmUnsavedEdit())return;await loadRecord(r)});$('#records').append(b);
   get(r.id,'front.png').then(res=>res.blob()).then(blob=>{if(b.isConnected)b.querySelector('img').src=photo(blob,modalUrls)}).catch(()=>{});
  }
 });
@@ -606,7 +674,7 @@ all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
   }
  }
  if(stamp!==token||displayed()!==target)return;
- if(rig)$('#toast').hidden=true;
+ if(rig){desk.markSaved();$('#toast').hidden=true;}
  const label=(blend?'Blender · Studio Look':rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
  const motion=rig&&options.body&&JSON.parse(options.body).motion;
  const detail=motion?' · '+$('#rigMotion').querySelector('[value="'+motion+'"]').text:'';
