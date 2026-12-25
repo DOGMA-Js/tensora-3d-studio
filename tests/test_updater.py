@@ -1373,6 +1373,56 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(json.loads(out.getvalue())["update"], "check_failed")
             self.assertIn("update check failed", err.getvalue())
 
+    def test_update_only_applies_without_launching_studio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            base = make_base(tmp_path)
+            payload = make_zip(tmp_path / "payload.zip", {"studio.py": "# updated 1.0.1\n"}).read_bytes()
+            sums = f"{sha256_bytes(payload)}  TENSORA-3D-Studio-1.0.1.zip\n".encode("utf-8")
+            release_json = make_release_json(tmp_path / "release.json")
+            routes = {
+                "https://example.test/TENSORA-3D-Studio-1.0.1.zip": payload,
+                "https://example.test/SHA256SUMS.txt": sums,
+            }
+            out = io.StringIO()
+            with (
+                redirect_stdout(out),
+                mock.patch.object(launcher, "ask_update_consent", return_value=True),
+                mock.patch.object(launcher, "launch_studio") as mock_launch,
+                mock.patch.object(updater.urllib.request, "urlopen", side_effect=make_fake_urlopen(routes)),
+            ):
+                rc = launcher.run(
+                    ["--update-only", "--json", "--base-dir", str(base), "--release-json", str(release_json)]
+                )
+            self.assertEqual(rc, 0)
+            data = json.loads(out.getvalue())
+            self.assertEqual(data["update"], "applied")
+            self.assertFalse(data["launched"])
+            mock_launch.assert_not_called()
+            self.assertEqual((base / "studio.py").read_text(encoding="utf-8"), "# updated 1.0.1\n")
+            self.assertEqual((base / "VERSION").read_text(encoding="utf-8"), "1.0.1\n")
+
+    def test_update_only_declined_or_error_never_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            base = make_base(tmp_path)
+            release_json = make_release_json(tmp_path / "release.json")
+            out = io.StringIO()
+            with (
+                redirect_stdout(out),
+                mock.patch.object(launcher, "ask_update_consent", return_value=False),
+                mock.patch.object(launcher, "launch_studio") as mock_launch,
+            ):
+                rc = launcher.run(
+                    ["--update-only", "--json", "--base-dir", str(base), "--release-json", str(release_json)]
+                )
+            self.assertEqual(rc, 0)
+            data = json.loads(out.getvalue())
+            self.assertEqual(data["update"], "declined")
+            self.assertFalse(data["launched"])
+            mock_launch.assert_not_called()
+            self.assertEqual((base / "VERSION").read_text(encoding="utf-8"), "1.0.0\n")
+
 
 # ---------------------------------------------------------------------------
 # CLI (updater.py)

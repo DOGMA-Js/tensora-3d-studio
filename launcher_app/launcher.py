@@ -66,6 +66,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--timeout", type=float, default=updater.DEFAULT_HTTP_TIMEOUT, help="update-check timeout in seconds")
     parser.add_argument("--api-timeout", type=float, default=30.0, help="download timeout in seconds")
     parser.add_argument("--check-only", action="store_true", help="check for updates, print the result and exit (no prompt, no launch)")
+    parser.add_argument("--update-only", action="store_true", help="check, prompt, download and apply updates without launching Studio")
     parser.add_argument("--dry-run", action="store_true", help="run the startup logic without prompting, downloading or launching")
     parser.add_argument("--skip-update-check", action="store_true", help="start Studio without checking for updates")
     parser.add_argument("--no-gui", action="store_true", help="use the console prompt instead of the tkinter dialog")
@@ -352,9 +353,12 @@ def launch_studio(base_dir: str | os.PathLike[str]) -> int:
         )
         return 1
     try:
+        env = os.environ.copy()
+        env["TENSORA_SKIP_UPDATE_CHECK"] = "1"
         subprocess.Popen(
             launch_command(base),
             cwd=str(base),
+            env=env,
             creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
             close_fds=True,
         )
@@ -472,6 +476,12 @@ def run(argv: Iterable[str] | None = None) -> int:
 
     if args.dry_run:
         _log(args, f"[dry-run] would launch: {' '.join(launch_command(base))}")
+        report["launched"] = False
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False))
+        return 0
+
+    if args.update_only:
         report["launched"] = False
         if args.json:
             print(json.dumps(report, ensure_ascii=False))
