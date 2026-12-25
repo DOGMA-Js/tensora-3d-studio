@@ -32,22 +32,94 @@ const titles={face:'얼굴',body:'전신',combined:'전신+얼굴'};
 const defaultIdentityHint='0%는 T자 기본 얼굴을 유지합니다. 100%는 GNM 추적점 729개를 이용해 얼굴을 사진에 최대한 맞춥니다. 가려진 점은 적게 반영합니다.';
 const defaultEarHint='반영률과 별개로 기준 측면의 귀 굴곡을 양쪽에 대칭으로 적용합니다. 귀 텍스처는 각 방향 사진을 그대로 사용합니다.';
 let currentNote='',lastStage='',lastToast='',cancelLabel='생성 취소';
+let connState='online',userExited=false,healthTimer=0,probing=false;
+const connLabel=()=>connState==='online'?'로컬 연결됨':connState==='stale'?'새로고침 필요':'연결 끊김';
+function setConn(next){
+ if(userExited&&next!=='offline')return;
+ connState=next;
+ $('#conn').classList.toggle('down',next!=='online');
+ $('#connected').textContent=t(connLabel());
+ if(next==='online'){clearTimeout(healthTimer);healthTimer=0;}
+ else if(!userExited&&!healthTimer)scheduleProbe();
+}
+function offline(){setConn('offline')}
+function stale(){setConn('stale')}
+function online(){if(!userExited)setConn('online')}
+async function checkHealth(){
+ try{
+  const r=await fetch('/health',{cache:'no-store'});
+  return r.ok;
+ }catch{return false}
+}
+async function probeConnection(){
+ if(userExited||probing)return;
+ probing=true;
+ try{
+  const alive=await checkHealth();
+  if(!alive){setConn('offline');return false}
+  try{
+   const r=await fetch('/api/state',{headers:{'X-Studio-Key':key},cache:'no-store'});
+   if(r.ok){
+    const state=await r.json();
+    history=state.jobs;samples=state.demos||{};
+    $('#hCount').textContent=history.length;$('#hCount').hidden=!history.length;
+    online();
+    return true;
+   }
+   if(r.status===403){stale();return false}
+  }catch{
+   setConn('offline');return false;
+  }
+  return false;
+ }finally{
+  probing=false;
+  if(!userExited&&connState!=='online')scheduleProbe();
+ }
+}
+function scheduleProbe(){
+ clearTimeout(healthTimer);
+ if(userExited||connState==='online')return;
+ healthTimer=setTimeout(()=>{healthTimer=0;if(!document.hidden)probeConnection();else scheduleProbe()},5000);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!userExited&&connState!=='online')probeConnection()});
+window.addEventListener('online',()=>{if(!userExited&&connState!=='online')probeConnection()});
 function toast(text,ms=3900){clearTimeout(timer);lastToast=text;$('#toast').textContent=t(text);$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,ms)}
 function note(msg){currentNote=msg;$('#message').textContent=t(msg);$('#message').hidden=!msg}
 function error(e){toast(e.message||String(e),6000)}
 const safe=fn=>async(...a)=>{try{return await fn(...a)}catch(e){error(e)}};
 function on(id,fn){$('#'+id).addEventListener('click',safe(fn))}
 async function req(url,{headers={},...opt}={}){
+ const method=String(opt.method||'GET').toUpperCase();
+ const send=()=>fetch('/api/'+url,{...opt,headers:{...headers,'X-Studio-Key':key},cache:'no-store'});
  let r;
- try{r=await fetch('/api/'+url,{...opt,headers:{...headers,'X-Studio-Key':key},cache:'no-store'})}
- catch{offline();throw Error('로컬 실행기 연결을 확인한 후 다시 열어 주세요.')}
- if(!r.ok){if(r.status===403)offline();throw Error((await r.json().catch(()=>({}))).error||'로컬 파일을 열 수 없습니다.')}
+ try{r=await send()}
+ catch{
+  if(method==='GET'&&!userExited){
+   await new Promise(ok=>setTimeout(ok,400));
+   try{r=await send()}catch{r=null}
+  }
+  if(!r){
+   offline();
+   throw Error('로컬 실행기 연결을 확인한 후 다시 열어 주세요.');
+  }
+ }
+ if(!r.ok){
+  if(r.status===403){
+   const alive=await checkHealth();
+   if(alive){
+    stale();
+    throw Error('실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.');
+   }
+   offline();
+  }
+  throw Error((await r.json().catch(()=>({}))).error||'로컬 파일을 열 수 없습니다.');
+ }
+ online();
  return r;
 }
-function offline(){$('#conn').classList.add('down');$('#connected').textContent=t('연결 끊김')}
 async function sync(){
  const state=await (await req('state')).json();history=state.jobs;samples=state.demos||{};
- $('#conn').classList.remove('down');$('#connected').textContent=t('로컬 연결됨');
+ online();
  $('#hCount').textContent=history.length;$('#hCount').hidden=!history.length;
  return state;
 }
@@ -592,6 +664,16 @@ on('help',()=>studioDialog('사용 가이드',`
 <p class="sub">드래그로 회전하고 휠이나 두 손가락으로 확대합니다. F 키로 화면을 맞춥니다. 생성 후 다른 사진을 넣어도 기존 결과는 작업 기록에 남습니다.</p>
 ${makerLinks}`));
 on('conn',()=>{
+ const statusNote=connState==='stale'
+  ? '<p class="sub" id="connHint">실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.</p>'
+  : connState==='offline'
+  ? '<p class="sub" id="connHint">로컬 실행기와 일시적으로 통신하지 못했습니다. 실행기가 켜져 있다면 연결을 다시 확인하세요.</p>'
+  : '';
+ const recoveryBtn=connState==='stale'
+  ? '<button class="primary" id="reloadTab">창 새로고침</button>'
+  : connState==='offline'
+  ? '<button class="primary" id="retryConn">연결 다시 확인</button>'
+  : '';
  const render=studioDialog('설정',`
   <div class="languageChoice"><label for="language"><i data-i="Globe"></i>언어</label>
    <select id="language" data-no-i18n>
@@ -603,9 +685,10 @@ on('conn',()=>{
   </div>
   <p class="sub" id="langNotice" role="status">선택한 언어는 이 브라우저에 저장됩니다.</p>
   <h3><span>로컬 실행기</span> · TENSORA 3D Studio 1.0.1</h3>
+  ${statusNote}
   <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 창을 닫아도 실행기는 유지됩니다. 종료 후에는 시작 파일을 다시 실행하세요.</p>
   ${makerLinks}
-  <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button><button class="primary" id="done">확인</button></div>`);
+  <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button>${recoveryBtn}<button class="${recoveryBtn?'cancelDim':'primary'}" id="done">확인</button></div>`);
  const select=$('#language');
  select.value=current();
  select.onchange=()=>{
@@ -614,8 +697,14 @@ on('conn',()=>{
   $('#langNotice').textContent=t(saved?'선택한 언어는 이 브라우저에 저장됩니다.':'이 브라우저에서는 언어를 저장할 수 없습니다.');
  };
  on('done',closeModal);
- $('#end').disabled=!!busy;
- on('end',async()=>{await req('exit',{method:'POST',body:''});closeModal();offline();$('#create').disabled=true;note('실행기를 종료했습니다. 시작 파일로 다시 열어 주세요.')})
+ if($('#reloadTab'))on('reloadTab',()=>{location.reload()});
+ if($('#retryConn'))on('retryConn',async()=>{
+  const ok=await probeConnection();
+  if(ok){toast('로컬 실행기에 다시 연결됐습니다.');closeModal();}
+  else toast(connState==='stale'?'실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.':'로컬 실행기 연결을 확인한 후 다시 열어 주세요.',5000);
+ });
+ $('#end').disabled=!!busy||connState!=='online';
+ on('end',async()=>{await req('exit',{method:'POST',body:''});userExited=true;closeModal();offline();$('#create').disabled=true;note('실행기를 종료했습니다. 시작 파일로 다시 열어 주세요.')})
 });
 on('studio',()=>{if(focused)$('#expand').click();else resetView()});
 all('[data-look]').forEach(b=>b.onclick=()=>{look=b.dataset.look;viewer?.setMode(look);showRelief();activate('[data-look]','look',look)});
@@ -694,7 +783,7 @@ async function start(){
 }
 window.addEventListener('gnm:language',()=>{
  renderShell();
- $('#connected').textContent=t($('#conn').classList.contains('down')?'연결 끊김':'로컬 연결됨');
+ $('#connected').textContent=t(connLabel());
  $('#expand').title=t(focused?'작업실로 돌아가기':'화면 넓히기');
  $('#cancel').textContent=t(cancelLabel);
  $('#progressLabel').textContent=t(lastStage);

@@ -555,7 +555,13 @@
   "기존 작업 사진 크기를 확인할 수 없습니다.": ["Cannot verify the reused photo size.", "再利用する写真のサイズを確認できません。", "无法确认复用照片的大小。"],
   "기존 작업 사진 형식을 확인할 수 없습니다.": ["Cannot verify the reused photo format.", "再利用する写真の形式を確認できません。", "无法确认复用照片的格式。"],
   "기존 작업 사진을 읽을 수 없습니다. 사진을 다시 선택해 주세요.": ["Cannot read the reused photo. Please select the photo again.", "再利用する写真を読み込めません。もう一度写真を選んでください。", "无法读取复用照片，请重新选择照片。"],
-  "같은 슬롯에 신규 사진과 재사용을 동시에 지정할 수 없습니다.": ["Cannot supply both a new photo and a reused slot together.", "同じスロットに新しい写真と再利用を同時指定できません。", "不能在同一槽位同时提供新照片和复用标记。"]
+  "같은 슬롯에 신규 사진과 재사용을 동시에 지정할 수 없습니다.": ["Cannot supply both a new photo and a reused slot together.", "同じスロットに新しい写真と再利用を同時指定できません。", "不能在同一槽位同时提供新照片和复用标记。"],
+  "새로고침 필요": ["Reload needed", "再読み込みが必要", "需要刷新"],
+  "실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.": ["The launcher restarted and this tab's session expired. Check unsaved edits, then reload.", "ランチャーが再起動し、このタブの接続が期限切れになりました。未保存の変更を確認して再読み込みしてください。", "本地服务已重启，当前标签页会话已过期。请确认未保存的更改后刷新页面。"],
+  "로컬 실행기와 일시적으로 통신하지 못했습니다. 실행기가 켜져 있다면 연결을 다시 확인하세요.": ["Temporarily lost contact with the local launcher. If it is still running, retry the connection.", "ローカルランチャーと一時的に通信できませんでした。起動中の場合は接続を再確認してください。", "与本地服务暂时失去通信。如果服务仍在运行，请重新检查连接。"],
+  "창 새로고침": ["Reload tab", "タブを再読み込み", "刷新页面"],
+  "연결 다시 확인": ["Retry connection", "接続を再確認", "重新检查连接"],
+  "로컬 실행기에 다시 연결됐습니다.": ["Reconnected to the local launcher.", "ローカルランチャーに再接続しました。", "已重新连接到本地服务。"]
  };
  let lang='en';
  try{
