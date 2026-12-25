@@ -26,7 +26,7 @@ Google GNM includes tongue animation mesh material credited to Salvador Medina. 
 
 ## Expression demo
 
-The speech movement in [the facial animation](docs/media/clean-expressions.mp4) was adapted from [Tears of Steel](https://www.youtube.com/watch?v=uyitxA-FExQ&t=383s), (CC) Blender Foundation | [mango.blender.org](https://mango.blender.org/sharing/), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See the [motion study and preset credits](docs/dependencies.md#demo-media-inputs-and-exports) for the changes and the separate source of the static expressions.
+The speech movement in [the facial animation](docs/media/clean-expressions.mp4) was adapted from [Tears of Steel](https://www.youtube.com/watch?v=uyitxA-FExQ&t=383s), (CC) Blender Foundation | [mango.blender.org](https://mango.blender.org/sharing/), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). See the [motion study and preset credits](docs/dependencies.md#demo-media-inputs-and-exports) for the changes and the separate source of the static expressions. The same adapted movement is included in `presets/demo-motion.json` and in the optional Demo and Speech clips. Keep the Tears of Steel credit in the exported NOTICE.txt with either clip.
 
 We tracked facial movement across 55 frames, smoothed and adjusted the values, and applied them to three synthetic characters. The demo includes no footage or audio from the film. Blender Foundation does not sponsor or endorse this project.
 

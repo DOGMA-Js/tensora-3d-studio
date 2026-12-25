@@ -29,8 +29,70 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  const preset=$('rigPreset'),strength=$('rigStrength'),presetError=$('rigPresetError');
  const presetIds=[...preset.options].map(o=>o.value).filter(id=>id!=='neutral'&&id!=='custom');
  let expressions=null;
+ const motion=$('rigMotion'),play=$('rigPlay'),info=$('rigMotionInfo');
+ let library=null,animation=0;
+ function buildGroups(){
+  const current=preset.value;
+  preset.querySelectorAll('optgroup').forEach(el=>el.remove());
+  if(!library)return;
+  const names=new Map([...preset.options].map(o=>[o.value,o.text]));
+  const groups=new Map();
+  for(const row of library.combos){
+   const eye=names.get(row.eye),mouth=names.get(row.mouth);
+   const key=row.pick?t('추천'):t('실험')+' · '+eye;
+   if(!groups.has(key)){
+    const group=document.createElement('optgroup');group.label=key;
+    groups.set(key,group);preset.append(group);
+   }
+   groups.get(key).append(new Option(row.id+' · '+eye+' + '+mouth+' · '+row.level+'%'+(row.risk?' ⚠':''),row.id));
+  }
+  preset.value=current;
+ }
+ function updateMotion(){
+  const empty=!rig?.weights.slice(0,383).some(Boolean);
+  motion.disabled=!library;motion.options[1].disabled=empty;
+  if(empty&&motion.value==='pulse')motion.value='';
+  play.disabled=!motion.value;
+  play.textContent=t(animation?'정지':'재생');
+  $('rigRisk').hidden=!library?.combos.find(r=>r.id===preset.value)?.risk;
+  info.textContent=motion.value==='demo'||motion.value==='speech'?'Tears of Steel · CC BY 3.0':
+   motion.value==='library'?t('각 표정을 별도 클립으로 저장합니다.'):empty?t('표정을 선택하면 2초 모션을 만들 수 있습니다.'):'';
+ }
+ function stop(){
+  if(animation){cancelAnimationFrame(animation);animation=0;rig.deform()}
+  updateMotion();
+ }
+ motion.onchange=()=>{stop();onChange()};
+ play.onclick=()=>{
+  if(animation)return stop();
+  const mode=motion.value,track=library.tracks[mode],start=performance.now();
+  const {pulse,bank}=library,duration=track?(track.frames.length/383-1)/track.fps:pulse[3]*(mode==='library'?bank.length:1);
+  const original=rig.weights.slice(0,383);
+  let last=-100;
+  function tick(now){
+   const time=Math.max(0,(now-start)/1000);
+   if(time>=duration)return stop();
+   animation=requestAnimationFrame(tick);
+   if(now-last<32)return;
+   last=now;
+   const id=mode==='library'?bank[Math.floor(time/pulse[3])]:null;
+   const local=time%pulse[3],scale=Math.min(1,local/pulse[1],(pulse[3]-local)/(pulse[3]-pulse[2]));
+   const values=id?expressions.get(id):original;
+   const pos=track?time*track.fps:0,index=Math.floor(pos),mix=pos-index;
+   try{
+    for(let i=0;i<383;i++){
+     const k=index*383+i;
+     rig.weights[i]=track?track.frames[k]*(1-mix)+track.frames[k+383]*mix:values[i]*scale;
+    }
+    rig.deform();
+   }finally{original.forEach((v,i)=>{rig.weights[i]=v})}
+   info.textContent=(id?preset.querySelector('[value="'+id+'"]').text+' · ':'')+time.toFixed(1)+' / '+duration+' s';
+  }
+  animation=requestAnimationFrame(tick);updateMotion();
+ };
  const xyz=['X','Y','Z'].map(k=>$('rig'+k));
  function showPreset(){
+  updateMotion();
   preset.disabled=!expressions;
   strength.disabled=!expressions?.has(preset.value);
   $('rigStrengthOut').textContent=strength.disabled?'—':strength.value+'%';
@@ -42,14 +104,27 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
    const data=await (await req('expressions')).json();
    if(stamp!==seq)return;
    expressions=expressionMap(data,rig,presetIds);
+   if(expressions){
+    showPreset();
+    const lib=await (await req('expression-motion')).json();
+    if(stamp!==seq)return;
+    if(JSON.stringify(lib.channels)!==JSON.stringify(data.channels)||lib.combos.length!==90||
+       !lib.combos.every(r=>r.weights.length===383&&r.weights.every(Number.isFinite)))throw Error();
+    for(const track of Object.values(lib.tracks)){
+     track.frames=new Float32Array(Uint8Array.from(atob(track.frames),c=>c.charCodeAt(0)).buffer);
+    }
+    for(const r of lib.combos)expressions.set(r.id,r.weights);
+    library=lib;buildGroups();
+   }
   }catch{
    if(stamp!==seq)return;
-   expressions=null;
+   library=null;
   }
-  presetError.hidden=!!expressions;
+  presetError.hidden=!!library;
+  presetError.querySelector('small').textContent=t(expressions?'추가 표정과 모션을 불러올 수 없습니다.':'기본 표정을 불러올 수 없습니다. 블렌드셰이프는 직접 조절할 수 있습니다.');
   showPreset();
  }
- function deform(){rig.deform();onChange()}
+ function deform(){stop();rig.deform();onChange()}
  function applyPreset(){
   if(!rig||!expressions)return;
   const weights=expressions.get(preset.value);
@@ -61,7 +136,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   }else return;
   showPreset();shape();deform();
  }
- preset.onchange=applyPreset;
+ preset.onchange=()=>{if(/^E\d+$/.test(preset.value))strength.value=100;applyPreset()};
  strength.oninput=applyPreset;
  $('rigRetry').onclick=loadPresets;
  function panel(v){
@@ -69,6 +144,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   toggle.setAttribute('aria-pressed',v);$('meshTab').setAttribute('aria-pressed',!v);
  }
  function close(){
+  stop();motion.value='';library=null;buildGroups();
   seq++;loading=false;ready=false;$('rigTabLabel').textContent=t('부위 · 리깅');toggle.disabled=true;
   expressions=null;presetError.hidden=true;showPreset();
   if(rig){viewport().closeRig();rig=null}
@@ -111,6 +187,8 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   $('rigStats2').textContent=t('표정 {0}  ·  형태 {1}',rig.exprCount,rig.names.length-rig.exprCount);
  }
  window.addEventListener('gnm:language',()=>{
+  // The app translates the original option labels in its own language listener.
+  queueMicrotask(()=>{buildGroups();updateMotion()});
   $('rigTabLabel').textContent=t(loading?'준비 중…':'부위 · 리깅');
   if(!rig)return;
   for(const o of part.options)o.text=o.value?t(labels[o.value]||label(o.value)):t('전체 메시');
@@ -120,6 +198,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   stats();
  });
  function init(){
+  stop();motion.value='';
   preset.value='neutral';strength.value=100;showPreset();
   part.replaceChildren();option(part,'','전체 메시');
   for(const k of rig.parts)option(part,k,labels[k]||label(k));
@@ -130,6 +209,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   select();bone();filter();$('rigPane').scrollTop=0;
  }
  $('meshTab').onclick=()=>{
+  stop();
   if(loading){close();ready=true;toggle.disabled=false;onChange();return}
   panel(false);if(rig){rig.select();rig.bones(false)}};
  part.onchange=()=>{
@@ -155,8 +235,14 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  return {close,
   get attached(){return !!rig},
   get loading(){return loading},
-  get posed(){return !!rig&&(rig.weights.some(Boolean)||rig.angles.some(axis=>axis.some(Boolean)))},
-  enable(ok){ready=ok;toggle.disabled=!ok||loading},state:()=>rig?JSON.stringify(rig.state()):'',
+  get posed(){return !!rig&&(!!motion.value||rig.weights.some(Boolean)||rig.angles.some(axis=>axis.some(Boolean)))},
+  enable(ok){ready=ok;toggle.disabled=!ok||loading},
+  get motion(){return rig?motion.value:''},
+  state(includeObj=false){
+   if(!rig)return '';
+   stop();
+   return JSON.stringify({...rig.state(),motion:motion.value||undefined,includeObj:includeObj||undefined});
+  },
   open:safe(async path=>{
    if(loading||!ready)return;
    if(rig){panel(true);select();rig.bones($('rigBones').checked);return}

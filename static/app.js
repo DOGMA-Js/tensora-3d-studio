@@ -196,12 +196,18 @@ function reviewTarget(){return selected==='model'&&!desk.posed?displayed():null}
 function canExport(ext){
  if(!displayed())return false;
  if(ext==='rig'||ext==='blend')return !savingLook;
- return !desk.posed&&(ext==='glb'||(ext==='obj'&&selected==='model'));
+ return (desk.motion?!savingLook:!desk.posed)&&(ext==='glb'||(ext==='obj'&&selected==='model'));
 }
 function syncActions(){
  $('#save').disabled=!displayed();
  $('#rigSave').disabled=savingLook||!displayed()||!desk.attached;
  for(const b of all('[data-export]'))b.disabled=!canExport(b.dataset.export);
+ if(item){
+  const label=resultLabel(item,selected==='base');
+  $('.popover [data-export=glb] small').textContent=desk.motion?t('모션 선택 시 리깅 GLB로 저장'):(item.compare?label:t('메시와 재질'))+' · '+t('텍스처 포함');
+  $('.popover [data-export=obj] small').textContent=desk.motion?t('원본 OBJ + 모션 GLB · ZIP'):(item.compare?resultLabel(item,false):t('편집용 메시'))+' · '+t('형상만');
+  $('.popover [data-export=blend] small').textContent=t(desk.motion?'조형실 재질과 표정 모션 · .blend':'조형실 재질과 리깅 · .blend');
+ }
  if(!displayed())menu(false);
  if(!reviewTarget())for(const b of all('[data-grant]'))b.disabled=true;
 }
@@ -219,8 +225,6 @@ function artState(){
  $('#kind').textContent=item.editInfo?R('edited',Number(item.editInfo.revision)):t(item.id===mode?'예시':'완료');
  if(mode==='body')$('#bodySettings').textContent=t('가슴 입체 보정')+' '+Number(item.chest??0)+'% · '+t('자동 보정')+' '+t(item.auto?'켬':'끔')+' · '+t('피부 채우기')+' '+t(item.skinFill?'켬':'끔');
  const label=resultLabel(item,selected==='base');
- $('.popover [data-export=glb] small').textContent=(item.compare?label:t('메시와 재질'))+' · '+t('텍스처 포함');
- $('.popover [data-export=obj] small').textContent=(item.compare?resultLabel(item,false):t('편집용 메시'))+' · '+t('형상만');
  $('.popover [data-export=rig] small').textContent=comparesShape(item)?label+' · '+t('포즈와 표정 포함'):t('포즈 · 표정 · 스키닝 포함');
  $('#modelTitle').textContent=t(titles[mode])+' · '+(comparesShape(item)?label:t(item.compare&&selected==='model'?'보정 메시':'메시'));
  $('#dimensions').textContent=t('정점 {0}   ·   삼각형 {1}',fmt(item.stats.vertices),fmt(item.stats.triangles));
@@ -584,8 +588,9 @@ all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
  if(!canExport(ext))return;
  menu(false);const target=item,stamp=token;
  const variant=ext==='glb'&&selected==='base'&&target.compare?'base':ext;
- const blend=ext==='blend',rig=ext==='rig'||blend,path=rig?rigURL():null;
- const options={method:'POST',body:rig?desk.state():'',headers:rig?{'Content-Type':'application/json'}:{}};
+ const blend=ext==='blend',rig=ext==='rig'||blend||!!desk.motion,path=rig?rigURL():null;
+ const objBundle=rig&&ext==='obj';
+ const options={method:'POST',body:rig?desk.state(objBundle):'',headers:rig?{'Content-Type':'application/json'}:{}};
  if(blend){
   options.headers['X-Studio-Relief']=String(reliefLevel);
   savingLook=true;syncActions();
@@ -603,7 +608,10 @@ all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
  if(stamp!==token||displayed()!==target)return;
  if(rig)$('#toast').hidden=true;
  const label=(blend?'Blender · Studio Look':rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
- exportDialog(result,label,()=>blend?revealLook(result):req(rig?path+'reveal':'reveal/'+target.id+'/'+variant,options));
+ const motion=rig&&options.body&&JSON.parse(options.body).motion;
+ const detail=motion?' · '+$('#rigMotion').querySelector('[value="'+motion+'"]').text:'';
+ const description=objBundle?t('원본 OBJ + 모션 GLB · ZIP')+' · '+(result.bundle.bytes/1048576).toFixed(2)+' MB':label;
+ exportDialog(objBundle?result.bundle:result,description+detail,()=>blend?revealLook(result):req(rig?path+'reveal':'reveal/'+target.id+'/'+variant,options));
 }));
 async function start(){
  artState();inputs();

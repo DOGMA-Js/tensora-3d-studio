@@ -354,6 +354,9 @@ class Handler(BaseHTTPRequestHandler):
             data=archive.read_bytes()
             if hashlib.sha256(data).hexdigest()!=EXAMPLE_C_SHA256:return self.error(404)
             return self.reply(200,data,'application/zip')
+        if u=='/api/expression-motion':
+            from engine.expression_motion import preview
+            return self.reply(200,preview())
         if u=='/api/expressions':
             source=BASE/'presets'/'expressions.json'
             if not pipe.plain_local(source) or source.stat().st_size>131072:return self.error(404)
@@ -383,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
 def build_id():
     # Include the shipped UI and engine, never the work history or user paths.
     fingerprint=hashlib.sha256()
-    inputs=list(BASE.glob("*.py"))+[BASE/"presets"/"expressions.json"]
+    inputs=list(BASE.glob("*.py"))+[BASE/"presets"/name for name in ("expressions.json","demo-motion.json")]
     inputs.extend((BASE/'index.html',BASE/'docs/landing.css',BASE/'docs/landing.js'))
     for root,extensions in (("static",(".js",".css",".html")),("engine",(".py",)),("integrations",(".py",".shader",".cs",".md"))):
         inputs.extend(p for p in (BASE/root).rglob("*") if p.suffix in extensions)

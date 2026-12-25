@@ -77,7 +77,7 @@ def compact_views(doc, metadata):
     return ranges
 
 
-def portable_chunks(fp, doc, origin, inverse_binds):
+def portable_chunks(fp, doc, origin, inverse_binds, motion=None):
     """Regenerate a GLB from the referenced ranges, never copying gaps or old padding."""
     metadata = doc.pop("extras")["gnm"]
     accessor = doc["accessors"][doc["skins"][0]["inverseBindMatrices"]]
@@ -89,6 +89,9 @@ def portable_chunks(fp, doc, origin, inverse_binds):
         "source": "Google GNM v4.0 " + metadata["mode"], "sourceURL": SOURCE,
         "changes": CHANGES, "notices": ["NOTICE.txt", APACHE, MIT],
     })
+    if motion:
+        from . import expression_motion
+        animation = expression_motion.append(doc, motion)
     header = json.dumps(doc, separators=(",", ":"), allow_nan=False).encode()
     header += b" " * (-len(header) % 4)
     length = doc["buffers"][0]["byteLength"]
@@ -107,6 +110,8 @@ def portable_chunks(fp, doc, origin, inverse_binds):
                 remaining -= len(block)
                 yield block
         yield bytes(-size % 4)
+    if motion:
+        yield animation
 
 
 def notices(mode):
@@ -164,12 +169,20 @@ def publish(src, dest):
         src.unlink()
 
 
-def deliver(key, variant, action, mode, chunks, *, blend=False):
+def deliver(key, variant, action, mode, chunks, *, blend=False, motion=None, include_obj=False):
     out = pipe.ROOT / "exports"
     if action == "export":
         out.mkdir(exist_ok=True)
     require(pipe.plain_local(out, directory=True))
     texts = notices(mode)
+    if include_obj:
+        obj = pipe.file_for(key, 'model.obj')
+        require(obj is not None and pipe.plain_local(obj) and obj.stat().st_size <= 64 * 1024**2)
+        texts['model.obj'] = obj.read_bytes()
+        texts['NOTICE.txt'] += b"model.obj is the static source mesh. Open the GLB for the pose and facial animation.\n"
+    if motion in ('demo', 'speech'):
+        from . import expression_motion
+        texts['NOTICE.txt'] += ('\n'+expression_motion.library()[-1]+'\n').encode()
     if blend:
         texts["NOTICE.txt"] = (texts["NOTICE.txt"].replace(b"| Rigged GLB", b"| Blender project")
                                + b"Studio Look uses camera-relative materials and embedded images.\n")
@@ -191,6 +204,9 @@ def deliver(key, variant, action, mode, chunks, *, blend=False):
             name = f"TENSORA-{mode.title()}-Look-{key[:8]}-{variant}-{digest.hexdigest()[:12]}.blend"
         glb = out / name
         bundle = glb.with_suffix(".zip")
+        if include_obj:
+            tag = hashlib.sha256(texts['model.obj']).hexdigest()[:12]
+            bundle = out / f"{glb.stem}-OBJ-{tag}.zip"
         for dest in (glb, bundle):
             require(dest.parent == out and (not os.path.lexists(dest) or pipe.plain_local(dest)))
         if action == "reveal" and not (glb.exists() and bundle.exists()):

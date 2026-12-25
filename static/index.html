@@ -57,6 +57,16 @@
  </div>
  <div class="rigAmount"><label for="rigStrength">표정 강도</label><input type="range" min="0" max="100" value="100" step="1" id="rigStrength" disabled><output id="rigStrengthOut" for="rigStrength">—</output></div>
  <div class="between" id="rigPresetError" role="status" hidden><small>기본 표정을 불러올 수 없습니다. 블렌드셰이프는 직접 조절할 수 있습니다.</small><button class="quiet" id="rigRetry">다시 시도</button></div>
+ <small id="rigRisk" hidden>눈꺼풀이 겹칠 수 있습니다. 강도를 낮춰 보세요.</small>
+ <div class="between rigHead"><h2><label for="rigMotion">표정 모션</label></h2><small>GLB · Blender · OBJ 묶음</small></div>
+ <div class="rigRow"><select id="rigMotion" disabled>
+  <option value="">현재 표정만 저장</option>
+  <option value="pulse">현재 표정 · 2초</option>
+  <option value="library">기본 + 추천 · 18개 클립</option>
+  <option value="demo">영상 표정 · 15초</option>
+  <option value="speech">발화 · 2.25초</option>
+ </select><button id="rigPlay" disabled>재생</button></div>
+ <small id="rigMotionInfo"></small>
  <div class="between rigHead"><h2>관절 회전</h2><small id="rigStats"></small></div>
  <div class="rigRow"><select id="rigBone" aria-label="회전 관절"></select><button id="rigRest">원위치</button></div>
  <div class="rotations"><label>X<input id="rigX" type="range" min="-180" max="180" value="0" step="1"><output id="rigXOut">0°</output></label><label>Y<input id="rigY" type="range" min="-180" max="180" value="0" step="1"><output id="rigYOut">0°</output></label><label>Z<input id="rigZ" type="range" min="-180" max="180" value="0" step="1"><output id="rigZOut">0°</output></label></div>

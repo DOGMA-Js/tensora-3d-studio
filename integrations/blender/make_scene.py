@@ -1,5 +1,7 @@
 """Offline worker invoked by Studio on its own intermediate GLB only."""
 import math
+import json
+import struct
 from pathlib import Path
 import sys
 
@@ -13,9 +15,30 @@ from tensora_look import apply_look
 
 def create_scene(source, destination, relief):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    with source.open('rb') as stream:
+        stream.seek(12)
+        size, kind = struct.unpack('<I4s', stream.read(8))
+        if kind != b'JSON' or size > 32 * 1024**2:
+            raise RuntimeError("Invalid intermediate GLB")
+        header = json.loads(stream.read(size))
+    clips = header.get('animations', [])
+    if clips:
+        bpy.context.scene.render.fps = 24
+        bpy.context.scene.render.fps_base = 1
     if bpy.ops.import_scene.gltf(filepath=str(source), import_pack_images=True) != {"FINISHED"}:
         raise RuntimeError("GLB import failed")
     scene = bpy.context.scene
+    if clips:
+        actions = [bpy.data.actions.get(clip['name']) for clip in clips]
+        if not all(actions) or not any(key.animation_data for key in bpy.data.shape_keys):
+            raise RuntimeError("Missing facial animation")
+        scene.frame_start = 0
+        scene.frame_end = round(max(action.frame_range[1] for action in actions))
+        scene.frame_set(0)
+        credit = header['asset']['extras'].get('motionCredit')
+        if credit:
+            scene['motionCredit'] = credit
+            bpy.data.texts.new("Motion credit.txt").write(credit)
     meshes = [o for o in scene.objects if o.type == 'MESH']
     if not apply_look(meshes, relief=relief):
         raise RuntimeError("No Studio materials")
