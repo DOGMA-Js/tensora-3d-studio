@@ -18,24 +18,61 @@ TOOLS = ("blender/tensora_look.py", "blender/README.md", "unity/README.md",
          "unity/Editor/TensoraStudioLook.cs", "unity/TensoraStudio.shader")
 
 
+def _win_registry_blenders():
+    try:
+        import winreg
+    except ImportError:
+        return []
+    found = []
+    subkey = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\blender.exe"
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, subkey) as key:
+                value, _ = winreg.QueryValueEx(key, None)
+            if isinstance(value, str) and value.strip():
+                found.append(Path(value.strip().strip('"')))
+        except OSError:
+            continue
+    return found
+
+
 def installation():
     configured = os.environ.get("TENSORA_BLENDER")
+    explicit = bool(configured)
     if configured:
         candidates = [Path(configured)]
     elif os.name == "nt":
-        root = Path(os.environ["ProgramFiles"]) / "Blender Foundation"
         def order(path):
             return tuple(map(int, re.findall(r"[0-9]+", path.parent.name)))
-        candidates = sorted(root.glob("Blender */blender.exe"), key=order, reverse=True)
+        candidates = []
+        roots = []
+        if pf := os.environ.get("ProgramFiles"):
+            roots.append(Path(pf) / "Blender Foundation")
+        if local := os.environ.get("LOCALAPPDATA"):
+            roots.append(Path(local) / "Programs" / "Blender Foundation")
+        for root in roots:
+            if root.is_dir():
+                candidates.extend(sorted(root.glob("Blender */blender.exe"), key=order, reverse=True))
+        candidates.extend(_win_registry_blenders())
+        for directory in os.get_exec_path():
+            folder = Path(directory)
+            if not folder.is_absolute() or folder.as_posix().startswith("//"):
+                continue
+            if "windowsapps" in {part.lower() for part in folder.parts}:
+                continue
+            candidates.append(folder / "blender.exe")
     elif sys.platform == "darwin":
         candidates = [Path("/Applications/Blender.app/Contents/MacOS/Blender")]
     else:
         candidates = [Path("/usr/bin/blender"), Path("/opt/blender/blender")]
+    root_resolved = pipe.ROOT.resolve()
     for candidate in candidates:
         if (not candidate.is_absolute() or candidate.as_posix().startswith("//")
                 or candidate.name.lower() != ("blender.exe" if os.name == "nt" else "blender")):
             continue
         path = candidate.resolve()
+        if not explicit and (path == root_resolved or root_resolved in path.parents):
+            continue
         if path.is_file() and not path.as_posix().startswith("//") and os.access(path, os.X_OK):
             return path
     raise pipe.InputError(NOT_FOUND)

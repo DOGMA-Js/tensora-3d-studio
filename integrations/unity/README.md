@@ -1,4 +1,6 @@
-# TENSORA Studio Look for Unity 6
+# TENSORA Studio Look for Unity 6 (Experimental)
+
+**Status: Experimental — awaiting Unity 6 URP/HDRP in-editor verification.** Do not treat this tool as production-verified until both pipelines are tested in Unity Editor.
 
 This optional editor tool targets URP and HDRP. It uses a camera-relative unlit shader for the photographic Studio view. Test on a copy before production use.
 
