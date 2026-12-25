@@ -29,7 +29,7 @@ BINARIES = {
 }
 REQUIRED = set("""
     .github/cla.mjs .github/cla.test.mjs .github/pull_request_template.md .github/workflows/cla.yml
-    .github/workflows/build-launcher.yml VERSION
+    VERSION
     LICENSE NOTICE THIRD-PARTY-NOTICES.md COMMERCIAL.md CLA.md OUTPUT-LICENSE.md
     index.html docs/landing.css docs/landing.js docs/media/example-c/photos.zip
     README.md README.ko.md CONTRIBUTING.md requirements.txt package.json build.mjs
@@ -46,7 +46,7 @@ for folder, names in {
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py""",
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
-    "launcher_app": "__init__.py README.md launcher.py updater.py",
+    "launcher_app": "__init__.py README.md updater.py",
     "src/viewport": "ambient.js finish.js model.js rig.js viewer.js",
     "static": """app.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js review-text.js review.css rig-ui.js style.css theme.js""",

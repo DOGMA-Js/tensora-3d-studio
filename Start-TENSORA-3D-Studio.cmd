@@ -169,9 +169,9 @@ if not defined TS_SETUP echo Checking local model files...
 if exist "%TS_VENV%\.tensora-setup-incomplete" del /q "%TS_VENV%\.tensora-setup-incomplete"
 if defined TS_SETUP echo Installation complete. Python packages and models are ready.
 call :ensure_shortcuts
-if not defined TENSORA_SKIP_UPDATE_CHECK if exist "%CD%\launcher_app\launcher.py" (
+if not defined TENSORA_SKIP_UPDATE_CHECK if exist "%CD%\launcher_app\updater.py" (
   echo Checking for updates...
-  "%GNM_PYTHON%" -B "%CD%\launcher_app\launcher.py" --base-dir "%CD%" --update-only
+  "%GNM_PYTHON%" -B "%CD%\launcher_app\updater.py" --apply --base-dir "%CD%" --timeout 5
 )
 if defined TS_SETUP echo [5/5] Starting TENSORA 3D Studio...
 if not defined TS_SETUP echo Starting TENSORA 3D Studio...
@@ -185,7 +185,6 @@ if not exist "%PS%" exit /b 0
 set "TS_SC_DIR=%CD%"
 set "TS_SC_NAME=START Tensora 3D Studio.lnk"
 set "TS_SC_TARGET=%CD%\Start-TENSORA-3D-Studio.cmd"
-if exist "%CD%\TENSORA-3D-Studio-Launcher.exe" set "TS_SC_TARGET=%CD%\TENSORA-3D-Studio-Launcher.exe"
 set "TS_SC_ICON=%CD%\static\tensora.ico"
 if not exist "%CD%\%TS_SC_NAME%" (
   "%PS%" -NoLogo -NoProfile -NonInteractive -Command ^
