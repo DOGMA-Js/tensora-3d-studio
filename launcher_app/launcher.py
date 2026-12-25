@@ -37,6 +37,9 @@ except ImportError:  # frozen PyInstaller exe or ``python launcher_app/launcher.
         import updater  # type: ignore[no-redef]
 
 WINDOW_TITLE = "TENSORA 3D Studio 업데이트"
+SHORTCUT_NAME = "START Tensora 3D Studio.lnk"
+SHORTCUT_ICON_REL = Path("static") / "tensora.ico"
+SHORTCUT_MARKER_REL = Path("tmp") / ".shortcut-prompted"
 
 
 # ---------------------------------------------------------------------------
@@ -231,6 +234,105 @@ def launch_command(base_dir: Path) -> list[str]:
     return ["cmd.exe", "/c", str(Path(base_dir) / updater.START_SCRIPT_NAME)]
 
 
+def _create_windows_shortcut(link_path: Path, target_path: Path, work_dir: Path, icon_path: Path | None) -> bool:
+    if os.name != "nt":
+        return False
+    ps = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    if not ps.is_file():
+        return False
+    env = os.environ.copy()
+    env["TS_SC_LINK"] = str(link_path)
+    env["TS_SC_TARGET"] = str(target_path)
+    env["TS_SC_DIR"] = str(work_dir)
+    env["TS_SC_ICON"] = str(icon_path) if (icon_path and icon_path.is_file()) else ""
+    cmd = [
+        str(ps), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+        "$ws=New-Object -ComObject WScript.Shell;"
+        "$s=$ws.CreateShortcut($env:TS_SC_LINK);"
+        "$s.TargetPath=$env:TS_SC_TARGET;$s.WorkingDirectory=$env:TS_SC_DIR;"
+        "$s.Description='START Tensora 3D Studio';"
+        "if ($env:TS_SC_ICON -and (Test-Path -LiteralPath $env:TS_SC_ICON)) { $s.IconLocation=($env:TS_SC_ICON+',0') };"
+        "$s.Save()",
+    ]
+    try:
+        res = subprocess.run(
+            cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return res.returncode == 0 and link_path.is_file()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _windows_desktop_dir() -> Path | None:
+    if os.name != "nt":
+        return None
+    ps = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    if not ps.is_file():
+        return None
+    try:
+        res = subprocess.run(
+            [str(ps), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        text = (res.stdout or "").strip()
+        return Path(text) if text else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def ensure_first_run_shortcuts(base_dir: Path, *, no_gui: bool = False) -> None:
+    """Create the folder shortcut and offer a Desktop shortcut once on first Windows launch."""
+    if os.name != "nt" or os.environ.get("TENSORA_SKIP_SHORTCUT_PROMPT"):
+        return
+    base = Path(base_dir)
+    icon_path = base / SHORTCUT_ICON_REL
+    exe_candidate = base / "TENSORA-3D-Studio-Launcher.exe"
+    target_path = exe_candidate if exe_candidate.is_file() else (base / updater.START_SCRIPT_NAME)
+    if not target_path.is_file():
+        return
+    folder_link = base / SHORTCUT_NAME
+    if not folder_link.exists():
+        _create_windows_shortcut(folder_link, target_path, base, icon_path)
+    marker = base / SHORTCUT_MARKER_REL
+    if marker.exists() or no_gui:
+        return
+    create_desktop = False
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            root.attributes("-topmost", True)
+        except Exception:
+            pass
+        try:
+            create_desktop = bool(
+                messagebox.askyesno(
+                    "TENSORA 3D Studio",
+                    "바탕화면에 'START Tensora 3D Studio' 바로가기를 만들까요?\n\n"
+                    "아니오를 선택해도 설치 폴더의 'START Tensora 3D Studio' 바로가기를 언제든 사용하실 수 있습니다.",
+                    parent=root,
+                )
+            )
+        finally:
+            root.destroy()
+    except Exception:
+        return
+    if create_desktop:
+        desktop = _windows_desktop_dir()
+        if desktop and desktop.is_dir():
+            _create_windows_shortcut(desktop / SHORTCUT_NAME, target_path, base, icon_path)
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("done\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def launch_studio(base_dir: str | os.PathLike[str]) -> int:
     """Start Studio through the existing .cmd in a new console window (Windows only)."""
     base = Path(base_dir)
@@ -375,6 +477,7 @@ def run(argv: Iterable[str] | None = None) -> int:
             print(json.dumps(report, ensure_ascii=False))
         return 0
 
+    ensure_first_run_shortcuts(base, no_gui=args.no_gui)
     rc = launch_studio(base)
     report["launched"] = rc == 0
     if args.json:

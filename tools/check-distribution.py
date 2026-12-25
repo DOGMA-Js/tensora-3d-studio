@@ -24,6 +24,9 @@ ASSETS = {
     "static/files": "ec159e3eecb7edaf6315aa0ba174deae9eb9e1abd1b6efa8f3b08b6c7aea97f1",
     "docs/media": "2d2561bcee5610f5ec92f9043e8d8ebfb1770b53b2575358fb08aa66e2f9853e",
 }
+BINARIES = {
+    "static/tensora.ico": "071d0fd2f633731b251f4672396a1e26f50953de7c480e8119654b2880175900",
+}
 REQUIRED = set("""
     .github/cla.mjs .github/cla.test.mjs .github/pull_request_template.md .github/workflows/cla.yml
     .github/workflows/build-launcher.yml VERSION
@@ -34,7 +37,7 @@ REQUIRED = set("""
     docs/dependencies.md docs/dependencies-node.md docs/dependencies-python.md
     docs/dependencies-notices.txt docs/distribution.md
     mcp/bridge.mjs mcp/review.mjs tools/check-distribution.py tools/install-packages.py
-""".split()).union(PINNED)
+""".split()).union(PINNED).union(BINARIES)
 for folder, names in {
     "docs": "mesh-editing.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
     "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
@@ -85,6 +88,10 @@ def check(root):
             data = path.read_bytes()
             if folder in ASSETS and name not in PINNED:
                 assets[folder].append((name, sha256(data).hexdigest()))
+                continue
+            if name in BINARIES:
+                if sha256(data).hexdigest() != BINARIES[name]:
+                    errors.append(f"review changed binary asset: {name}")
                 continue
             data = data.replace(b"\r\n", b"\n")
             if name in PINNED and sha256(data).hexdigest() != PINNED[name]:

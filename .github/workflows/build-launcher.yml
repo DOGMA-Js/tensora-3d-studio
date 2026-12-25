@@ -118,6 +118,7 @@ jobs:
           python -m pip install --disable-pip-version-check --no-cache-dir "pyinstaller==6.22.3"
           python -m PyInstaller --noconfirm --clean --onefile --noconsole \
             --name TENSORA-3D-Studio-Launcher \
+            --icon static/tensora.ico \
             --paths launcher_app --hidden-import updater --hidden-import tkinter \
             --distpath dist --workpath build/pyinstaller --specpath build/spec \
             launcher_app/launcher.py

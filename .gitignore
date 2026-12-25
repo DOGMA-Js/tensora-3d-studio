@@ -30,6 +30,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 desktop.ini
+START Tensora 3D Studio.lnk
 
 # Secrets, environment files & internal work logs
 .env
