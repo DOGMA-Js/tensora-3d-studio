@@ -32,6 +32,7 @@ const titles={face:'얼굴',body:'전신',combined:'전신+얼굴'};
 const defaultIdentityHint='0%는 T자 기본 얼굴을 유지합니다. 100%는 GNM 추적점 729개를 이용해 얼굴을 사진에 최대한 맞춥니다. 가려진 점은 적게 반영합니다.';
 const defaultEarHint='반영률과 별개로 기준 측면의 귀 굴곡을 양쪽에 대칭으로 적용합니다. 귀 텍스처는 각 방향 사진을 그대로 사용합니다.';
 let currentNote='',lastStage='',lastToast='',cancelLabel='생성 취소';
+let appVersion='1.0.1',appBuild='';
 let connState='online',userExited=false,healthTimer=0,probing=false;
 const connLabel=()=>connState==='online'?'로컬 연결됨':connState==='stale'?'새로고침 필요':'연결 끊김';
 function setConn(next){
@@ -127,8 +128,19 @@ async function req(url,{headers={},...opt}={}){
  online();
  return r;
 }
+function showBuildVersion(version,build){
+ if(version)appVersion=String(version);
+ if(build)appBuild=String(build);
+ const badge=$('#appVersion');
+ if(badge){
+  badge.textContent='v'+appVersion+(appBuild?' · '+appBuild:'');
+  badge.title='TENSORA 3D Studio v'+appVersion+(appBuild?' (build '+appBuild+')':'');
+  badge.hidden=false;
+ }
+}
 async function sync(){
  const state=await (await req('state')).json();history=state.jobs;samples=state.demos||{};
+ showBuildVersion(state.version,state.build);
  online();
  $('#hCount').textContent=history.length;$('#hCount').hidden=!history.length;
  return state;
@@ -707,9 +719,11 @@ on('conn',()=>{
    </select>
   </div>
   <p class="sub" id="langNotice" role="status">선택한 언어는 이 브라우저에 저장됩니다.</p>
-  <h3><span>로컬 실행기</span> · TENSORA 3D Studio 1.0.1</h3>
+  <h3><span>로컬 실행기</span> · <span data-no-i18n>TENSORA 3D Studio v${appVersion}${appBuild?' (build '+appBuild+')':''}</span></h3>
   ${statusNote}
   <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 스튜디오 창을 모두 닫으면 로컬 실행기도 자동으로 종료되며, 생성 작업 중에는 완료될 때까지 유지됩니다.</p>
+  <div class="actionRow" style="justify-content:flex-start"><button class="cancelDim" id="checkUpdate">업데이트 확인</button><span class="sub" id="updateStatus" role="status"></span></div>
+  <div id="updateBox" hidden></div>
   ${makerLinks}
   <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button>${recoveryBtn}<button class="${recoveryBtn?'cancelDim':'primary'}" id="done">확인</button></div>`);
  const select=$('#language');
@@ -720,6 +734,57 @@ on('conn',()=>{
   $('#langNotice').textContent=t(saved?'선택한 언어는 이 브라우저에 저장됩니다.':'이 브라우저에서는 언어를 저장할 수 없습니다.');
  };
  on('done',closeModal);
+ $('#checkUpdate').disabled=connState!=='online';
+ on('checkUpdate',async()=>{
+  const btn=$('#checkUpdate'),status=$('#updateStatus'),box=$('#updateBox');
+  btn.disabled=true;
+  status.textContent=t('업데이트 확인 중…');
+  box.hidden=true;box.replaceChildren();
+  try{
+   const info=await (await req('update/check',{method:'POST',body:''})).json();
+   const cur=info.current_version||'1.0.1';
+   if(info.status==='up_to_date'){
+    status.textContent=t('최신 버전입니다 (v{0}).',cur);
+   }else if(info.status==='no_release'){
+    status.textContent=t('현재 v{0}을(를) 사용 중입니다. 게시된 GitHub 릴리스가 아직 없습니다.',cur);
+   }else if(info.status==='update_available'){
+    status.textContent=t('새 버전 v{0}가 있습니다.',info.latest_version||info.latest_tag||'');
+    if(info.notes){
+     const p=document.createElement('p');
+     p.className='sub';
+     p.textContent=info.notes;
+     box.append(p);
+    }
+    const row=document.createElement('div');
+    row.className='actionRow';
+    if(info.release_url&&info.release_url.startsWith('https://')){
+     const a=document.createElement('a');
+     a.href=info.release_url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+     a.className='cancelDim';a.textContent=t('릴리스 보기 ↗');
+     row.append(a);
+    }
+    if(info.can_apply){
+     const applyBtn=document.createElement('button');
+     applyBtn.className='primary';applyBtn.id='applyUpdate';applyBtn.disabled=!!busy;
+     applyBtn.textContent=t('지금 업데이트 후 재시작');
+     applyBtn.onclick=safe(async()=>{
+      if(desk?.dirty&&!confirm(t('저장하지 않은 포즈·표정 변경이 있습니다. 무시하고 업데이트를 진행할까요?')))return;
+      applyBtn.disabled=true;
+      status.textContent=t('업데이트를 적용하고 스튜디오를 다시 여는 중입니다…');
+      await req('update/apply',{method:'POST',body:''});
+      userExited=true;closeModal();offline();$('#create').disabled=true;
+      note('업데이트를 적용하고 스튜디오를 다시 여는 중입니다…');
+     });
+     row.append(applyBtn);
+    }
+    if(row.childNodes.length){box.append(row);box.hidden=false;}
+   }else{
+    status.textContent=t('업데이트를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
+   }
+  }finally{
+   if(btn.isConnected)btn.disabled=connState!=='online';
+  }
+ });
  if($('#reloadTab'))on('reloadTab',()=>{location.reload()});
  if($('#retryConn'))on('retryConn',async()=>{
   const ok=await probeConnection();

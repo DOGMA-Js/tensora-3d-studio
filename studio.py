@@ -129,6 +129,8 @@ class LocalApp(ThreadingHTTPServer):
         self.name='gnm_'+str(self.server_port)
         self.slots=threading.BoundedSemaphore(2)
         self.instance=secrets.token_hex(16)
+        self.version=app_version()
+        self.build=build_id()[:8]
         self.review=review.Review()
         self._life_lock=threading.Lock()
         self._shutdown_started=False
@@ -435,6 +437,44 @@ class Handler(BaseHTTPRequestHandler):
                 if not pipe.plain_local(EXPORTS/u.rsplit('/',1)[-1]):return self.error(404)
                 self.server.reveal_exports()
                 return self.reply(200,{'ok':True})
+            if u in ('/api/update/check','/api/update/apply'):
+                if ('X-GNM-Client' in self.headers or self.headers.get_all('Origin')!=[s.origin]
+                        or len(self.headers.get_all('X-Studio-Key',[]))!=1
+                        or len(self.headers.get_all('Cookie',[]))!=1):
+                    return self.error(403)
+                if n!=0:return self.error(400)
+                if not s.slots.acquire(blocking=False):return self.error(429)
+                try:
+                    from launcher_app import updater as app_updater
+                    if u=='/api/update/check':
+                        info=app_updater.check_for_update(base_dir=BASE,timeout=5.0)
+                        rel=info.get('release') or {}
+                        rel_url=str(rel.get('url') or '')
+                        if not rel_url.startswith('https://'):rel_url=''
+                        notes=app_updater.summarize_notes(str(rel.get('notes') or ''),limit=400) if rel else ''
+                        return self.reply(200,{
+                            'status':info.get('status','error'),
+                            'current_version':info.get('current_version') or app_updater.get_current_version(BASE),
+                            'latest_version':info.get('latest_version'),
+                            'latest_tag':info.get('latest_tag'),
+                            'update_available':bool(info.get('update_available')),
+                            'can_apply':bool(info.get('can_apply')),
+                            'release_url':rel_url,
+                            'notes':notes,
+                            'error':info.get('error'),
+                        })
+                    import rig_service
+                    if rig_service.lock.locked():raise pipe.Busy('리깅 작업이 끝난 뒤 업데이트해 주세요.')
+                    with pipe.LOCK:
+                        if pipe.active:raise pipe.Busy('생성 중인 작업을 마치거나 취소한 후 업데이트해 주세요.')
+                    info=app_updater.check_for_update(base_dir=BASE,timeout=5.0)
+                    if info.get('status')!='update_available' or not info.get('can_apply'):
+                        return self.error(409,'적용할 수 있는 새 버전이 없습니다.')
+                    _spawn_apply_updater(s.server_port)
+                    self.reply(202,{'ok':True,'target_version':info.get('latest_version')})
+                    s.request_shutdown()
+                    return
+                finally:s.slots.release()
             if u=='/api/bye' and n==0:
                 s.mark_bye()
                 return self.reply(200,{'ok':True})
@@ -461,7 +501,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200,{'ok':True})
         if u=='/api/state':
             s.touch(True)
-            return self.reply(200,pipe.snapshot())
+            snap=pipe.snapshot()
+            snap['version']=s.version
+            snap['build']=s.build
+            return self.reply(200,snap)
         if u=='/api/example-c.zip':
             archive=BASE/'docs'/'media'/'example-c'/'photos.zip'
             if not pipe.plain_local(archive) or archive.stat().st_size>16*1024*1024:
@@ -511,6 +554,35 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):self.route(True)
     def do_OPTIONS(self):self.error(403)
 
+def _spawn_apply_updater(port):
+    """Run updater.py --apply --yes after studio.lock releases, then relaunch Studio."""
+    script_path=BASE/'launcher_app'/'updater.py'
+    studio_path=BASE/'studio.py'
+    log_path=BASE/'logs'/'updater.log'
+    if not (pipe.plain_local(script_path) and pipe.plain_local(studio_path)):
+        raise pipe.InputError('업데이터 파일을 확인할 수 없습니다.')
+    if os.path.lexists(log_path) and not pipe.plain_local(log_path):
+        raise pipe.InputError('업데이트 로그 경로를 확인할 수 없습니다.')
+    helper=(
+        "import subprocess,sys,time\n"
+        "from pathlib import Path\n"
+        "base=Path(sys.argv[1]); port=sys.argv[2]\n"
+        "sys.path.insert(0,str(base))\n"
+        "from launcher_app import updater\n"
+        "deadline=time.monotonic()+15.0\n"
+        "while time.monotonic()<deadline and updater.is_studio_running(base):\n"
+        "    time.sleep(0.2)\n"
+        "subprocess.run([sys.executable,'-B',str(base/'launcher_app'/'updater.py'),"
+        "'--base-dir',str(base),'--apply','--yes'],cwd=str(base),check=False)\n"
+        "subprocess.Popen([sys.executable,'-B',str(base/'studio.py'),'--port',port,'--open'],cwd=str(base))\n"
+    )
+    opts=({'creationflags':subprocess.CREATE_NO_WINDOW|getattr(subprocess,'DETACHED_PROCESS',0)}
+          if os.name=='nt' else {'start_new_session':True})
+    with log_path.open('ab') as log:
+        subprocess.Popen([sys.executable,'-B','-c',helper,str(BASE),str(port)],cwd=BASE,
+                         stdin=subprocess.DEVNULL,stdout=log,stderr=log,**opts)
+
+
 def _clean_rig_state(data):
     """Validate and sanitize saved per-job rig pose/expression UI state."""
     if not isinstance(data,dict):return None
@@ -541,6 +613,17 @@ def _clean_rig_state(data):
     if not isinstance(motion,str) or len(motion)>32 or (motion and not re.fullmatch(r'[A-Za-z0-9_-]+',motion)):
         motion=''
     return dict(angles=clean_angles,weights=clean_weights,preset=preset,strength=int(round(strength)),motion=motion)
+
+
+def app_version():
+    ver_file=BASE/'VERSION'
+    if pipe.plain_local(ver_file):
+        try:
+            text=ver_file.read_text(encoding='utf-8').strip()
+            if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?',text):
+                return text
+        except OSError:pass
+    return TAG.split('/',1)[-1]
 
 
 def build_id():

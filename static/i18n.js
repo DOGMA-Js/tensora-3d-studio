@@ -562,7 +562,20 @@
   "창 새로고침": ["Reload tab", "タブを再読み込み", "刷新页面"],
   "연결 다시 확인": ["Retry connection", "接続を再確認", "重新检查连接"],
   "로컬 실행기에 다시 연결됐습니다.": ["Reconnected to the local launcher.", "ローカルランチャーに再接続しました。", "已重新连接到本地服务。"],
-  "사진과 결과는 이 컴퓨터에 보관됩니다. 스튜디오 창을 모두 닫으면 로컬 실행기도 자동으로 종료되며, 생성 작업 중에는 완료될 때까지 유지됩니다.": ["Photos and results stay on this computer. Closing all Studio windows shuts down the local launcher automatically, except while a generation job is running.", "写真と結果はこのPCに保存されます。スタジオのウィンドウをすべて閉じるとローカルランチャーも自動終了します（生成作業中は完了まで維持されます）。", "照片和结果保存在本机。关闭所有工作室窗口后本地服务会自动退出，生成任务进行期间会保持运行直至完成。"]
+  "사진과 결과는 이 컴퓨터에 보관됩니다. 스튜디오 창을 모두 닫으면 로컬 실행기도 자동으로 종료되며, 생성 작업 중에는 완료될 때까지 유지됩니다.": ["Photos and results stay on this computer. Closing all Studio windows shuts down the local launcher automatically, except while a generation job is running.", "写真と結果はこのPCに保存されます。スタジオのウィンドウをすべて閉じるとローカルランチャーも自動終了します（生成作業中は完了まで維持されます）。", "照片和结果保存在本机。关闭所有工作室窗口后本地服务会自动退出，生成任务进行期间会保持运行直至完成。"],
+  "업데이트 확인": ["Check for updates", "アップデート確認", "检查更新"],
+  "업데이트 확인 중…": ["Checking for updates…", "アップデートを確認中…", "正在检查更新…"],
+  "최신 버전입니다 (v{0}).": ["You are up to date (v{0}).", "最新バージョンです (v{0})。", "已是最新版本 (v{0})。"],
+  "현재 v{0}을(를) 사용 중입니다. 게시된 GitHub 릴리스가 아직 없습니다.": ["Running v{0}. No GitHub Release has been published yet.", "現在 v{0} を使用中です。公開された GitHub リリースはまだありません。", "当前版本为 v{0}，尚未发布 GitHub 发行版。"],
+  "새 버전 v{0}가 있습니다.": ["New version v{0} is available.", "新しいバージョン v{0} があります。", "发现新版本 v{0}。"],
+  "릴리스 보기 ↗": ["View release ↗", "リリースを見る ↗", "查看发行说明 ↗"],
+  "지금 업데이트 후 재시작": ["Update & restart now", "今すぐ更新して再起動", "立即更新并重启"],
+  "업데이트를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.": ["Could not check for updates. Check your internet connection and try again.", "アップデートを確認できませんでした。インターネット接続を確認して再試行してください。", "无法检查更新，请检查网络连接后重试。"],
+  "저장하지 않은 포즈·표정 변경이 있습니다. 무시하고 업데이트를 진행할까요?": ["You have unsaved pose/expression changes. Continue updating anyway?", "未保存のポーズ・表情の変更があります。無視して更新を続けますか？", "有未保存的姿势或表情更改，仍要继续更新吗？"],
+  "업데이트를 적용하고 스튜디오를 다시 여는 중입니다…": ["Applying update and restarting Studio…", "アップデートを適用してスタジオを再起動しています…", "正在应用更新并重启工作室…"],
+  "리깅 작업이 끝난 뒤 업데이트해 주세요.": ["Wait until rig export finishes before updating.", "リグ保存が終わってから更新してください。", "请等待绑定导出完成后再更新。"],
+  "생성 중인 작업을 마치거나 취소한 후 업데이트해 주세요.": ["Finish or cancel the active generation job before updating.", "生成中の作業を完了またはキャンセルしてから更新してください。", "请完成或取消当前生成任务后再更新。"],
+  "적용할 수 있는 새 버전이 없습니다.": ["No applicable update is available.", "適用できる新しいバージョンはありません。", "没有可应用的新版本。"]
  };
  let lang='en';
  try{
