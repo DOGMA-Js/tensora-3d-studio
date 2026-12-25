@@ -164,7 +164,7 @@ class LocalApp(ThreadingHTTPServer):
         with self._life_lock:
             if not self._shutdown_started and self._app_seen:
                 now=time.monotonic()
-                if self._bye_at is not None and now-self._bye_at>=5.0:
+                if self._bye_at is not None and now-self._bye_at>=8.0:
                     should_stop=True
         if should_stop and not self._busy_work():
             self.request_shutdown()

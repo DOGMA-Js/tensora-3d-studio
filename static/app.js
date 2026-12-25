@@ -86,7 +86,7 @@ window.addEventListener('online',()=>{if(!userExited&&connState!=='online')probe
 setInterval(()=>{
  if(userExited||connState!=='online')return;
  fetch('/api/ping',{headers:{'X-Studio-Key':key},cache:'no-store'}).catch(()=>{});
-},10000);
+},4000);
 window.addEventListener('pagehide',()=>{
  if(userExited||connState!=='online')return;
  try{
