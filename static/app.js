@@ -343,6 +343,12 @@ async function show(record,which='model',preserve=false){
   viewer.setMode(look);
   item=record;selected=which;artState();if(!preserve)inputs();
   desk.enable(!busy);if(!preserve)activate('[data-view]','view','three');note('');
+  if(/^[a-f0-9]{32}$/.test(record.id)){
+   req('rig-state/'+record.id+'/'+which).then(r=>r.json()).then(res=>{
+    if(!valid()||item!==record||selected!==which||!res?.state)return;
+    return desk.open('rig/'+record.id+'/'+which+'/',{showPanel:false,saved:res.state});
+   }).catch(()=>{});
+  }
   return true;
  }catch(e){
   if(valid()){clearResult();note(e.message||'3D 모델을 열 수 없습니다. 결과 파일을 확인해 주세요.')}
@@ -378,6 +384,12 @@ async function sample(m){
  if(m==='face'&&samples.face)await loadRecord(samples.face,true);
  else blank(m)
 }
+async function saveRigState(jobId,variant){
+ if(!/^[a-f0-9]{32}$/.test(jobId)||!desk.attached)return;
+ const snap=desk.snapshot();
+ if(!snap)return;
+ await req('rig-state/'+jobId+'/'+variant,{method:'POST',body:JSON.stringify(snap),headers:{'Content-Type':'application/json'}});
+}
 function confirmUnsavedEdit(){
  if(!desk?.dirty)return Promise.resolve(true);
  return new Promise(resolve=>{
@@ -401,6 +413,7 @@ function confirmUnsavedEdit(){
     if(!target||!desk.attached)throw Error('저장할 리깅 모델이 없습니다.');
     const body=desk.state(false);
     await req('rig/'+target.id+'/'+selected+'/export',{method:'POST',body,headers:{'Content-Type':'application/json'}});
+    await saveRigState(target.id,selected);
     desk.markSaved();
     toast('리깅 GLB를 저장했습니다.');
     closeModal();
@@ -773,7 +786,11 @@ all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
   }
  }
  if(stamp!==token||displayed()!==target)return;
- if(rig){desk.markSaved();$('#toast').hidden=true;}
+ if(rig){
+  saveRigState(target.id,selected).catch(()=>{});
+  desk.markSaved();
+  $('#toast').hidden=true;
+ }
  const label=(blend?'Blender · Studio Look':rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
  const motion=rig&&options.body&&JSON.parse(options.body).motion;
  const detail=motion?' · '+$('#rigMotion').querySelector('[value="'+motion+'"]').text:'';

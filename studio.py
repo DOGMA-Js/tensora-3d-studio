@@ -166,8 +166,6 @@ class LocalApp(ThreadingHTTPServer):
                 now=time.monotonic()
                 if self._bye_at is not None and now-self._bye_at>=5.0:
                     should_stop=True
-                elif now-self._last_seen>=30.0:
-                    should_stop=True
         if should_stop and not self._busy_work():
             self.request_shutdown()
     def get_request(self):
@@ -395,6 +393,33 @@ class Handler(BaseHTTPRequestHandler):
                 if len(data)!=n:return self.error(400)
                 import rig_service
                 return rig_service.package(self,rig[1],rig[2],rig[3],data)
+            rig_state=re.fullmatch(r'/api/rig-state/([a-f0-9]{32})/(model|base)',u)
+            if rig_state:
+                if n>65536:return self.error(413)
+                if n and self.headers.get_content_type()!='application/json':return self.error(415)
+                raw=self.rfile.read(n)
+                if len(raw)!=n:return self.error(400)
+                key,variant=rig_state[1],rig_state[2]
+                with pipe.LOCK:
+                    rec=pipe.records.get(key)
+                    if not rec or rec.get('status')!='done':return self.error(404)
+                base_dir=pipe.JOBS/key
+                if not pipe._local(base_dir,directory=True):return self.error(404)
+                target=base_dir/f'rig-state-{variant}.json'
+                if os.path.lexists(target) and not pipe._local(target):return self.error(400)
+                try:data=json.loads(raw.decode('utf-8')) if raw else {'clear':True}
+                except (ValueError,RecursionError):return self.error(400)
+                if not isinstance(data,dict):return self.error(400)
+                if data.get('clear') is True:
+                    target.unlink(missing_ok=True)
+                    return self.reply(200,{'ok':True,'cleared':True})
+                clean=_clean_rig_state(data)
+                if clean is None:return self.error(400,'포즈 또는 표정 값이 잘못되었습니다.')
+                tmp=base_dir/('rig-state-'+secrets.token_hex(8)+'.tmp')
+                with tmp.open('x',encoding='utf-8') as fh:
+                    json.dump(clean,fh,ensure_ascii=False)
+                tmp.replace(target)
+                return self.reply(200,{'ok':True})
             cancel=re.fullmatch(r'/api/jobs/([a-f0-9]{32})/cancel',u)
             if cancel and not n:
                 pipe.cancel(cancel[1]);return self.reply(200,{'ok':True})
@@ -451,6 +476,19 @@ class Handler(BaseHTTPRequestHandler):
             source=BASE/'presets'/'expressions.json'
             if not pipe.plain_local(source) or source.stat().st_size>131072:return self.error(404)
             return self.reply(200,source.read_bytes())
+        rig_state_get=re.fullmatch(r'/api/rig-state/([a-f0-9]{32})/(model|base)',u)
+        if rig_state_get:
+            key,variant=rig_state_get[1],rig_state_get[2]
+            with pipe.LOCK:
+                rec=pipe.records.get(key)
+                if not rec or rec.get('status')!='done':return self.error(404)
+            target=pipe.JOBS/key/f'rig-state-{variant}.json'
+            if not pipe._local(target) or target.stat().st_size>65536:
+                return self.reply(200,{'state':None})
+            try:
+                loaded=_clean_rig_state(json.loads(target.read_text(encoding='utf-8')))
+            except (OSError,ValueError):loaded=None
+            return self.reply(200,{'state':loaded})
         one=re.fullmatch(r'/api/jobs/([a-f0-9]{32})',u)
         if one:
             with pipe.LOCK:r=pipe.records.get(one[1],{}).copy()
@@ -472,6 +510,38 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):self.route()
     def do_POST(self):self.route(True)
     def do_OPTIONS(self):self.error(403)
+
+def _clean_rig_state(data):
+    """Validate and sanitize saved per-job rig pose/expression UI state."""
+    if not isinstance(data,dict):return None
+    angles=data.get('angles')
+    weights=data.get('weights')
+    if (not isinstance(angles,list) or not (1<=len(angles)<=256)
+            or not isinstance(weights,list) or not (1<=len(weights)<=2048)):
+        return None
+    clean_angles=[]
+    for row in angles:
+        if not isinstance(row,list) or len(row)!=3:return None
+        vals=[]
+        for v in row:
+            if type(v) not in (int,float) or not (-360<=v<=360):return None
+            vals.append(float(v))
+        clean_angles.append(vals)
+    clean_weights=[]
+    for v in weights:
+        if type(v) not in (int,float) or not (-4<=v<=4):return None
+        clean_weights.append(float(v))
+    preset=data.get('preset','neutral')
+    if not isinstance(preset,str) or len(preset)>40 or not re.fullmatch(r'[A-Za-z0-9_-]+',preset):
+        preset='neutral'
+    strength=data.get('strength',100)
+    if type(strength) not in (int,float) or not (0<=strength<=100):
+        strength=100
+    motion=data.get('motion','')
+    if not isinstance(motion,str) or len(motion)>32 or (motion and not re.fullmatch(r'[A-Za-z0-9_-]+',motion)):
+        motion=''
+    return dict(angles=clean_angles,weights=clean_weights,preset=preset,strength=int(round(strength)),motion=motion)
+
 
 def build_id():
     # Include the shipped UI and engine, never the work history or user paths.

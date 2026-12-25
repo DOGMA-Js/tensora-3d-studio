@@ -28,7 +28,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  const part=$('rigPart'),joint=$('rigBone'),channel=$('rigKey'),group=$('rigGroup'),amount=$('rigValue'),find=$('rigSearch'),isolate=$('rigSolo'),toggle=$('rigToggle');
  const preset=$('rigPreset'),strength=$('rigStrength'),presetError=$('rigPresetError');
  const presetIds=[...preset.options].map(o=>o.value).filter(id=>id!=='neutral'&&id!=='custom');
- let expressions=null;
+ let expressions=null,pendingSaved=null;
  const motion=$('rigMotion'),play=$('rigPlay'),info=$('rigMotionInfo');
  let library=null,animation=0;
  function buildGroups(){
@@ -122,6 +122,12 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   }
   presetError.hidden=!!library;
   presetError.querySelector('small').textContent=t(expressions?'추가 표정과 모션을 불러올 수 없습니다.':'기본 표정을 불러올 수 없습니다. 블렌드셰이프는 직접 조절할 수 있습니다.');
+  if(pendingSaved&&stamp===seq){
+   if([...preset.options].some(o=>o.value===pendingSaved.preset))preset.value=pendingSaved.preset;
+   strength.value=String(pendingSaved.strength??100);
+   if(pendingSaved.motion&&[...motion.options].some(o=>o.value===pendingSaved.motion))motion.value=pendingSaved.motion;
+   pendingSaved=null;
+  }
   showPreset();
  }
  function deform(){stop();rig.deform();edited=true;onChange()}
@@ -144,7 +150,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   toggle.setAttribute('aria-pressed',v);$('meshTab').setAttribute('aria-pressed',!v);
  }
  function close(){
-  stop();edited=false;motion.value='';library=null;buildGroups();
+  stop();edited=false;pendingSaved=null;motion.value='';library=null;buildGroups();
   seq++;loading=false;ready=false;$('rigTabLabel').textContent=t('부위 · 리깅');toggle.disabled=true;
   expressions=null;presetError.hidden=true;showPreset();
   if(rig){viewport().closeRig();rig=null}
@@ -232,12 +238,38 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  };
  $('rigZero').onclick=()=>{amount.value=0;amount.oninput()};
  $('rigReset').onclick=()=>{rig.angles.forEach(v=>v.fill(0));rig.weights.fill(0);init();rig.bones(false);deform();edited=false;viewport().home()};
+ function applySaved(saved){
+  if(!rig||!saved||!Array.isArray(saved.angles)||!Array.isArray(saved.weights))return;
+  if(saved.angles.length!==rig.angles.length||saved.weights.length!==rig.weights.length)return;
+  saved.angles.forEach((row,i)=>{for(let k=0;k<3;k++)rig.angles[i][k]=Number(row[k])||0});
+  saved.weights.forEach((v,i)=>{rig.weights[i]=Number(v)||0});
+  pendingSaved=saved;
+  if([...preset.options].some(o=>o.value===saved.preset))preset.value=saved.preset;
+  strength.value=String(saved.strength??100);
+  if(saved.motion&&[...motion.options].some(o=>o.value===saved.motion))motion.value=saved.motion;
+  rig.deform();
+  bone();shape();showPreset();
+  edited=false;
+  onChange();
+ }
  return {close,
   get attached(){return !!rig},
   get loading(){return loading},
   get posed(){return !!rig&&(!!motion.value||rig.weights.some(Boolean)||rig.angles.some(axis=>axis.some(Boolean)))},
   get dirty(){return edited&&this.posed},
   markSaved(){edited=false},
+  snapshot(){
+   if(!rig)return null;
+   stop();
+   if(!this.posed)return {clear:true};
+   return {
+    angles:rig.angles.map(row=>[+row[0],+row[1],+row[2]]),
+    weights:Array.from(rig.weights,v=>+v),
+    preset:preset.value||'neutral',
+    strength:+strength.value||100,
+    motion:motion.value||''
+   };
+  },
   enable(ok){ready=ok;toggle.disabled=!ok||loading},
   get motion(){return rig?motion.value:''},
   state(includeObj=false){
@@ -245,16 +277,22 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
    stop();
    return JSON.stringify({...rig.state(),motion:motion.value||undefined,includeObj:includeObj||undefined});
   },
-  open:safe(async path=>{
+  open:safe(async(path,{showPanel=true,saved=null}={})=>{
    if(loading||!ready)return;
-   if(rig){panel(true);select();rig.bones($('rigBones').checked);return}
+   if(rig){
+    if(saved)applySaved(saved);
+    if(showPanel){panel(true);select();rig.bones($('rigBones').checked)}
+    return;
+   }
    const stamp=++seq;loading=true;toggle.disabled=true;$('rigTabLabel').textContent=t('준비 중…');onChange();
    try{
     const buf=await (await req(path+'preview',{method:'POST',body:''})).arrayBuffer();
     if(stamp!==seq||!ready)return;
-    const view=viewport();view.toggleSpin(false);
+    const view=viewport();if(showPanel)view.toggleSpin(false);
     rig=view.openRig(buf,(k,i)=>{if(!$('rigPane').hidden)pick(k,i)});
-    panel(true);init();loadPresets();
+    panel(showPanel);init();
+    if(saved)applySaved(saved);
+    loadPresets();
    }catch(e){
     if(stamp!==seq)return;
     onFailure();throw e;
