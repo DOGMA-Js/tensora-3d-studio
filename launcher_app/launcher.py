@@ -31,7 +31,10 @@ from typing import Any, Callable, Iterable, Mapping
 try:  # ``python -m launcher_app.launcher``
     from . import updater
 except ImportError:  # frozen PyInstaller exe or ``python launcher_app/launcher.py``
-    import updater  # type: ignore[no-redef]
+    try:
+        from launcher_app import updater  # type: ignore[no-redef]
+    except ImportError:
+        import updater  # type: ignore[no-redef]
 
 WINDOW_TITLE = "TENSORA 3D Studio 업데이트"
 

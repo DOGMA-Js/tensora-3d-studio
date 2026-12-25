@@ -123,6 +123,7 @@ jobs:
             launcher_app/launcher.py
           cp dist/TENSORA-3D-Studio-Launcher.exe ./TENSORA-3D-Studio-Launcher.exe
           ls -l TENSORA-3D-Studio-Launcher.exe
+          ./TENSORA-3D-Studio-Launcher.exe --base-dir . --skip-update-check --dry-run
 
       - name: Generate SHA256SUMS.txt
         shell: bash
