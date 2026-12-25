@@ -561,7 +561,8 @@
   "로컬 실행기와 일시적으로 통신하지 못했습니다. 실행기가 켜져 있다면 연결을 다시 확인하세요.": ["Temporarily lost contact with the local launcher. If it is still running, retry the connection.", "ローカルランチャーと一時的に通信できませんでした。起動中の場合は接続を再確認してください。", "与本地服务暂时失去通信。如果服务仍在运行，请重新检查连接。"],
   "창 새로고침": ["Reload tab", "タブを再読み込み", "刷新页面"],
   "연결 다시 확인": ["Retry connection", "接続を再確認", "重新检查连接"],
-  "로컬 실행기에 다시 연결됐습니다.": ["Reconnected to the local launcher.", "ローカルランチャーに再接続しました。", "已重新连接到本地服务。"]
+  "로컬 실행기에 다시 연결됐습니다.": ["Reconnected to the local launcher.", "ローカルランチャーに再接続しました。", "已重新连接到本地服务。"],
+  "사진과 결과는 이 컴퓨터에 보관됩니다. 스튜디오 창을 모두 닫으면 로컬 실행기도 자동으로 종료되며, 생성 작업 중에는 완료될 때까지 유지됩니다.": ["Photos and results stay on this computer. Closing all Studio windows shuts down the local launcher automatically, except while a generation job is running.", "写真と結果はこのPCに保存されます。スタジオのウィンドウをすべて閉じるとローカルランチャーも自動終了します（生成作業中は完了まで維持されます）。", "照片和结果保存在本机。关闭所有工作室窗口后本地服务会自动退出，生成任务进行期间会保持运行直至完成。"]
  };
  let lang='en';
  try{

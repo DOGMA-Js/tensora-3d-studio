@@ -129,10 +129,47 @@ class LocalApp(ThreadingHTTPServer):
         self.name='gnm_'+str(self.server_port)
         self.slots=threading.BoundedSemaphore(2)
         self.instance=secrets.token_hex(16)
-
         self.review=review.Review()
+        self._life_lock=threading.Lock()
+        self._shutdown_started=False
+        self._app_seen=False
+        self._last_seen=time.monotonic()
+        self._bye_at=None
+    def touch(self,app_client=False):
+        with self._life_lock:
+            now=time.monotonic()
+            self._last_seen=now
+            if app_client:
+                self._app_seen=True
+                self._bye_at=None
+    def mark_bye(self):
+        with self._life_lock:
+            if self._app_seen:
+                self._bye_at=time.monotonic()
+    def _busy_work(self):
+        try:
+            import rig_service
+            if rig_service.lock.locked():return True
+        except Exception:pass
+        with pipe.LOCK:
+            return bool(pipe.active)
+    def request_shutdown(self):
+        with self._life_lock:
+            if self._shutdown_started:return
+            self._shutdown_started=True
+        threading.Thread(target=self.shutdown,daemon=True).start()
     def service_actions(self):
         self.review.expire()
+        should_stop=False
+        with self._life_lock:
+            if not self._shutdown_started and self._app_seen:
+                now=time.monotonic()
+                if self._bye_at is not None and now-self._bye_at>=5.0:
+                    should_stop=True
+                elif now-self._last_seen>=30.0:
+                    should_stop=True
+        if should_stop and not self._busy_work():
+            self.request_shutdown()
     def get_request(self):
         s,a=super().get_request()
         s.settimeout(30)
@@ -218,8 +255,12 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def handle_route(self,post=False):
         s=self.server;u=self.path
-        if review.route(self,post):return
+        if review.route(self,post):
+            if u.startswith('/api/review/'):s.touch(True)
+            return
         if not self.auth(post):return self.error(403,"이 창에서 연결할 수 없습니다. 스튜디오를 다시 열어 주세요.")
+        if u.startswith('/api/') and u not in ('/api/bye','/api/exit'):
+            s.touch(True)
         if self.headers.get("Transfer-Encoding"):return self.error(400)
         if u=='/api/mcp-config':
             if not post:return self.error(405)
@@ -369,22 +410,33 @@ class Handler(BaseHTTPRequestHandler):
                 if not pipe.plain_local(EXPORTS/u.rsplit('/',1)[-1]):return self.error(404)
                 self.server.reveal_exports()
                 return self.reply(200,{'ok':True})
+            if u=='/api/bye' and n==0:
+                s.mark_bye()
+                return self.reply(200,{'ok':True})
             if u=='/api/exit' and n==0:
                 import rig_service
                 if rig_service.lock.locked():raise pipe.Busy('리깅 작업이 끝난 뒤 종료해 주세요.')
                 with pipe.LOCK:
                     if pipe.active:raise pipe.Busy("생성 중인 작업을 마치거나 취소한 후 종료해 주세요.")
                     self.reply(200,{'ok':True})
-                    threading.Thread(target=s.shutdown,daemon=True).start()
+                    s.request_shutdown()
                 return
             return self.error(404)
-        if u.startswith('/welcome/'):return self.welcome(u[len('/welcome/'):])
+        if u.startswith('/welcome/'):
+            s.touch(False)
+            return self.welcome(u[len('/welcome/'):])
         if u=='/':
             if not pipe.plain_local(STATIC/'index.html'):return self.error(404)
+            s.touch(True)
             html=(STATIC/'index.html').read_bytes().replace(b'{{STUDIO_KEY}}',s.key.encode())
             return self.reply(200,html,'text/html; charset=utf-8',{'Set-Cookie':f'{s.name}={s.cookie}; HttpOnly; SameSite=Strict; Path=/'})
         if u=='/health':return self.reply(200,{'service':TAG,'instance':s.instance})
-        if u=='/api/state':return self.reply(200,pipe.snapshot())
+        if u=='/api/ping':
+            s.touch(True)
+            return self.reply(200,{'ok':True})
+        if u=='/api/state':
+            s.touch(True)
+            return self.reply(200,pipe.snapshot())
         if u=='/api/example-c.zip':
             archive=BASE/'docs'/'media'/'example-c'/'photos.zip'
             if not pipe.plain_local(archive) or archive.stat().st_size>16*1024*1024:
@@ -453,21 +505,61 @@ def installation_owner():
             raise SystemExit("Studio is already running in this folder.") from exc
         yield
 
-def ready(port):
-    # This public marker only identifies a process. Session authorization is separate.
+def _read_running_marker():
     state=BASE/"tmp"/"running.json"
-    if not pipe.plain_local(state):return False
-    conn=HTTPConnection('127.0.0.1',port,timeout=1)
+    if not pipe.plain_local(state):return None
     try:
         marker=json.loads(state.read_text(encoding="utf-8"))
-        if marker.get("port")!=port or marker.get("build")!=build_id():return False
+        return marker if isinstance(marker,dict) else None
+    except (OSError,ValueError):return None
+
+def _health_matches(port,instance):
+    if not isinstance(port,int) or not (1<=port<=65535) or not isinstance(instance,str) or not instance:
+        return False
+    conn=HTTPConnection('127.0.0.1',port,timeout=1)
+    try:
         conn.request("GET","/health")
         response=conn.getresponse()
         if response.status!=200:return False
         data=json.loads(response.read(512))
-        return data.get("service")==TAG and bool(marker.get("instance")) and data.get("instance")==marker["instance"]
+        return data.get("service")==TAG and data.get("instance")==instance
     except (OSError,ValueError,AttributeError,KeyError,HTTPException):return False
     finally:conn.close()
+
+def _stop_stale_studio(marker):
+    """Stop an outdated background Studio server belonging to this exact folder."""
+    if not marker:return False
+    pid=marker.get("pid")
+    if type(pid) is not int or pid<=0 or pid==os.getpid():return False
+    if not _health_matches(marker.get("port"),marker.get("instance")):return False
+    if os.name=='nt':
+        try:
+            ps=str(Path(os.environ.get('SYSTEMROOT',r'C:\Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe')
+            check=subprocess.run(
+                [ps,'-NoLogo','-NoProfile','-NonInteractive','-Command',
+                 f"$p=Get-CimInstance Win32_Process -Filter 'ProcessId={pid}' -ErrorAction SilentlyContinue; "
+                 "if ($p -and $p.CommandLine -like '*studio.py*') { exit 0 } else { exit 1 }"],
+                timeout=5,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+            if check.returncode!=0:return False
+            subprocess.run([str(Path(os.environ['SYSTEMROOT'])/'System32/taskkill.exe'),'/T','/F','/PID',str(pid)],
+                timeout=10,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError,subprocess.TimeoutExpired):return False
+    else:
+        try:os.kill(pid,15)
+        except OSError:return False
+    deadline=time.monotonic()+5.0
+    while time.monotonic()<deadline:
+        if not _health_matches(marker.get("port"),marker.get("instance")):
+            (BASE/"tmp"/"running.json").unlink(missing_ok=True)
+            return True
+        time.sleep(0.1)
+    return False
+
+def ready(port):
+    # This public marker only identifies a process. Session authorization is separate.
+    marker=_read_running_marker()
+    if not marker or marker.get("port")!=port or marker.get("build")!=build_id():return False
+    return _health_matches(port,marker.get("instance"))
 
 def serve(port):
     with installation_owner(), LocalApp(port) as app:
@@ -476,7 +568,7 @@ def serve(port):
         if os.path.lexists(state) and not pipe.plain_local(state):
             raise SystemExit("Invalid Studio runtime file.")
         with tempfile.NamedTemporaryFile(dir=state.parent,mode="w",encoding="utf-8",delete=False) as f:
-            json.dump(dict(instance=app.instance,port=app.server_port,build=build_id()),f)
+            json.dump(dict(instance=app.instance,port=app.server_port,build=build_id(),pid=os.getpid()),f)
         Path(f.name).replace(state)
         try:
             print('TENSORA 3D Studio by CHIEFLEE ready',app.origin,flush=True)
@@ -515,6 +607,9 @@ def open_window(url):
 def launch(port):
     url='http://127.0.0.1:'+str(port)+'/welcome/'
     if not ready(port):
+        marker=_read_running_marker()
+        if marker and (marker.get("build")!=build_id() or marker.get("port")!=port):
+            _stop_stale_studio(marker)
         log_path=BASE/'logs/server.log'
         if os.path.lexists(log_path) and not pipe.plain_local(log_path):
             raise SystemExit('Invalid log path.')

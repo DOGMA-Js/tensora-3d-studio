@@ -83,6 +83,16 @@ function scheduleProbe(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!userExited&&connState!=='online')probeConnection()});
 window.addEventListener('online',()=>{if(!userExited&&connState!=='online')probeConnection()});
+setInterval(()=>{
+ if(userExited||connState!=='online')return;
+ fetch('/api/ping',{headers:{'X-Studio-Key':key},cache:'no-store'}).catch(()=>{});
+},10000);
+window.addEventListener('pagehide',()=>{
+ if(userExited||connState!=='online')return;
+ try{
+  fetch('/api/bye',{method:'POST',keepalive:true,headers:{'X-Studio-Key':key},body:''}).catch(()=>{});
+ }catch{}
+});
 function toast(text,ms=3900){clearTimeout(timer);lastToast=text;$('#toast').textContent=t(text);$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,ms)}
 function note(msg){currentNote=msg;$('#message').textContent=t(msg);$('#message').hidden=!msg}
 function error(e){toast(e.message||String(e),6000)}
@@ -686,7 +696,7 @@ on('conn',()=>{
   <p class="sub" id="langNotice" role="status">선택한 언어는 이 브라우저에 저장됩니다.</p>
   <h3><span>로컬 실행기</span> · TENSORA 3D Studio 1.0.1</h3>
   ${statusNote}
-  <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 창을 닫아도 실행기는 유지됩니다. 종료 후에는 시작 파일을 다시 실행하세요.</p>
+  <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 스튜디오 창을 모두 닫으면 로컬 실행기도 자동으로 종료되며, 생성 작업 중에는 완료될 때까지 유지됩니다.</p>
   ${makerLinks}
   <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button>${recoveryBtn}<button class="${recoveryBtn?'cancelDim':'primary'}" id="done">확인</button></div>`);
  const select=$('#language');
