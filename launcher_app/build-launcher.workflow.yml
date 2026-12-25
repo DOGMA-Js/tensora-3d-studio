@@ -1,0 +1,206 @@
+name: Build launcher
+
+# Builds the lightweight Windows launcher EXE (PyInstaller onefile, no console)
+# together with the auto-update payload ZIP and SHA256SUMS.txt.
+#
+# Security notes:
+# - No pull_request trigger: pull request code never runs here.
+# - Top-level permissions are read-only; only the draft-release job may write
+#   contents, and it creates DRAFT releases only (a maintainer publishes).
+# - workflow_dispatch just uploads build artifacts. Tag pushes (v*) also
+#   create/update a draft GitHub Release with the three assets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version label for the payload ZIP (defaults to the VERSION file)"
+        required: false
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-launcher-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build launcher and update payload
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38  # v5.4.0
+        with:
+          python-version: "3.12"
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            VERSION="${TAG_NAME#v}"
+          else
+            VERSION="${INPUT_VERSION:-}"
+          fi
+          if [ -z "$VERSION" ]; then
+            VERSION="$(tr -d '\r\n[:space:]' < VERSION)"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Version '$VERSION' is not MAJOR.MINOR.PATCH[-prerelease]"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building TENSORA 3D Studio $VERSION"
+
+      - name: Run updater unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile launcher_app/updater.py launcher_app/launcher.py tests/test_updater.py
+          python -m unittest tests/test_updater.py -v
+
+      - name: Build update payload ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf payload
+          mkdir payload
+          # App files at archive root (no wrapper folder). docs/media (about
+          # 95 MB of GIF/MP4) and CI files are excluded to keep the payload small.
+          git archive --format=tar HEAD -- . ':(exclude)docs/media' ':(exclude).github' | tar -xf - -C payload
+          printf '%s\n' "$VERSION" > payload/VERSION
+          find payload -name '__pycache__' -type d -prune -exec rm -rf {} +
+          find payload -name '*.pyc' -delete
+          python - <<'PY'
+          import os
+          import zipfile
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          root = Path("payload")
+          out = Path(f"TENSORA-3D-Studio-{version}.zip")
+          files = sorted(p for p in root.rglob("*") if p.is_file())
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+              for path in files:
+                  arcname = path.relative_to(root).as_posix()
+                  info = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
+                  info.compress_type = zipfile.ZIP_DEFLATED
+                  info.external_attr = 0o644 << 16
+                  zf.writestr(info, path.read_bytes())
+          print(f"payload: {out} ({out.stat().st_size} bytes, {len(files)} files)")
+          PY
+
+      - name: Build lightweight launcher EXE (PyInstaller onefile, no console)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only the launcher is bundled: no Python, OpenCV, FFmpeg or models.
+          python -m pip install --disable-pip-version-check --no-cache-dir "pyinstaller==6.22.3"
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole \
+            --name TENSORA-3D-Studio-Launcher \
+            --paths launcher_app --hidden-import updater --hidden-import tkinter \
+            --distpath dist --workpath build/pyinstaller --specpath build/spec \
+            launcher_app/launcher.py
+          cp dist/TENSORA-3D-Studio-Launcher.exe ./TENSORA-3D-Studio-Launcher.exe
+          ls -l TENSORA-3D-Studio-Launcher.exe
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          names = [f"TENSORA-3D-Studio-{version}.zip", "TENSORA-3D-Studio-Launcher.exe"]
+          lines = []
+          for name in names:
+              digest = hashlib.sha256(Path(name).read_bytes()).hexdigest()
+              line = f"{digest}  {name}"
+              lines.append(line)
+              print(line)
+          Path("SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+          cat SHA256SUMS.txt
+
+      - name: Upload launcher artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: tensora-launcher-${{ steps.meta.outputs.version }}
+          path: |
+            TENSORA-3D-Studio-Launcher.exe
+            TENSORA-3D-Studio-${{ steps.meta.outputs.version }}.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  draft-release:
+    name: Attach artifacts to draft Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: tensora-launcher-${{ needs.build.outputs.version }}
+          path: release-assets
+
+      - name: Create or update DRAFT release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -l release-assets
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" release-assets/* --clobber
+            echo "Uploaded assets to the existing release $TAG_NAME (draft state unchanged)."
+          else
+            # The heredoc stays quoted ('EOF') so backticks in the Markdown are
+            # never run as commands; only the literal $VERSION placeholder is
+            # replaced, by sed, after the text has been read verbatim.
+            NOTES_FILE="$(mktemp)"
+            sed "s/[$]VERSION/${VERSION}/g" > "$NOTES_FILE" <<'EOF'
+          TENSORA 3D Studio $VERSION — draft release created by build-launcher.yml.
+
+          Assets:
+          - `TENSORA-3D-Studio-Launcher.exe` — lightweight launcher (PyInstaller onefile, no Python/OpenCV/FFmpeg/models bundled)
+          - `TENSORA-3D-Studio-$VERSION.zip` — auto-update payload (app files at archive root)
+          - `SHA256SUMS.txt` — SHA-256 of both assets; the launcher updater verifies the payload against this file
+
+          This is a draft. Review the assets and write the release notes, then publish.
+          EOF
+            gh release create "$TAG_NAME" release-assets/* \
+              --draft --verify-tag \
+              --title "TENSORA 3D Studio $VERSION" \
+              --notes-file "$NOTES_FILE"
+            rm -f "$NOTES_FILE"
+          fi
