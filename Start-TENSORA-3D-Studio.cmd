@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0" || exit /b 1
-title TENSORA 3D Studio 1.0 by CHIEFLEE
+title TENSORA 3D Studio 1.0.1 by CHIEFLEE
 if not exist "studio.py" goto extract
 if not exist "engine\runtime.py" goto extract
 if not exist "static\index.html" goto extract
@@ -168,11 +168,55 @@ if not defined TS_SETUP echo Checking local model files...
 "%GNM_PYTHON%" -B setup_models.py --verify-only || goto fail
 if exist "%TS_VENV%\.tensora-setup-incomplete" del /q "%TS_VENV%\.tensora-setup-incomplete"
 if defined TS_SETUP echo Installation complete. Python packages and models are ready.
+call :ensure_shortcuts
+if not defined TENSORA_SKIP_UPDATE_CHECK if exist "%CD%\launcher_app\updater.py" (
+  echo Checking for updates...
+  "%GNM_PYTHON%" -B "%CD%\launcher_app\updater.py" --apply --base-dir "%CD%" --timeout 5
+)
 if defined TS_SETUP echo [5/5] Starting TENSORA 3D Studio...
 if not defined TS_SETUP echo Starting TENSORA 3D Studio...
 "%GNM_PYTHON%" -B studio.py --port %PORT% --open || goto fail
 echo Studio is ready. Local address: http://127.0.0.1:%PORT%/welcome/
 if defined TS_SETUP "%PS%" -NoLogo -NoProfile -NonInteractive -Command "Start-Sleep -Seconds 4"
+exit /b 0
+
+:ensure_shortcuts
+if not exist "%PS%" exit /b 0
+set "TS_SC_DIR=%CD%"
+set "TS_SC_NAME=START Tensora 3D Studio.lnk"
+set "TS_SC_TARGET=%CD%\Start-TENSORA-3D-Studio.cmd"
+set "TS_SC_ICON=%CD%\static\tensora.ico"
+if not exist "%CD%\%TS_SC_NAME%" (
+  "%PS%" -NoLogo -NoProfile -NonInteractive -Command ^
+    "$ws=New-Object -ComObject WScript.Shell;" ^
+    "$s=$ws.CreateShortcut((Join-Path $env:TS_SC_DIR $env:TS_SC_NAME));" ^
+    "$s.TargetPath=$env:TS_SC_TARGET; $s.WorkingDirectory=$env:TS_SC_DIR;" ^
+    "$s.Description='START Tensora 3D Studio';" ^
+    "if (Test-Path -LiteralPath $env:TS_SC_ICON) { $s.IconLocation=($env:TS_SC_ICON+',0') };" ^
+    "$s.Save()" >nul 2>&1
+  if exist "%CD%\%TS_SC_NAME%" echo Created folder shortcut: "%TS_SC_NAME%"
+)
+if defined TENSORA_SKIP_SHORTCUT_PROMPT exit /b 0
+if exist "%CD%\tmp\.shortcut-prompted" exit /b 0
+echo.
+choice /c YN /n /m "Create a Desktop shortcut 'START Tensora 3D Studio' [Y/N]? "
+if errorlevel 2 (
+  echo Skipped Desktop shortcut. You can use "%TS_SC_NAME%" in this folder anytime.
+) else (
+  "%PS%" -NoLogo -NoProfile -NonInteractive -Command ^
+    "$desk=[Environment]::GetFolderPath('Desktop');" ^
+    "if ($desk) {" ^
+    "  $ws=New-Object -ComObject WScript.Shell;" ^
+    "  $s=$ws.CreateShortcut((Join-Path $desk $env:TS_SC_NAME));" ^
+    "  $s.TargetPath=$env:TS_SC_TARGET; $s.WorkingDirectory=$env:TS_SC_DIR;" ^
+    "  $s.Description='START Tensora 3D Studio';" ^
+    "  if (Test-Path -LiteralPath $env:TS_SC_ICON) { $s.IconLocation=($env:TS_SC_ICON+',0') };" ^
+    "  $s.Save()" ^
+    "}" >nul 2>&1
+  echo Created Desktop shortcut: "%TS_SC_NAME%"
+)
+if not exist "%CD%\tmp" mkdir "%CD%\tmp" >nul 2>&1
+echo done>"%CD%\tmp\.shortcut-prompted"
 exit /b 0
 
 :extract

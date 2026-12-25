@@ -1,4 +1,4 @@
-# TENSORA 3D Studio 1.0 distribution checklist
+# TENSORA 3D Studio 1.0.1 distribution checklist
 
 ## Product identity and release approval
 
@@ -11,7 +11,7 @@
 
 This release includes Studio source, the modified Google fitter, a prebuilt viewer, a separate optional MCP bundle, icons, fonts and demo media. The Windows launcher can fetch Python, packages, a verified GNM source archive and the [eight model files](dependencies.md#model-files) directly. Git is optional. Node.js is needed for the optional MCP server or a frontend rebuild. A mirror, wheel cache or download served by the distributor may itself be redistribution.
 
-- [ ] Keep the [ten built-in expression presets](../presets/expressions.json) and verify that Studio can select a preset and save its values. This source package excludes Blender operators and add-ons. Test the exported GLB with Blender’s standard glTF importer and inspect the shape keys.
+- [ ] Keep the [ten built-in expression presets](../presets/expressions.json) and verify that Studio can select a preset and save its values. The Studio Look scripts are optional. Verify that importing a rigged GLB still works without them. Test the exported GLB with Blender’s standard glTF importer and inspect the shape keys.
 - [ ] From the extracted folder, open the root `index.html` in a browser. Check English and Korean, video playback, the result and theme selectors, the ZIP link and the license notices. Stage only the page and its static dependencies for any separate web deployment. Never serve an installed Studio folder as a website.
 - [ ] Start with an empty history and confirm example C loads 8 body views and 4 head views. Check that no job starts until you select **Create mesh**. Test clearing the example, loading your own photos and reopening a saved project.
 - [ ] Export the exact reviewed revision into an empty directory. Check the unpacked contents, including hidden files. From a trusted checkout, run `python tools/check-distribution.py PATH_TO_UNPACKED_ROOT` with Python 3.12 or newer. Use `.` only for an early working-tree check. Exclude Git metadata from the final archive.
@@ -38,3 +38,7 @@ A separate review is required for an EXE, Docker image, preinstalled runtime or 
 - [ ] For OpenCV, check the exact [FFmpeg build](https://ffmpeg.org/legal.html) and flags, including GPL and nonfree options. For an [LGPL 2.1](https://spdx.org/licenses/LGPL-2.1-only.html) DLL, document matching source delivery, test compatible replacement and preserve applicable modification and debugging rights. Resolve static linking or different license terms separately.
 - [ ] Check [MPL 2.0 §§3.1–3.3](https://www.mozilla.org/en-US/MPL/2.0/) for covered files in certifi, fqdn, tqdm and the ZeroMQ library shipped with some pyzmq wheels. Preserve tqdm’s MIT notices too. Check the GCC runtime exception for NumPy and SciPy builds, TensorFlow notices, Pillow codecs and Matplotlib fonts. If keeping notebook assets, review elkjs under [EPL 2.0 §3](https://www.eclipse.org/org/documents/epl-2.0/EPL-2.0.txt), Font Awesome and DOMPurify separately.
 - [ ] Verify notices and source access against the delivered installer or pulled image. Record the final artifact digest and resolve outstanding license questions before release. This checklist is a packaging aid. Applicable license texts and the files actually distributed determine obligations.
+
+## Studio appearance review (local candidate)
+
+Use the standard textured or rigged GLB with the optional Blender or Unity tools in integrations/. Both use camera-relative studio lighting, an orthographic comparison view, sRGB base color at source resolution and a 0–1 shadow relief control (default 0), matching src/viewport/finish.js. Do not change the installed scene, project-wide quality, or original files automatically. Make tools explicitly invoked and reversible. Standard GLB and rig bundle contents remain backwards compatible. The optional Blender export runs a trusted local Blender in a separate background process. Confirm session, output scope, packed images, camera framing, shape keys, notice bundle and restoration before release. Compare using the same source, pose and frame. Preserve non-studio materials, joints and morphs. Test generated models on an isolated copy before release.

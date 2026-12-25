@@ -16,7 +16,7 @@ STATIC=BASE/'static'
 WELCOME_ASSETS=frozenset(('docs/landing.css','docs/landing.js','static/mark.svg',
     'static/files/Manrope.woff2','static/files/Manrope-LICENSE','docs/media/clean-expressions.mp4'))
 # The launcher and local service must identify the same release.
-TAG='TENSORA-3D-Studio/1.0.0'
+TAG='TENSORA-3D-Studio/1.0.1'
 EXAMPLE_C_SHA256='224781e1890ca2dc5a354e825f96ef8f4ef385868c2b7ede6ec3b0d4a4ac3b26'
 MIME={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.obj':'application/octet-stream','.ico':'image/x-icon'}
 types='Content-Type'
@@ -129,10 +129,47 @@ class LocalApp(ThreadingHTTPServer):
         self.name='gnm_'+str(self.server_port)
         self.slots=threading.BoundedSemaphore(2)
         self.instance=secrets.token_hex(16)
-
+        self.version=app_version()
+        self.build=build_id()[:8]
         self.review=review.Review()
+        self._life_lock=threading.Lock()
+        self._shutdown_started=False
+        self._app_seen=False
+        self._last_seen=time.monotonic()
+        self._bye_at=None
+    def touch(self,app_client=False):
+        with self._life_lock:
+            now=time.monotonic()
+            self._last_seen=now
+            if app_client:
+                self._app_seen=True
+                self._bye_at=None
+    def mark_bye(self):
+        with self._life_lock:
+            if self._app_seen:
+                self._bye_at=time.monotonic()
+    def _busy_work(self):
+        try:
+            import rig_service
+            if rig_service.lock.locked():return True
+        except Exception:pass
+        with pipe.LOCK:
+            return bool(pipe.active)
+    def request_shutdown(self):
+        with self._life_lock:
+            if self._shutdown_started:return
+            self._shutdown_started=True
+        threading.Thread(target=self.shutdown,daemon=True).start()
     def service_actions(self):
         self.review.expire()
+        should_stop=False
+        with self._life_lock:
+            if not self._shutdown_started and self._app_seen:
+                now=time.monotonic()
+                if self._bye_at is not None and now-self._bye_at>=8.0:
+                    should_stop=True
+        if should_stop and not self._busy_work():
+            self.request_shutdown()
     def get_request(self):
         s,a=super().get_request()
         s.settimeout(30)
@@ -218,8 +255,12 @@ class Handler(BaseHTTPRequestHandler):
         return True
     def handle_route(self,post=False):
         s=self.server;u=self.path
-        if review.route(self,post):return
+        if review.route(self,post):
+            if u.startswith('/api/review/'):s.touch(True)
+            return
         if not self.auth(post):return self.error(403,"이 창에서 연결할 수 없습니다. 스튜디오를 다시 열어 주세요.")
+        if u.startswith('/api/') and u not in ('/api/bye','/api/exit'):
+            s.touch(True)
         if self.headers.get("Transfer-Encoding"):return self.error(400)
         if u=='/api/mcp-config':
             if not post:return self.error(405)
@@ -240,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Chest','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Front-Size','X-Studio-Views','X-Studio-Settings')):
+                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Chest','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -263,29 +304,65 @@ class Handler(BaseHTTPRequestHandler):
                 if (not re.fullmatch(r'0|[1-9][0-9]?|100',identity) or ears not in ('0','1')
                         or (not (combined or portrait) and ('X-Studio-Identity' in self.headers or 'X-Studio-Ears' in self.headers))):
                     return self.error(400,'얼굴 형상 반영률과 귀 설정을 확인해 주세요.')
+                source_job=self.headers.get('X-Studio-Source-Job')
+                reuse_raw=self.headers.get('X-Studio-Reuse')
+                if (source_job is None) != (reuse_raw is None):
+                    return self.error(400,'재사용할 기존 작업 정보를 확인해 주세요.')
+                reuse_parts=None
+                if source_job is not None:
+                    if source_job not in ('face','body') and not pipe.VALID_ID.fullmatch(source_job):
+                        return self.error(400,'재사용할 원본 작업을 확인할 수 없습니다.')
+                    reuse_parts=[v.strip() for v in reuse_raw.split(',')]
+                    if not any(reuse_parts) or any(v and v not in pipe.REUSE_PNG_SLOTS for v in reuse_parts):
+                        return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
                 try:cut=int(self.headers.get('X-Front-Size',''))
                 except ValueError:return self.error(400)
-                if mode not in ('face','body','combined','portrait') or not 0<cut<=min(n,pipe.LIMIT):
+                front_reused=bool(reuse_parts and reuse_parts[0])
+                if mode not in ('face','body','combined','portrait'):
+                    return self.error(400,"사진 크기나 유형을 확인해 주세요.")
+                if front_reused:
+                    if cut!=0:return self.error(400,"사진 크기나 유형을 확인해 주세요.")
+                elif not 0<cut<=min(n,pipe.LIMIT):
                     return self.error(400,"사진 크기나 유형을 확인해 주세요.")
                 if mode!='face' and 'X-Studio-Settings' in self.headers:
                     return self.error(400,"이 방식에서는 이전 얼굴 가중치 설정을 사용하지 않습니다.")
-                sizes=[];cfg=None
+                sizes=[];cfg=None;reuse_map={}
+                if front_reused:reuse_map['front']=reuse_parts[0]
                 if 'X-Studio-Views' in self.headers:
                     parts=self.headers['X-Studio-Views'].split(',')
-                    if len(parts)!=(11 if combined else 3 if portrait else 7) or not all(re.fullmatch('[0-9]{1,8}',v.strip()) for v in parts):
+                    expected=11 if combined else 3 if portrait else 7
+                    if len(parts)!=expected or not all(re.fullmatch('[0-9]{1,8}',v.strip()) for v in parts):
                         return self.error(400,'방향별 입력을 확인해 주세요.')
                     sizes=[int(v) for v in parts]
-                    if (combined and not all(sizes)) or max(sizes)>pipe.LIMIT or sum(sizes)!=n-cut:return self.error(400)
+                    if reuse_parts is not None:
+                        if len(reuse_parts)!=1+expected:
+                            return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
+                        for idx,slot_name in enumerate(reuse_parts[1:]):
+                            if slot_name:
+                                if sizes[idx]!=0:return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
+                                reuse_map[f'v{idx}']=slot_name
+                    if (combined and not all(sizes[i]>0 or f'v{i}' in reuse_map for i in range(expected))) or max(sizes)>pipe.LIMIT or sum(sizes)!=n-cut:
+                        return self.error(400)
                     if mode=='face':
                         try:cfg=pipe.check_settings(json.loads(self.headers['X-Studio-Settings'] or '{}'))
                         except (ValueError,RecursionError):return self.error(400,'방향별 가중치 범위를 확인해 주세요.')
-                elif combined or n-cut>(pipe.LIMIT if mode=='body' else 0):
-                    return self.error(400,"사진 크기나 유형을 확인해 주세요.")
+                else:
+                    if reuse_parts is not None:
+                        if mode=='body' and len(reuse_parts)==2:
+                            if reuse_parts[1]:
+                                if n-cut!=0:return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
+                                reuse_map['side']=reuse_parts[1]
+                        elif len(reuse_parts)!=1:
+                            return self.error(400,'재사용할 사진 슬롯을 확인해 주세요.')
+                    if combined or n-cut>(pipe.LIMIT if mode=='body' else 0):
+                        return self.error(400,"사진 크기나 유형을 확인해 주세요.")
                 if portrait:
                     sizes=sizes or [0,0,0]
-                    if profile in ('2','6') and not sizes[int(profile)//2-1]:
+                    has_left=bool(sizes[0]) or ('v0' in reuse_map)
+                    has_right=bool(sizes[2]) or ('v2' in reuse_map)
+                    if profile=='2' and not has_left or profile=='6' and not has_right:
                         return self.error(400,'선택한 기준 측면 사진을 넣어 주세요.')
-                    if ears=='1' and not (sizes[0] and sizes[2]):
+                    if ears=='1' and not (has_left and has_right):
                         return self.error(400,'귀 정밀 보정에는 양쪽 측면 사진이 필요합니다.')
                 if not s.slots.acquire(blocking=False):return self.error(429)
                 try:
@@ -297,17 +374,54 @@ class Handler(BaseHTTPRequestHandler):
                             views.append(b[start:start+size])
                             start+=size
                         return self.reply(202,pipe.create(mode,a,b'',views,cfg,auto=auto,skin_fill=fill=='1',
-                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest))
-                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest))
+                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,
+                                                        reuse_job=source_job,reuse_slots=reuse_map or None))
+                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,
+                                                    reuse_job=source_job,reuse_slots=reuse_map or None))
                 finally:s.slots.release()
-            rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal)',u)
+            rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal|blend)',u)
             if rig:
+                if rig[3]=='blend':
+                    if ('X-GNM-Client' in self.headers or self.headers.get_all('Origin')!=[s.origin]
+                            or len(self.headers.get_all('X-Studio-Key',[]))!=1
+                            or len(self.headers.get_all('Cookie',[]))!=1):
+                        return self.error(403)
+                    levels=self.headers.get_all('X-Studio-Relief',[])
+                    if len(levels)!=1 or not re.fullmatch(r'0|[1-9][0-9]?|100',levels[0]):
+                        return self.error(400)
                 if n>65536:return self.error(413)
                 if n and self.headers.get_content_type()!='application/json':return self.error(415)
                 data=self.rfile.read(n)
                 if len(data)!=n:return self.error(400)
                 import rig_service
                 return rig_service.package(self,rig[1],rig[2],rig[3],data)
+            rig_state=re.fullmatch(r'/api/rig-state/([a-f0-9]{32})/(model|base)',u)
+            if rig_state:
+                if n>65536:return self.error(413)
+                if n and self.headers.get_content_type()!='application/json':return self.error(415)
+                raw=self.rfile.read(n)
+                if len(raw)!=n:return self.error(400)
+                key,variant=rig_state[1],rig_state[2]
+                with pipe.LOCK:
+                    rec=pipe.records.get(key)
+                    if not rec or rec.get('status')!='done':return self.error(404)
+                base_dir=pipe.JOBS/key
+                if not pipe._local(base_dir,directory=True):return self.error(404)
+                target=base_dir/f'rig-state-{variant}.json'
+                if os.path.lexists(target) and not pipe._local(target):return self.error(400)
+                try:data=json.loads(raw.decode('utf-8')) if raw else {'clear':True}
+                except (ValueError,RecursionError):return self.error(400)
+                if not isinstance(data,dict):return self.error(400)
+                if data.get('clear') is True:
+                    target.unlink(missing_ok=True)
+                    return self.reply(200,{'ok':True,'cleared':True})
+                clean=_clean_rig_state(data)
+                if clean is None:return self.error(400,'포즈 또는 표정 값이 잘못되었습니다.')
+                tmp=base_dir/('rig-state-'+secrets.token_hex(8)+'.tmp')
+                with tmp.open('x',encoding='utf-8') as fh:
+                    json.dump(clean,fh,ensure_ascii=False)
+                tmp.replace(target)
+                return self.reply(200,{'ok':True})
             cancel=re.fullmatch(r'/api/jobs/([a-f0-9]{32})/cancel',u)
             if cancel and not n:
                 pipe.cancel(cancel[1]);return self.reply(200,{'ok':True})
@@ -316,22 +430,81 @@ class Handler(BaseHTTPRequestHandler):
                 result=deliver(save[2],save[3],save[1]=='reveal')
                 if result:return self.reply(200,result)
                 return self.error(404)
+            if n==0 and u=='/api/studio-look/kit':
+                from engine.studio_look import deliver_tools
+                return self.reply(200,deliver_tools())
+            if n==0 and re.fullmatch(r'/api/reveal-look/TENSORA-(?:Studio-Look-[a-f0-9]{12}\.zip|(?:Face|Body)-Look-(?:face|body|[a-f0-9]{8})-(?:model|base)-[a-f0-9]{12}\.blend)',u):
+                if not pipe.plain_local(EXPORTS/u.rsplit('/',1)[-1]):return self.error(404)
+                self.server.reveal_exports()
+                return self.reply(200,{'ok':True})
+            if u in ('/api/update/check','/api/update/apply'):
+                if ('X-GNM-Client' in self.headers or self.headers.get_all('Origin')!=[s.origin]
+                        or len(self.headers.get_all('X-Studio-Key',[]))!=1
+                        or len(self.headers.get_all('Cookie',[]))!=1):
+                    return self.error(403)
+                if n!=0:return self.error(400)
+                if not s.slots.acquire(blocking=False):return self.error(429)
+                try:
+                    from launcher_app import updater as app_updater
+                    if u=='/api/update/check':
+                        info=app_updater.check_for_update(base_dir=BASE,timeout=5.0)
+                        rel=info.get('release') or {}
+                        rel_url=str(rel.get('url') or '')
+                        if not rel_url.startswith('https://'):rel_url=''
+                        notes=app_updater.summarize_notes(str(rel.get('notes') or ''),limit=400) if rel else ''
+                        return self.reply(200,{
+                            'status':info.get('status','error'),
+                            'current_version':info.get('current_version') or app_updater.get_current_version(BASE),
+                            'latest_version':info.get('latest_version'),
+                            'latest_tag':info.get('latest_tag'),
+                            'update_available':bool(info.get('update_available')),
+                            'can_apply':bool(info.get('can_apply')),
+                            'release_url':rel_url,
+                            'notes':notes,
+                            'error':info.get('error'),
+                        })
+                    import rig_service
+                    if rig_service.lock.locked():raise pipe.Busy('리깅 작업이 끝난 뒤 업데이트해 주세요.')
+                    with pipe.LOCK:
+                        if pipe.active:raise pipe.Busy('생성 중인 작업을 마치거나 취소한 후 업데이트해 주세요.')
+                    info=app_updater.check_for_update(base_dir=BASE,timeout=5.0)
+                    if info.get('status')!='update_available' or not info.get('can_apply'):
+                        return self.error(409,'적용할 수 있는 새 버전이 없습니다.')
+                    _spawn_apply_updater(s.server_port)
+                    self.reply(202,{'ok':True,'target_version':info.get('latest_version')})
+                    s.request_shutdown()
+                    return
+                finally:s.slots.release()
+            if u=='/api/bye' and n==0:
+                s.mark_bye()
+                return self.reply(200,{'ok':True})
             if u=='/api/exit' and n==0:
                 import rig_service
                 if rig_service.lock.locked():raise pipe.Busy('리깅 작업이 끝난 뒤 종료해 주세요.')
                 with pipe.LOCK:
                     if pipe.active:raise pipe.Busy("생성 중인 작업을 마치거나 취소한 후 종료해 주세요.")
                     self.reply(200,{'ok':True})
-                    threading.Thread(target=s.shutdown,daemon=True).start()
+                    s.request_shutdown()
                 return
             return self.error(404)
-        if u.startswith('/welcome/'):return self.welcome(u[len('/welcome/'):])
+        if u.startswith('/welcome/'):
+            s.touch(False)
+            return self.welcome(u[len('/welcome/'):])
         if u=='/':
             if not pipe.plain_local(STATIC/'index.html'):return self.error(404)
+            s.touch(True)
             html=(STATIC/'index.html').read_bytes().replace(b'{{STUDIO_KEY}}',s.key.encode())
             return self.reply(200,html,'text/html; charset=utf-8',{'Set-Cookie':f'{s.name}={s.cookie}; HttpOnly; SameSite=Strict; Path=/'})
         if u=='/health':return self.reply(200,{'service':TAG,'instance':s.instance})
-        if u=='/api/state':return self.reply(200,pipe.snapshot())
+        if u=='/api/ping':
+            s.touch(True)
+            return self.reply(200,{'ok':True})
+        if u=='/api/state':
+            s.touch(True)
+            snap=pipe.snapshot()
+            snap['version']=s.version
+            snap['build']=s.build
+            return self.reply(200,snap)
         if u=='/api/example-c.zip':
             archive=BASE/'docs'/'media'/'example-c'/'photos.zip'
             if not pipe.plain_local(archive) or archive.stat().st_size>16*1024*1024:
@@ -339,10 +512,26 @@ class Handler(BaseHTTPRequestHandler):
             data=archive.read_bytes()
             if hashlib.sha256(data).hexdigest()!=EXAMPLE_C_SHA256:return self.error(404)
             return self.reply(200,data,'application/zip')
+        if u=='/api/expression-motion':
+            from engine.expression_motion import preview
+            return self.reply(200,preview())
         if u=='/api/expressions':
             source=BASE/'presets'/'expressions.json'
             if not pipe.plain_local(source) or source.stat().st_size>131072:return self.error(404)
             return self.reply(200,source.read_bytes())
+        rig_state_get=re.fullmatch(r'/api/rig-state/([a-f0-9]{32})/(model|base)',u)
+        if rig_state_get:
+            key,variant=rig_state_get[1],rig_state_get[2]
+            with pipe.LOCK:
+                rec=pipe.records.get(key)
+                if not rec or rec.get('status')!='done':return self.error(404)
+            target=pipe.JOBS/key/f'rig-state-{variant}.json'
+            if not pipe._local(target) or target.stat().st_size>65536:
+                return self.reply(200,{'state':None})
+            try:
+                loaded=_clean_rig_state(json.loads(target.read_text(encoding='utf-8')))
+            except (OSError,ValueError):loaded=None
+            return self.reply(200,{'state':loaded})
         one=re.fullmatch(r'/api/jobs/([a-f0-9]{32})',u)
         if one:
             with pipe.LOCK:r=pipe.records.get(one[1],{}).copy()
@@ -365,12 +554,84 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):self.route(True)
     def do_OPTIONS(self):self.error(403)
 
+def _spawn_apply_updater(port):
+    """Run updater.py --apply --yes after studio.lock releases, then relaunch Studio."""
+    script_path=BASE/'launcher_app'/'updater.py'
+    studio_path=BASE/'studio.py'
+    log_path=BASE/'logs'/'updater.log'
+    if not (pipe.plain_local(script_path) and pipe.plain_local(studio_path)):
+        raise pipe.InputError('업데이터 파일을 확인할 수 없습니다.')
+    if os.path.lexists(log_path) and not pipe.plain_local(log_path):
+        raise pipe.InputError('업데이트 로그 경로를 확인할 수 없습니다.')
+    helper=(
+        "import subprocess,sys,time\n"
+        "from pathlib import Path\n"
+        "base=Path(sys.argv[1]); port=sys.argv[2]\n"
+        "sys.path.insert(0,str(base))\n"
+        "from launcher_app import updater\n"
+        "deadline=time.monotonic()+15.0\n"
+        "while time.monotonic()<deadline and updater.is_studio_running(base):\n"
+        "    time.sleep(0.2)\n"
+        "subprocess.run([sys.executable,'-B',str(base/'launcher_app'/'updater.py'),"
+        "'--base-dir',str(base),'--apply','--yes'],cwd=str(base),check=False)\n"
+        "subprocess.Popen([sys.executable,'-B',str(base/'studio.py'),'--port',port,'--open'],cwd=str(base))\n"
+    )
+    opts=({'creationflags':subprocess.CREATE_NO_WINDOW|getattr(subprocess,'DETACHED_PROCESS',0)}
+          if os.name=='nt' else {'start_new_session':True})
+    with log_path.open('ab') as log:
+        subprocess.Popen([sys.executable,'-B','-c',helper,str(BASE),str(port)],cwd=BASE,
+                         stdin=subprocess.DEVNULL,stdout=log,stderr=log,**opts)
+
+
+def _clean_rig_state(data):
+    """Validate and sanitize saved per-job rig pose/expression UI state."""
+    if not isinstance(data,dict):return None
+    angles=data.get('angles')
+    weights=data.get('weights')
+    if (not isinstance(angles,list) or not (1<=len(angles)<=256)
+            or not isinstance(weights,list) or not (1<=len(weights)<=2048)):
+        return None
+    clean_angles=[]
+    for row in angles:
+        if not isinstance(row,list) or len(row)!=3:return None
+        vals=[]
+        for v in row:
+            if type(v) not in (int,float) or not (-360<=v<=360):return None
+            vals.append(float(v))
+        clean_angles.append(vals)
+    clean_weights=[]
+    for v in weights:
+        if type(v) not in (int,float) or not (-4<=v<=4):return None
+        clean_weights.append(float(v))
+    preset=data.get('preset','neutral')
+    if not isinstance(preset,str) or len(preset)>40 or not re.fullmatch(r'[A-Za-z0-9_-]+',preset):
+        preset='neutral'
+    strength=data.get('strength',100)
+    if type(strength) not in (int,float) or not (0<=strength<=100):
+        strength=100
+    motion=data.get('motion','')
+    if not isinstance(motion,str) or len(motion)>32 or (motion and not re.fullmatch(r'[A-Za-z0-9_-]+',motion)):
+        motion=''
+    return dict(angles=clean_angles,weights=clean_weights,preset=preset,strength=int(round(strength)),motion=motion)
+
+
+def app_version():
+    ver_file=BASE/'VERSION'
+    if pipe.plain_local(ver_file):
+        try:
+            text=ver_file.read_text(encoding='utf-8').strip()
+            if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?',text):
+                return text
+        except OSError:pass
+    return TAG.split('/',1)[-1]
+
+
 def build_id():
     # Include the shipped UI and engine, never the work history or user paths.
     fingerprint=hashlib.sha256()
-    inputs=list(BASE.glob("*.py"))+[BASE/"presets"/"expressions.json"]
+    inputs=list(BASE.glob("*.py"))+[BASE/"presets"/name for name in ("expressions.json","demo-motion.json")]
     inputs.extend((BASE/'index.html',BASE/'docs/landing.css',BASE/'docs/landing.js'))
-    for root,extensions in (("static",(".js",".css",".html")),("engine",(".py",))):
+    for root,extensions in (("static",(".js",".css",".html")),("engine",(".py",)),("integrations",(".py",".shader",".cs",".md"))):
         inputs.extend(p for p in (BASE/root).rglob("*") if p.suffix in extensions)
     for p in sorted(inputs):
         if not pipe.plain_local(p):raise SystemExit("A Studio source file is missing or linked.")
@@ -397,21 +658,61 @@ def installation_owner():
             raise SystemExit("Studio is already running in this folder.") from exc
         yield
 
-def ready(port):
-    # This public marker only identifies a process. Session authorization is separate.
+def _read_running_marker():
     state=BASE/"tmp"/"running.json"
-    if not pipe.plain_local(state):return False
-    conn=HTTPConnection('127.0.0.1',port,timeout=1)
+    if not pipe.plain_local(state):return None
     try:
         marker=json.loads(state.read_text(encoding="utf-8"))
-        if marker.get("port")!=port or marker.get("build")!=build_id():return False
+        return marker if isinstance(marker,dict) else None
+    except (OSError,ValueError):return None
+
+def _health_matches(port,instance):
+    if not isinstance(port,int) or not (1<=port<=65535) or not isinstance(instance,str) or not instance:
+        return False
+    conn=HTTPConnection('127.0.0.1',port,timeout=1)
+    try:
         conn.request("GET","/health")
         response=conn.getresponse()
         if response.status!=200:return False
         data=json.loads(response.read(512))
-        return data.get("service")==TAG and bool(marker.get("instance")) and data.get("instance")==marker["instance"]
+        return data.get("service")==TAG and data.get("instance")==instance
     except (OSError,ValueError,AttributeError,KeyError,HTTPException):return False
     finally:conn.close()
+
+def _stop_stale_studio(marker):
+    """Stop an outdated background Studio server belonging to this exact folder."""
+    if not marker:return False
+    pid=marker.get("pid")
+    if type(pid) is not int or pid<=0 or pid==os.getpid():return False
+    if not _health_matches(marker.get("port"),marker.get("instance")):return False
+    if os.name=='nt':
+        try:
+            ps=str(Path(os.environ.get('SYSTEMROOT',r'C:\Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe')
+            check=subprocess.run(
+                [ps,'-NoLogo','-NoProfile','-NonInteractive','-Command',
+                 f"$p=Get-CimInstance Win32_Process -Filter 'ProcessId={pid}' -ErrorAction SilentlyContinue; "
+                 "if ($p -and $p.CommandLine -like '*studio.py*') { exit 0 } else { exit 1 }"],
+                timeout=5,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+            if check.returncode!=0:return False
+            subprocess.run([str(Path(os.environ['SYSTEMROOT'])/'System32/taskkill.exe'),'/T','/F','/PID',str(pid)],
+                timeout=10,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError,subprocess.TimeoutExpired):return False
+    else:
+        try:os.kill(pid,15)
+        except OSError:return False
+    deadline=time.monotonic()+5.0
+    while time.monotonic()<deadline:
+        if not _health_matches(marker.get("port"),marker.get("instance")):
+            (BASE/"tmp"/"running.json").unlink(missing_ok=True)
+            return True
+        time.sleep(0.1)
+    return False
+
+def ready(port):
+    # This public marker only identifies a process. Session authorization is separate.
+    marker=_read_running_marker()
+    if not marker or marker.get("port")!=port or marker.get("build")!=build_id():return False
+    return _health_matches(port,marker.get("instance"))
 
 def serve(port):
     with installation_owner(), LocalApp(port) as app:
@@ -420,7 +721,7 @@ def serve(port):
         if os.path.lexists(state) and not pipe.plain_local(state):
             raise SystemExit("Invalid Studio runtime file.")
         with tempfile.NamedTemporaryFile(dir=state.parent,mode="w",encoding="utf-8",delete=False) as f:
-            json.dump(dict(instance=app.instance,port=app.server_port,build=build_id()),f)
+            json.dump(dict(instance=app.instance,port=app.server_port,build=build_id(),pid=os.getpid()),f)
         Path(f.name).replace(state)
         try:
             print('TENSORA 3D Studio by CHIEFLEE ready',app.origin,flush=True)
@@ -459,6 +760,9 @@ def open_window(url):
 def launch(port):
     url='http://127.0.0.1:'+str(port)+'/welcome/'
     if not ready(port):
+        marker=_read_running_marker()
+        if marker and (marker.get("build")!=build_id() or marker.get("port")!=port):
+            _stop_stale_studio(marker)
         log_path=BASE/'logs/server.log'
         if os.path.lexists(log_path) and not pipe.plain_local(log_path):
             raise SystemExit('Invalid log path.')

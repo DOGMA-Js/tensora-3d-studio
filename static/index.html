@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="studio" content="{{STUDIO_KEY}}"><link rel="icon" href="/static/mark.svg">
 <script src="/static/theme.js"></script>
-<title>TENSORA 3D Studio 1.0 by CHIEFLEE · 3D 메시 작업실</title>
+<title>TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D 메시 작업실</title>
 <link rel="stylesheet" href="/static/fonts.css"><link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/review.css"><link rel="stylesheet" href="/static/photo-guide.css"><script type="module" src="/static/app.js"></script></head>
 <body>
@@ -13,6 +13,7 @@
   <div class="makerLine">
     <a class="maker" href="https://github.com/DOGMA-Js/tensora-3d-studio" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title="GitHub · github.com/DOGMA-Js/tensora-3d-studio" aria-label="CHIEFLEE · GitHub · DOGMA-Js/tensora-3d-studio">by <strong>CHIEFLEE</strong><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10 10 2M3 2h7v7"/></svg></a>
     <a class="makerSupport" href="https://buymeacoffee.com/dogmajs" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title="CHIEFLEE 후원하기" aria-label="CHIEFLEE 후원하기"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 5.8a5.5 5.5 0 0 0-7.8 0L12 6.7l-.9-.9a5.5 5.5 0 0 0-7.8 7.8L12 22l8.7-8.4a5.5 5.5 0 0 0 0-7.8Z"/></svg><span>후원</span></a>
+    <span id="appVersion" style="font-size:11px;opacity:.68;font-variant-numeric:tabular-nums" data-no-i18n hidden></span>
   </div>
  </div>
  <nav><button id="studio" aria-label="작업실" class="nav-on"><i data-i="Box"></i>작업실</button><button id="past" aria-label="작업 기록"><i data-i="History"></i>작업 기록<span id="hCount" hidden></span></button></nav>
@@ -57,6 +58,16 @@
  </div>
  <div class="rigAmount"><label for="rigStrength">표정 강도</label><input type="range" min="0" max="100" value="100" step="1" id="rigStrength" disabled><output id="rigStrengthOut" for="rigStrength">—</output></div>
  <div class="between" id="rigPresetError" role="status" hidden><small>기본 표정을 불러올 수 없습니다. 블렌드셰이프는 직접 조절할 수 있습니다.</small><button class="quiet" id="rigRetry">다시 시도</button></div>
+ <small id="rigRisk" hidden>눈꺼풀이 겹칠 수 있습니다. 강도를 낮춰 보세요.</small>
+ <div class="between rigHead"><h2><label for="rigMotion">표정 모션</label></h2><small>GLB · Blender · OBJ 묶음</small></div>
+ <div class="rigRow"><select id="rigMotion" disabled>
+  <option value="">현재 표정만 저장</option>
+  <option value="pulse">현재 표정 · 2초</option>
+  <option value="library">기본 + 추천 · 18개 클립</option>
+  <option value="demo">영상 표정 · 15초</option>
+  <option value="speech">발화 · 2.25초</option>
+ </select><button id="rigPlay" disabled>재생</button></div>
+ <small id="rigMotionInfo"></small>
  <div class="between rigHead"><h2>관절 회전</h2><small id="rigStats"></small></div>
  <div class="rigRow"><select id="rigBone" aria-label="회전 관절"></select><button id="rigRest">원위치</button></div>
  <div class="rotations"><label>X<input id="rigX" type="range" min="-180" max="180" value="0" step="1"><output id="rigXOut">0°</output></label><label>Y<input id="rigY" type="range" min="-180" max="180" value="0" step="1"><output id="rigYOut">0°</output></label><label>Z<input id="rigZ" type="range" min="-180" max="180" value="0" step="1"><output id="rigZOut">0°</output></label></div>
@@ -148,12 +159,12 @@
     <div class="between"><label for="shadowRange">그림자 완화</label><output id="shadowValue" for="shadowRange">0%</output></div>
     <input type="range" id="shadowRange" min="0" max="100" step="1" value="0" aria-describedby="shadowHint">
     <div class="between"><span>기본 조명</span><button id="shadowPreset">추천 53%</button><span>원본 색상</span></div>
-    <p id="shadowHint">미리보기 조명만 바뀝니다. 내보낸 파일에는 원본 텍스처가 유지됩니다.</p>
+    <p id="shadowHint">미리보기와 Blender 저장에 적용됩니다. GLB 원본 텍스처는 그대로 유지됩니다.</p>
    </section>
   </div>
   <button id="save" class="dark" aria-label="내보내기" aria-expanded="false"><i data-i="Download"></i><span>내보내기</span><i data-i="ChevronDown"></i></button>
  </div>
- <div id="downloads" class="popover" hidden><button data-export="rig"><i data-i="PersonStanding"></i><div>리깅 GLB<small>포즈 · 표정 · 스키닝 포함</small></div><i data-i="Download"></i></button><button data-export="glb"><i data-i="Box"></i><div>GLB<small>메시와 재질 · 텍스처 포함</small></div><i data-i="Download"></i></button><button data-export="obj"><i data-i="FileBox"></i><div>OBJ<small>편집용 메시 · 형상만</small></div><i data-i="Download"></i></button></div>
+ <div id="downloads" class="popover" hidden><button data-export="rig"><i data-i="PersonStanding"></i><div>리깅 GLB<small>포즈 · 표정 · 스키닝 포함</small></div><i data-i="Download"></i></button><button data-export="blend"><i data-i="Box"></i><div>Blender · Studio Look<small>조형실 재질과 리깅 · .blend</small></div><i data-i="Download"></i></button><button data-export="glb"><i data-i="Box"></i><div>GLB<small>메시와 재질 · 텍스처 포함</small></div><i data-i="Download"></i></button><button data-export="obj"><i data-i="FileBox"></i><div>OBJ<small>편집용 메시 · 형상만</small></div><i data-i="Download"></i></button><button id="lookKit"><i data-i="Download"></i><div>Unity · Blender<small>기존 GLB용 재질 도구 · ZIP</small></div></button></div>
  <div id="titleplate"><div><span class="tag" id="kind">예시</span><strong id="modelTitle">얼굴 메시</strong></div><span id="dimensions"></span></div>
  <div class="tools toolbar" aria-label="카메라 도구">
   <button id="fit" title="화면에 맞춤 (F)" aria-label="화면에 맞춤"><i data-i="Scan"></i></button>

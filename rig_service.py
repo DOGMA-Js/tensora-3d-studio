@@ -33,15 +33,29 @@ def package(handler,key,variant,action,body):
     if not lock.acquire(blocking=False):raise pipe.Busy('리깅 준비 중입니다. 잠시 후 다시 시도해 주세요.')
     try:
         if action=='preview' and body:return handler.error(400)
+        if action=='blend':
+            from engine import studio_look
+            executable=studio_look.installation()
         src=materialize(key,variant)
         if not src:return handler.error(404)
         if action=='preview':return handler.file(src)
         with src.open('rb') as fp:
             doc, origin = rig_delivery.read_header(fp)
             changed = None
+            motion = None
+            include_obj = False
             if body:
                 try:
                     state=json.loads(body)
+                    if not isinstance(state,dict):raise ValueError
+                    if 'motion' in state:
+                        from engine.expression_motion import MODES
+                        motion=state['motion']
+                        if motion not in MODES:return handler.error(400)
+                    include_obj=state.get('includeObj',False)
+                    if type(include_obj) is not bool or (include_obj and (
+                            not motion or variant!='model' or action=='blend')):
+                        return handler.error(400)
                     allowed=lambda a,k,is_q: (type(a)==list and len(a)==k and all(type(x) in (float,int) and -4<=x<=4 for x in a)
                        and (not is_q or abs(sum(x*x for x in a)-1)<1e-4))
                     q=state['rotation'];v=state['weights'];joints=doc['skins'][0]['joints']
@@ -49,6 +63,7 @@ def package(handler,key,variant,action,body):
                             and allowed(v,len(doc['meshes'][0]['weights']),False)):raise ValueError
                 except (ValueError,KeyError,TypeError,OverflowError,RecursionError):
                     return handler.error(400,'포즈 또는 표정 값이 잘못되었습니다.')
+                if motion=='pulse' and not any(v[:383]):return handler.error(400,'표정을 먼저 선택해 주세요.')
                 t=state.get('translation')
                 if t is not None:
                     if type(t)!=list or len(t)!=len(joints) or not all(allowed(row,3,False) for row in t):return handler.error(400)
@@ -68,8 +83,14 @@ def package(handler,key,variant,action,body):
                     inv[:,3,:3]=-centers[md['control']]
                     changed=inv.tobytes()
             mode = doc['extras']['gnm']['mode']
-            chunks = rig_delivery.portable_chunks(fp, doc, origin, changed)
-            result = rig_delivery.deliver(key, variant, action, mode, chunks)
+            chunks = rig_delivery.portable_chunks(fp, doc, origin, changed, motion)
+            if action=='blend':
+                from contextlib import closing
+                with closing(studio_look.build(executable,chunks,int(handler.headers['X-Studio-Relief']))) as project:
+                    result=rig_delivery.deliver(key,variant,'export',mode,project,blend=True,motion=motion)
+            else:
+                result = rig_delivery.deliver(key, variant, action, mode, chunks, motion=motion,
+                                              include_obj=include_obj)
             if result is None:return handler.error(404)
             if action=='reveal':handler.server.reveal_exports()
             return handler.reply(200,result)

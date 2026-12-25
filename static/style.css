@@ -395,3 +395,7 @@ input[type=range]::-moz-range-thumb{background:var(--gold);border:2px solid var(
 #examplePick{flex:none;white-space:nowrap}
 #empty .loadActions{gap:4px 8px}
 #empty #createExample{pointer-events:auto;position:relative;z-index:1;min-height:40px;padding:9px 18px;border-radius:9px;align-self:flex-end;font-weight:650}
+
+#downloads{width:min(276px,calc(100% - 34px));max-height:calc(100% - 95px);overflow-y:auto}
+#downloads button{height:auto;min-height:59px;padding:8px 10px}
+#downloads #lookKit{border-top:1px solid var(--rim-color,#80808038);border-radius:0 0 8px 8px}

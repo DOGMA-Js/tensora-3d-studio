@@ -1,4 +1,4 @@
-# TENSORA 3D Studio 1.0 by CHIEFLEE
+# TENSORA 3D Studio 1.0.1 by CHIEFLEE
 
 [Download Studio ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [Windows setup](#setup) · [한국어](README.ko.md)
 
@@ -118,6 +118,10 @@ The installer checks model file hashes and the head-to-body mapping. The reposit
 3. Generate the mesh. Inspect it from several angles using texture, clay and wireframe views. Compare the automatic correction report, then adjust the profile choice and shape strength if needed. A setting of 100% uses the maximum fitted change and cannot guarantee an exact likeness.
 4. Save **OBJ** for geometry, **GLB** for the textured mesh or **rigged GLB** for joints and expression targets. A tested full-character export retained 88 joints and 735 morph targets.
 
+**Blender · Studio Look** saves a rigged .blend with packed textures, camera-relative materials and the current shadow relief setting. A local Blender installation runs in the background for this option only. Tested on Blender 5.2.6. Set TENSORA_BLENDER to the absolute executable path before launch for a portable installation. The project and a ZIP with attribution are saved in exports.
+
+**Unity · Blender** saves a separate ZIP of [Blender](integrations/blender/README.md) and [Unity](integrations/unity/README.md) tools for existing GLBs. Restore the original materials to use scene lighting. Unity integration awaits in-editor verification.
+
 **Delivering a rig** · In `exports/`, each new rigged GLB has a matching ZIP with the same base name. Send the ZIP to your client. It includes the identical GLB, `NOTICE.txt`, the Apache 2.0 license and the MIT notice for Salvador Medina’s mesh material. Before sharing, inspect the embedded textures and confirm you can share the images and likenesses. See [output rights](OUTPUT-LICENSE.md).
 
 The body fit uses the GNM body template and Studio’s silhouette and texture processing. It estimates obscured surfaces. Perspective, inconsistent reference images, loose clothing and shadows can cause visible seams or distortions. Treat dimensions as estimates.
@@ -128,7 +132,9 @@ The body fit uses the GNM body template and Studio’s silhouette and texture pr
 
 1. Open a finished head or full character. Choose **Rigging → Expression** and select a preset.
 2. Adjust **Intensity** from 0 to 100%. Each choice replaces the 383 expression values and keeps body shape and joint rotations. Choose **Neutral** to clear the expression. Editing an individual expression channel switches the selector to **Custom**.
-3. Choose **Save rigged GLB** before switching models or refreshing. The file stores the current pose and expression. The walk, run and recorded performance are video demonstrations only.
+3. In addition to 10 basics, there are 8 picks and 82 experimental combinations. The percentage beside an E number is the strength used to build that preset. At 100% intensity you get the original combination. Reduce intensity if the eyelids overlap on presets marked ⚠.
+4. Choose **Expression motion**, preview with **Play**, then choose **Save rigged GLB**. The default stores a static pose and expression. **Current expression** moves from neutral to your expression and back in two seconds. **Basics + picks** previews all 18 in sequence and saves them as separate clips.
+5. **Demo** follows the 15-second expression sequence from example C. **Speech** contains 2.25 seconds of facial motion. Keep the [credit](docs/dependencies.md#demo-media-inputs-and-exports) in the ZIP's NOTICE.txt when sharing either. Audio, head turns, gaze, walking and running are excluded. Select a clip in a viewer that supports morph target animation. With motion selected, **GLB** also saves a rigged GLB. **Blender · Studio Look** saves materials and facial actions in the .blend file. Play the timeline and switch clips in the NLA Editor. **OBJ** bundles the original static model.obj with an animated GLB in a ZIP. Clear motion to restore the usual export options.
 
 **In Blender** · Extract the ZIP if needed, then choose **File → Import → glTF 2.0** and select the rigged GLB. Select a mesh and open **Object Data Properties → Shape Keys** to adjust its expression values. For a split head, check the eye, cornea and mouth meshes separately. To change one of the [ten presets](presets/expressions.json), select it in Studio and save a new rigged GLB. No Blender add-on is required.
 

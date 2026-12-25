@@ -8,20 +8,34 @@ def select_side(head, base):
     template,groups,_,_=head.surface
     sides=(2,6) if request=='auto' else (int(request),)
     costs={}
-    for slot in sides:
+    side_info={}
+    for slot in (2,6):
         meta=head.detections.get(str(slot),{})
+        if slot not in head.profiles:
+            side_info[str(slot)]=dict(used=False,available=False,reason='missing_photo')
+            continue
         pts=head.side_points.get(slot)
-        if pts is None or not meta.get('detected'):continue
+        if pts is None or not meta.get('detected'):
+            side_info[str(slot)]=dict(used=False,available=False,reason=str(meta.get('reason') or 'not_found'))
+            continue
+        if slot not in sides:
+            side_info[str(slot)]=dict(used=False,available=True,reason=None)
+            continue
         if side_camera(base,template.astype(float)*1000.,groups,indices(),pts,slot,head.profiles[slot]) is None:
+            side_info[str(slot)]=dict(used=False,available=False,reason='camera_solve_failed')
             continue
         # Rank usable photos, never mix their 3D constraints. Prefer a
         # true lateral view with reliable lips, eyes, chin and nose.
         uncertainty=np.mean([r['medianSigmaPx']/meta['scalePxPerMm'] for r in meta['regions'].values()])
         costs[slot]=float(uncertainty+.045*abs(abs(meta['yawDeg'])-90.)+
                           .04*abs(meta['tiltDeg'])+.10*meta['alignmentMedianMm'])
+        side_info[str(slot)]=dict(used=False,available=True,reason=None)
     chosen=min(costs,key=costs.get) if costs else None
+    if chosen in (2,6):
+        side_info[str(chosen)]['used']=True
     return chosen,dict(requested=request,selected=chosen,
                        score={str(s):round(v,5) for s,v in costs.items()},
+                       sides=side_info,
                        fallback=None if chosen else 'front-only')
 
 

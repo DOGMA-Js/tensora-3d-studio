@@ -16,7 +16,14 @@ VALID_ID = re.compile(r"[0-9a-f]{32}")
 ALLOWED = ("front.png","side.png","model.glb","model.obj","base.glb")+tuple(f"view{i}.png" for i in range(1,8))
 HEAD_SLOTS = (0,2,4,6)
 PROFILE_SIDES = ('auto','2','6')
+SIDE_REASONS = frozenset((
+    'missing_photo','invalid_input','not_found','low_confidence','invalid_estimates',
+    'unstable_scale','wrong_view','uncertain_pose','cropped_features','uncertain_features',
+    'camera_solve_failed','local_inference_unavailable',
+))
 ALLOWED += tuple(f"head{i}.png" for i in HEAD_SLOTS)
+REUSE_PNG_SLOTS = frozenset(name for name in ALLOWED if name.endswith(".png"))
+REUSE_PNG_LIMIT = 64 * 1024**2
 DEFAULTS = {"views":[100,65,80,40,45,40,80,65],"nose":60,"jaw":50,"back":50,"texture":80}
 def check_settings(options):
     if not isinstance(options,dict) or set(options)!=set(DEFAULTS) or not isinstance(options['views'],list) or len(options['views'])!=8 or options['views'][0]!=100:
@@ -204,8 +211,51 @@ def _reuse_fit(source,head,signature):
         return True
     except (OSError,ValueError):return False
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None):
+def load_reused_png(job_id, slot_name):
+    """Safely load a previously normalized PNG from a verified local job or sample slot."""
+    if not isinstance(slot_name, str) or slot_name not in REUSE_PNG_SLOTS:
+        raise InputError("재사용할 사진 슬롯을 확인해 주세요.")
+    path = file_for(job_id, slot_name)
+    if path is None:
+        raise InputError("재사용할 기존 작업 사진을 찾을 수 없습니다.")
+    try:
+        size = path.stat().st_size
+        if not (0 < size <= REUSE_PNG_LIMIT):
+            raise InputError("기존 작업 사진 크기를 확인할 수 없습니다.")
+        with Image.open(path, formats=("PNG",)) as pic:
+            w, h = pic.size
+            if min(w, h) < 192 or max(w, h) > 4096 or w * h > 26000000 or getattr(pic, "n_frames", 1) > 1:
+                raise InputError("기존 작업 사진 형식을 확인할 수 없습니다.")
+            out = pic.convert("RGB")
+            out.info.clear()
+            return out
+    except InputError:
+        raise
+    except (OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError, OverflowError, UnidentifiedImageError) as e:
+        raise InputError("기존 작업 사진을 읽을 수 없습니다. 사진을 다시 선택해 주세요.") from e
+
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None):
     global active
+    reuse_slots = dict(reuse_slots) if reuse_slots else {}
+    if reuse_slots:
+        if not isinstance(reuse_job, str) or (reuse_job not in ("face", "body") and not VALID_ID.fullmatch(reuse_job)):
+            raise InputError("재사용할 원본 작업을 확인할 수 없습니다.")
+        if reuse_job not in ("face", "body"):
+            with LOCK:
+                if reuse_job not in records:
+                    raise InputError("재사용할 원본 작업을 찾을 수 없습니다.")
+        if not all(isinstance(k, str) and isinstance(v, str) and v in REUSE_PNG_SLOTS for k, v in reuse_slots.items()):
+            raise InputError("재사용할 사진 슬롯을 확인해 주세요.")
+    elif reuse_job is not None:
+        raise InputError("재사용할 사진 슬롯을 확인해 주세요.")
+    def has_input(blob, slot_key):
+        return bool(blob) or (slot_key in reuse_slots)
+    def load_input(blob, slot_key):
+        if slot_key in reuse_slots:
+            if blob:
+                raise InputError("같은 슬롯에 신규 사진과 재사용을 동시에 지정할 수 없습니다.")
+            return load_reused_png(reuse_job, reuse_slots[slot_key])
+        return normalize(blob)
     portrait=mode=='portrait'
     if identity is None:identity=100 if portrait else 0
     if type(skin_fill) is not bool or (skin_fill and mode in ('face','portrait')):raise InputError('전신 피부 채우기 설정을 확인해 주세요.')
@@ -218,31 +268,40 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             or (not (combined or portrait) and (identity or ear_detail))):
         raise InputError('전신+얼굴의 형상 반영률과 귀 설정을 확인해 주세요.')
     if portrait:
-        if side or settings is not None or len(views) not in (0,3):
+        if side or 'side' in reuse_slots or settings is not None or len(views) not in (0,3):
             raise InputError('정면과 선택한 얼굴 방향을 확인해 주세요.')
         lateral,back,right=views or (None,None,None)
-        if ear_detail and not (lateral and right):
+        has_left=has_input(lateral,'v0')
+        has_right=has_input(right,'v2')
+        if ear_detail and not (has_left and has_right):
             raise InputError('귀 정밀 보정에는 양쪽 측면 사진이 필요합니다.')
-        if (profile_side=='2' and not lateral) or (profile_side=='6' and not right):
+        if (profile_side=='2' and not has_left) or (profile_side=='6' and not has_right):
             raise InputError('선택한 기준 측면 사진이 없습니다.')
         views=(None,lateral,None,back,None,right,None)
+        remapped={}
+        if 'front' in reuse_slots:remapped['front']=reuse_slots['front']
+        if 'v0' in reuse_slots:remapped['v1']=reuse_slots['v0']
+        if 'v1' in reuse_slots:remapped['v3']=reuse_slots['v1']
+        if 'v2' in reuse_slots:remapped['v5']=reuse_slots['v2']
+        reuse_slots=remapped
         mode='face'
     heads={}
     if combined:
-        if side or settings is not None or len(views)!=11 or not all(views):
+        if side or 'side' in reuse_slots or settings is not None or len(views)!=11 or not all(has_input(b,f'v{idx}') for idx,b in enumerate(views)):
             raise InputError("전신 8장과 얼굴 4장을 모두 넣어 주세요.")
-        for i,blob in zip(HEAD_SLOTS,views[7:]):
-            frame=normalize(blob)
+        for offset,(i,blob) in enumerate(zip(HEAD_SLOTS,views[7:]),7):
+            frame=load_input(blob,f'v{offset}')
             if i:frame.thumbnail((2048,2048),Image.Resampling.LANCZOS)
             heads[i]=frame
         views=views[:7]
         mode="body"
-    if mode not in ("face","body") or not front or (side and mode!="body"):raise InputError("입력 사진과 유형을 확인해 주세요.")
+    has_side=has_input(side,'side')
+    if mode not in ("face","body") or not has_input(front,'front') or (has_side and mode!="body"):raise InputError("입력 사진과 유형을 확인해 주세요.")
     with LOCK:
         if active:raise Busy("진행 중인 작업이 끝나면 다시 시도해 주세요.")
-    if views and (side or len(views)!=7):raise InputError('사진 방향을 다시 확인해 주세요.')
+    if views and (has_side or len(views)!=7):raise InputError('사진 방향을 다시 확인해 주세요.')
     if mode=='body' and settings is not None:raise InputError('전신은 얼굴 가중치 설정을 사용하지 않습니다.')
-    if not combined and len(front)+len(side or b'')+sum(len(blob) for blob in views if blob)>4*LIMIT:
+    if not combined and len(front or b'')+len(side or b'')+sum(len(blob) for blob in views if blob)>4*LIMIT:
         raise InputError('사진은 합계 64MB 이내로 넣어 주세요.')
     if settings is not None:check_settings(settings)
     required=[BODY] if mode=="body" or portrait else []
@@ -252,12 +311,12 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             required.extend([checkpoint/'metadata.json', checkpoint/'model.tflite'])
     if not all(p.is_file() for p in required):
         raise InputError("Missing local GNM models. Run python setup_models.py and restart Studio.")
-    img=normalize(front)
-    other=normalize(side) if side else None
+    img=load_input(front,'front')
+    other=load_input(side,'side') if has_side else None
     extras={}
-    for i,blob in enumerate(views,1):
-        if blob:
-            frame=normalize(blob)
+    for idx,(i,blob) in enumerate(enumerate(views,1)):
+        if has_input(blob,f'v{idx}'):
+            frame=load_input(blob,f'v{idx}')
             frame.thumbnail((2048,2048),Image.Resampling.LANCZOS)
             extras[i]=frame
     with LOCK, ExitStack() as preparation:
@@ -354,6 +413,38 @@ def cancel(key,timeout=False):
         p=process
     stop_tree(p)
 
+def _extract_profile_sides(shape, selected):
+    """Extract sanitized per-side (02/06) usage and skip reasons when recorded."""
+    if not isinstance(shape, dict):
+        return None
+    profile = shape.get('profile') if isinstance(shape.get('profile'), dict) else {}
+    raw_sides = profile.get('sides') if isinstance(profile.get('sides'), dict) else None
+    detections = shape.get('detection') if isinstance(shape.get('detection'), dict) else None
+    out = {}
+    for slot in ('2', '6'):
+        if raw_sides and isinstance(raw_sides.get(slot), dict):
+            entry = raw_sides[slot]
+            reason = entry.get('reason')
+            out[slot] = dict(
+                used=(selected == int(slot)),
+                reason=reason if isinstance(reason, str) and reason in SIDE_REASONS else None,
+            )
+        elif detections and isinstance(detections.get(slot), dict):
+            det = detections[slot]
+            reason = det.get('reason')
+            if not det.get('detected'):
+                out[slot] = dict(
+                    used=False,
+                    reason=reason if isinstance(reason, str) and reason in SIDE_REASONS else 'not_found',
+                )
+            else:
+                out[slot] = dict(
+                    used=(selected == int(slot)),
+                    reason='camera_solve_failed' if selected is None else None,
+                )
+    return out or None
+
+
 def run(key):
     global active,process
     r=records[key];base=JOBS/key
@@ -393,6 +484,8 @@ def run(key):
                 selected=shape['profile']['selected']
                 if selected not in (None,2,6):raise ValueError('Invalid profile selection')
                 data['profileUsed']=selected or 0
+                sides_diag=_extract_profile_sides(shape,selected)
+                if sides_diag:data['profileSides']=sides_diag
             r['compare']=_local(base/'base.glb')
             if r.get("auto"):
                 from review import ratings

@@ -15,6 +15,7 @@ function drawIcons(element=document){element.querySelectorAll('[data-i]').forEac
 drawIcons();
 installGuide();
 let mode='combined', files=[], item=null, demo=false, earWanted=true, legacyFace=false, selected='model', look='clay', busy='', polling, token=0, spin=false, focused=false;
+let savingLook=false;
 let checkingZip=false, exampleRead=null;
 const exampleKey='tensora.example-c.dismissed.v1';
 function dismissExample(){
@@ -31,29 +32,125 @@ const titles={face:'얼굴',body:'전신',combined:'전신+얼굴'};
 const defaultIdentityHint='0%는 T자 기본 얼굴을 유지합니다. 100%는 GNM 추적점 729개를 이용해 얼굴을 사진에 최대한 맞춥니다. 가려진 점은 적게 반영합니다.';
 const defaultEarHint='반영률과 별개로 기준 측면의 귀 굴곡을 양쪽에 대칭으로 적용합니다. 귀 텍스처는 각 방향 사진을 그대로 사용합니다.';
 let currentNote='',lastStage='',lastToast='',cancelLabel='생성 취소';
+let appVersion='1.0.1',appBuild='';
+let connState='online',userExited=false,healthTimer=0,probing=false;
+const connLabel=()=>connState==='online'?'로컬 연결됨':connState==='stale'?'새로고침 필요':'연결 끊김';
+function setConn(next){
+ if(userExited&&next!=='offline')return;
+ connState=next;
+ $('#conn').classList.toggle('down',next!=='online');
+ $('#connected').textContent=t(connLabel());
+ if(next==='online'){clearTimeout(healthTimer);healthTimer=0;}
+ else if(!userExited&&!healthTimer)scheduleProbe();
+}
+function offline(){setConn('offline')}
+function stale(){setConn('stale')}
+function online(){if(!userExited)setConn('online')}
+async function checkHealth(){
+ try{
+  const r=await fetch('/health',{cache:'no-store'});
+  return r.ok;
+ }catch{return false}
+}
+async function probeConnection(){
+ if(userExited||probing)return;
+ probing=true;
+ try{
+  const alive=await checkHealth();
+  if(!alive){setConn('offline');return false}
+  try{
+   const r=await fetch('/api/state',{headers:{'X-Studio-Key':key},cache:'no-store'});
+   if(r.ok){
+    const state=await r.json();
+    history=state.jobs;samples=state.demos||{};
+    $('#hCount').textContent=history.length;$('#hCount').hidden=!history.length;
+    online();
+    return true;
+   }
+   if(r.status===403){stale();return false}
+  }catch{
+   setConn('offline');return false;
+  }
+  return false;
+ }finally{
+  probing=false;
+  if(!userExited&&connState!=='online')scheduleProbe();
+ }
+}
+function scheduleProbe(){
+ clearTimeout(healthTimer);
+ if(userExited||connState==='online')return;
+ healthTimer=setTimeout(()=>{healthTimer=0;if(!document.hidden)probeConnection();else scheduleProbe()},5000);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!userExited&&connState!=='online')probeConnection()});
+window.addEventListener('online',()=>{if(!userExited&&connState!=='online')probeConnection()});
+setInterval(()=>{
+ if(userExited||connState!=='online')return;
+ fetch('/api/ping',{headers:{'X-Studio-Key':key},cache:'no-store'}).catch(()=>{});
+},4000);
+window.addEventListener('pagehide',()=>{
+ if(userExited||connState!=='online')return;
+ try{
+  fetch('/api/bye',{method:'POST',keepalive:true,headers:{'X-Studio-Key':key},body:''}).catch(()=>{});
+ }catch{}
+});
 function toast(text,ms=3900){clearTimeout(timer);lastToast=text;$('#toast').textContent=t(text);$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,ms)}
 function note(msg){currentNote=msg;$('#message').textContent=t(msg);$('#message').hidden=!msg}
 function error(e){toast(e.message||String(e),6000)}
 const safe=fn=>async(...a)=>{try{return await fn(...a)}catch(e){error(e)}};
 function on(id,fn){$('#'+id).addEventListener('click',safe(fn))}
 async function req(url,{headers={},...opt}={}){
+ const method=String(opt.method||'GET').toUpperCase();
+ const send=()=>fetch('/api/'+url,{...opt,headers:{...headers,'X-Studio-Key':key},cache:'no-store'});
  let r;
- try{r=await fetch('/api/'+url,{...opt,headers:{...headers,'X-Studio-Key':key},cache:'no-store'})}
- catch{offline();throw Error('로컬 실행기 연결을 확인한 후 다시 열어 주세요.')}
- if(!r.ok){if(r.status===403)offline();throw Error((await r.json().catch(()=>({}))).error||'로컬 파일을 열 수 없습니다.')}
+ try{r=await send()}
+ catch{
+  if(method==='GET'&&!userExited){
+   await new Promise(ok=>setTimeout(ok,400));
+   try{r=await send()}catch{r=null}
+  }
+  if(!r){
+   offline();
+   throw Error('로컬 실행기 연결을 확인한 후 다시 열어 주세요.');
+  }
+ }
+ if(!r.ok){
+  if(r.status===403){
+   const alive=await checkHealth();
+   if(alive){
+    stale();
+    throw Error('실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.');
+   }
+   offline();
+  }
+  throw Error((await r.json().catch(()=>({}))).error||'로컬 파일을 열 수 없습니다.');
+ }
+ online();
  return r;
 }
-function offline(){$('#conn').classList.add('down');$('#connected').textContent=t('연결 끊김')}
+function showBuildVersion(version,build){
+ if(version)appVersion=String(version);
+ if(build)appBuild=String(build);
+ const badge=$('#appVersion');
+ if(badge){
+  badge.textContent='v'+appVersion+(appBuild?' · '+appBuild:'');
+  badge.title='TENSORA 3D Studio v'+appVersion+(appBuild?' (build '+appBuild+')':'');
+  badge.hidden=false;
+ }
+}
 async function sync(){
  const state=await (await req('state')).json();history=state.jobs;samples=state.demos||{};
- $('#conn').classList.remove('down');$('#connected').textContent=t('로컬 연결됨');
+ showBuildVersion(state.version,state.build);
+ online();
  $('#hCount').textContent=history.length;$('#hCount').hidden=!history.length;
  return state;
 }
 const get=(id,name)=>req('file/'+id+'/'+name);
 const picture=async(record,i)=>{
  const name=i>=8?'head'+dirs[i]+'.png':i===0?'front.png':record.side&&i===2?'side.png':'view'+i+'.png';
- return (await get(record.id,name)).blob();
+ const blob=await (await get(record.id,name)).blob();
+ blob._reuse={job:record.id,slot:name};
+ return blob;
 };
 const viewIds=['front','left45','left','left135','back','right135','right','right45'];
 function showDirection(i){
@@ -139,7 +236,7 @@ function inputs(){
  zipControls();
  reviewTools?.update();
 }
-// The level belongs to this browser's interactive texture view only.
+// Apply this level to the local viewport and to explicit Studio Look exports.
 const shadowKey='gnm-studio.shadow-relief.v1';
 let reliefLevel=0,lastRelief=53;
 try{
@@ -194,13 +291,19 @@ function displayed(){return !busy&&!desk.loading&&item?.status==='done'?item:nul
 function reviewTarget(){return selected==='model'&&!desk.posed?displayed():null}
 function canExport(ext){
  if(!displayed())return false;
- if(ext==='rig')return true;
- return !desk.posed&&(ext==='glb'||(ext==='obj'&&selected==='model'));
+ if(ext==='rig'||ext==='blend')return !savingLook;
+ return (desk.motion?!savingLook:!desk.posed)&&(ext==='glb'||(ext==='obj'&&selected==='model'));
 }
 function syncActions(){
  $('#save').disabled=!displayed();
- $('#rigSave').disabled=!displayed()||!desk.attached;
+ $('#rigSave').disabled=savingLook||!displayed()||!desk.attached;
  for(const b of all('[data-export]'))b.disabled=!canExport(b.dataset.export);
+ if(item){
+  const label=resultLabel(item,selected==='base');
+  $('.popover [data-export=glb] small').textContent=desk.motion?t('모션 선택 시 리깅 GLB로 저장'):(item.compare?label:t('메시와 재질'))+' · '+t('텍스처 포함');
+  $('.popover [data-export=obj] small').textContent=desk.motion?t('원본 OBJ + 모션 GLB · ZIP'):(item.compare?resultLabel(item,false):t('편집용 메시'))+' · '+t('형상만');
+  $('.popover [data-export=blend] small').textContent=t(desk.motion?'조형실 재질과 표정 모션 · .blend':'조형실 재질과 리깅 · .blend');
+ }
  if(!displayed())menu(false);
  if(!reviewTarget())for(const b of all('[data-grant]'))b.disabled=true;
 }
@@ -218,8 +321,6 @@ function artState(){
  $('#kind').textContent=item.editInfo?R('edited',Number(item.editInfo.revision)):t(item.id===mode?'예시':'완료');
  if(mode==='body')$('#bodySettings').textContent=t('가슴 입체 보정')+' '+Number(item.chest??0)+'% · '+t('자동 보정')+' '+t(item.auto?'켬':'끔')+' · '+t('피부 채우기')+' '+t(item.skinFill?'켬':'끔');
  const label=resultLabel(item,selected==='base');
- $('.popover [data-export=glb] small').textContent=(item.compare?label:t('메시와 재질'))+' · '+t('텍스처 포함');
- $('.popover [data-export=obj] small').textContent=(item.compare?resultLabel(item,false):t('편집용 메시'))+' · '+t('형상만');
  $('.popover [data-export=rig] small').textContent=comparesShape(item)?label+' · '+t('포즈와 표정 포함'):t('포즈 · 표정 · 스키닝 포함');
  $('#modelTitle').textContent=t(titles[mode])+' · '+(comparesShape(item)?label:t(item.compare&&selected==='model'?'보정 메시':'메시'));
  $('#dimensions').textContent=t('정점 {0}   ·   삼각형 {1}',fmt(item.stats.vertices),fmt(item.stats.triangles));
@@ -254,6 +355,12 @@ async function show(record,which='model',preserve=false){
   viewer.setMode(look);
   item=record;selected=which;artState();if(!preserve)inputs();
   desk.enable(!busy);if(!preserve)activate('[data-view]','view','three');note('');
+  if(/^[a-f0-9]{32}$/.test(record.id)){
+   req('rig-state/'+record.id+'/'+which).then(r=>r.json()).then(res=>{
+    if(!valid()||item!==record||selected!==which||!res?.state)return;
+    return desk.open('rig/'+record.id+'/'+which+'/',{showPanel:false,saved:res.state});
+   }).catch(()=>{});
+  }
   return true;
  }catch(e){
   if(valid()){clearResult();note(e.message||'3D 모델을 열 수 없습니다. 결과 파일을 확인해 주세요.')}
@@ -289,15 +396,60 @@ async function sample(m){
  if(m==='face'&&samples.face)await loadRecord(samples.face,true);
  else blank(m)
 }
-on('reset',()=>{
+async function saveRigState(jobId,variant){
+ if(!/^[a-f0-9]{32}$/.test(jobId)||!desk.attached)return;
+ const snap=desk.snapshot();
+ if(!snap)return;
+ await req('rig-state/'+jobId+'/'+variant,{method:'POST',body:JSON.stringify(snap),headers:{'Content-Type':'application/json'}});
+}
+function confirmUnsavedEdit(){
+ if(!desk?.dirty)return Promise.resolve(true);
+ return new Promise(resolve=>{
+  let settled=false;
+  const finish=ok=>{
+   if(settled)return;
+   settled=true;
+   $('#modal').removeEventListener('close',onClose);
+   resolve(ok);
+  };
+  const onClose=()=>finish(false);
+  studioDialog('저장하지 않은 편집','<p class="sub">현재 모델의 포즈·표정 변경이 아직 저장되지 않았습니다. 전환하면 변경 내용이 사라집니다.</p><div class="actionRow"><button class="cancelDim" id="unsavedCancel">취소</button><button class="cancelDim" id="unsavedDiscard">변경 버리기</button><button class="primary" id="unsavedSave">리깅 GLB 저장 후 계속</button></div>');
+  $('#modal').addEventListener('close',onClose);
+  $('#unsavedCancel').onclick=()=>{closeModal();finish(false)};
+  $('#unsavedDiscard').onclick=()=>{desk.markSaved();closeModal();finish(true)};
+  $('#unsavedSave').onclick=safe(async()=>{
+   const btn=$('#unsavedSave');
+   btn.disabled=true;
+   try{
+    const target=item;
+    if(!target||!desk.attached)throw Error('저장할 리깅 모델이 없습니다.');
+    const body=desk.state(false);
+    await req('rig/'+target.id+'/'+selected+'/export',{method:'POST',body,headers:{'Content-Type':'application/json'}});
+    await saveRigState(target.id,selected);
+    desk.markSaved();
+    toast('리깅 GLB를 저장했습니다.');
+    closeModal();
+    finish(true);
+   }catch(e){
+    btn.disabled=false;
+    error(e);
+   }
+  });
+ });
+}
+window.addEventListener('beforeunload',e=>{
+ if(desk?.dirty){e.preventDefault();e.returnValue=''}
+});
+on('reset',async()=>{
+ if(!await confirmUnsavedEdit())return;
  if(mode==='combined')dismissExample();
  blank(mode,true)
 });
 on('createExample',()=>{if(demo&&mode==='combined')$('#create').click()});
 on('addZip',()=>{if(!busy&&!checkingZip&&mode==='combined')$('#zipInput').click()});
 on('addPhotos',()=>{if(!busy){if(mode==='combined')$('#folderPick')?.click();else choose(0)}});
-on('demo',()=>sample('face'));
-all('[data-mode]').forEach(b=>b.onclick=safe(()=>{if(mode!==b.dataset.mode)return sample(b.dataset.mode)}));
+on('demo',async()=>{if(await confirmUnsavedEdit())return sample('face')});
+all('[data-mode]').forEach(b=>b.onclick=safe(async()=>{if(mode!==b.dataset.mode&&await confirmUnsavedEdit())return sample(b.dataset.mode)}));
 function validate(f){
  if(!f||!['image/jpeg','image/png','image/webp'].includes(f.type))throw Error('JPG, PNG 또는 WebP 사진을 선택해 주세요.');
  if(f.size>16*1024*1024)throw Error('사진 한 장은 최대 16MB까지 가능합니다.');
@@ -314,6 +466,7 @@ const zipErrors={
 // Example C uses the same ZIP checks and camera ordering as a user import.
 async function chooseExample(){
  if(busy||checkingZip||mode!=='combined'||exampleRead)return;
+ if(!await confirmUnsavedEdit())return;
  if(demo){dismissExample();blank('combined',true);return}
  if(files.some(Boolean)&&!confirm(t('현재 입력을 예시 C로 바꿀까요? 저장된 작업은 유지됩니다.')))return;
  const epoch=token, previous=files, read={};
@@ -357,6 +510,7 @@ function zipControls(){
 }
 async function importZip(file){
  if(busy||checkingZip||mode!=='combined'||document.querySelector('dialog[open],aside.editing'))return;
+ if(!await confirmUnsavedEdit())return;
  const epoch=token, previous=files;
  const current=()=>epoch===token&&previous===files&&mode==='combined'&&!busy;
  exampleRead=null;
@@ -385,13 +539,14 @@ $('#zipInput').onchange=safe(e=>{
  e.target.value='';
  if(file)return importZip(file);
 });
-function putFiles(i,list){
+async function putFiles(i,list){
  if(busy||!list.length||mode==='body')return;
  if(i!==-1&&Array.from(list).some(isZip)){
   if(mode!=='combined')throw Error('사진 ZIP은 전신+얼굴에서 불러오세요.');
   if(list.length!==1)throw Error('사진 ZIP 한 개만 선택하세요.');
   return importZip(list[0]);
  }
+ if(!await confirmUnsavedEdit())return;
  const next=mode==='combined'?assign(demo?[]:files,list,i,validate,i===-1):assignPortrait(demo?[]:files,list,i,validate);
  if(mode==='combined'&&demo)restoreShape('combined',null,true);
  files=next;
@@ -450,19 +605,34 @@ async function poll(){
 on('create',async()=>{
  const dual=mode==='combined';
  if(busy||(dual&&checkingZip)||mode==='body'||!files[0]||(dual&&!dirs.every((_,i)=>files[i])))return;
- const parts=[files[0]],headers={
-  'Content-Type':'application/octet-stream','X-Front-Size':String(files[0].size),
+ const ids=dual?dirs.map((_,i)=>i).slice(1):faceDirs.slice(1);
+ const slotIds=[0,...ids];
+ const reuseJobs=new Set(slotIds.map(i=>files[i]?._reuse?.job).filter(Boolean));
+ const sourceJob=reuseJobs.size===1?[...reuseJobs][0]:null;
+ const reuseList=sourceJob?slotIds.map(i=>files[i]?._reuse?.job===sourceJob?files[i]._reuse.slot:''):null;
+ const hasReuse=Boolean(reuseList&&reuseList.some(Boolean));
+ const parts=[];
+ if(!hasReuse||!reuseList[0])parts.push(files[0]);
+ const headers={
+  'Content-Type':'application/octet-stream',
+  'X-Front-Size':hasReuse&&reuseList[0]?'0':String(files[0].size),
   'X-Studio-Mode':dual?'combined':'portrait','X-Studio-Auto':$('#autoCheck').checked?'1':'0',
   'X-Studio-Identity':$('#identityRange').value,'X-Studio-Ears':$('#earCheck').checked?'1':'0',
   'X-Studio-Profile':$('#profileSide').value
  };
+ if(hasReuse){
+  headers['X-Studio-Source-Job']=sourceJob;
+  headers['X-Studio-Reuse']=reuseList.join(',');
+ }
  if(dual){
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';
   headers['X-Studio-Chest']=$('#chestRange').value;
  }
- const ids=dual?dirs.map((_,i)=>i).slice(1):faceDirs.slice(1);
- headers['X-Studio-Views']=ids.map(i=>files[i]?.size||0).join(',');
- for(const i of ids)if(files[i])parts.push(files[i]);
+ headers['X-Studio-Views']=ids.map((i,idx)=>(hasReuse&&reuseList[idx+1])?'0':String(files[i]?.size||0)).join(',');
+ for(let idx=0;idx<ids.length;idx++){
+  const i=ids[idx];
+  if(files[i]&&(!hasReuse||!reuseList[idx+1]))parts.push(files[i]);
+ }
  let body=new Blob(parts);
  clearResult();busy='send';waiting(true);stage({message:'사진 전달 중',progress:1});$('#cancel').disabled=true;
  try{
@@ -482,14 +652,24 @@ on('past',async()=>{
   const b=document.createElement('button');b.className='historyLine';b.disabled=!!busy;
   const when=new Date(r.created*1000).toLocaleString(current(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const used=r.stats?.profileUsed;
-  const profile=t(used===0?'측면 보정 생략':r.profileSide==='auto'&&used===2?'자동 · 좌측 02':r.profileSide==='auto'&&used===6?'자동 · 우측 06':r.profileSide==='2'?'좌측 02':r.profileSide==='6'?'우측 06':r.profileSide==='auto'?'자동(한쪽만)':'이전 방식 · 재생성 시 자동');
+  const sides=r.stats?.profileSides;
+  let sideNotes='';
+  if(sides&&typeof sides==='object'){
+   const parts=[];
+   for(const [s,lbl] of [['2','sideLeft'],['6','sideRight']]){
+    const info=sides[s];
+    if(info&&!info.used&&info.reason)parts.push(R(lbl)+': '+R('sideReason_'+info.reason));
+   }
+   if(parts.length)sideNotes=' ('+parts.join(' · ')+')';
+  }
+  const profile=t(used===0?'측면 보정 생략':r.profileSide==='auto'&&used===2?'자동 · 좌측 02':r.profileSide==='auto'&&used===6?'자동 · 우측 06':r.profileSide==='2'?'좌측 02':r.profileSide==='6'?'우측 06':r.profileSide==='auto'?'자동(한쪽만)':'이전 방식 · 재생성 시 자동')+sideNotes;
   const chest=r.mode==='body'?'<small>'+t('가슴 입체 보정')+' '+Number(r.chest??0)+'%'+(r.stats?.chestApplied===false?' · '+t('기본 형태 유지'):'')+'</small>':'';
   const shape=chest+((r.combined||r.portrait)?'<small>'+t('얼굴 형상')+' '+Number(r.identity??0)+'% · '+t('귀 정밀 보정')+' '+t(r.earDetail?'켬':'끔')+'<br>'+t('형상 기준 측면')+' · '+profile+'</small>':'');
   const views=r.combined?'':' · '+(r.views?.length?t('{0}방향',1+r.views.length):t(r.side?'정면과 옆면':'정면'));
   const name=(r.editInfo?R('edited',Number(r.editInfo.revision))+' · ':'')+t(r.combined?'전신 8 + 얼굴 4':titles[r.mode])+views+(r.auto?' · '+t('자동 보정'):'')+(r.skinFill?' · '+t('피부 채우기'):'');
   const status=t(({done:'완료',failed:'실패',running:'생성 중',cancelled:'취소됨'})[r.status]);
   b.innerHTML='<img alt=""><div>'+name+shape+'<small>'+when+'  ·  '+status+'</small></div><i data-i="ChevronRight"></i>';
-  drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();await loadRecord(r)});$('#records').append(b);
+  drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();if(!await confirmUnsavedEdit())return;await loadRecord(r)});$('#records').append(b);
   get(r.id,'front.png').then(res=>res.blob()).then(blob=>{if(b.isConnected)b.querySelector('img').src=photo(blob,modalUrls)}).catch(()=>{});
  }
 });
@@ -519,6 +699,16 @@ on('help',()=>studioDialog('사용 가이드',`
 <p class="sub">드래그로 회전하고 휠이나 두 손가락으로 확대합니다. F 키로 화면을 맞춥니다. 생성 후 다른 사진을 넣어도 기존 결과는 작업 기록에 남습니다.</p>
 ${makerLinks}`));
 on('conn',()=>{
+ const statusNote=connState==='stale'
+  ? '<p class="sub" id="connHint">실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.</p>'
+  : connState==='offline'
+  ? '<p class="sub" id="connHint">로컬 실행기와 일시적으로 통신하지 못했습니다. 실행기가 켜져 있다면 연결을 다시 확인하세요.</p>'
+  : '';
+ const recoveryBtn=connState==='stale'
+  ? '<button class="primary" id="reloadTab">창 새로고침</button>'
+  : connState==='offline'
+  ? '<button class="primary" id="retryConn">연결 다시 확인</button>'
+  : '';
  const render=studioDialog('설정',`
   <div class="languageChoice"><label for="language"><i data-i="Globe"></i>언어</label>
    <select id="language" data-no-i18n>
@@ -529,10 +719,13 @@ on('conn',()=>{
    </select>
   </div>
   <p class="sub" id="langNotice" role="status">선택한 언어는 이 브라우저에 저장됩니다.</p>
-  <h3><span>로컬 실행기</span> · TENSORA 3D Studio 1.0</h3>
-  <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 창을 닫아도 실행기는 유지됩니다. 종료 후에는 시작 파일을 다시 실행하세요.</p>
+  <h3><span>로컬 실행기</span> · <span data-no-i18n>TENSORA 3D Studio v${appVersion}${appBuild?' (build '+appBuild+')':''}</span></h3>
+  ${statusNote}
+  <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 스튜디오 창을 모두 닫으면 로컬 실행기도 자동으로 종료되며, 생성 작업 중에는 완료될 때까지 유지됩니다.</p>
+  <div class="actionRow" style="justify-content:flex-start"><button class="cancelDim" id="checkUpdate">업데이트 확인</button><span class="sub" id="updateStatus" role="status"></span></div>
+  <div id="updateBox" hidden></div>
   ${makerLinks}
-  <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button><button class="primary" id="done">확인</button></div>`);
+  <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button>${recoveryBtn}<button class="${recoveryBtn?'cancelDim':'primary'}" id="done">확인</button></div>`);
  const select=$('#language');
  select.value=current();
  select.onchange=()=>{
@@ -541,8 +734,65 @@ on('conn',()=>{
   $('#langNotice').textContent=t(saved?'선택한 언어는 이 브라우저에 저장됩니다.':'이 브라우저에서는 언어를 저장할 수 없습니다.');
  };
  on('done',closeModal);
- $('#end').disabled=!!busy;
- on('end',async()=>{await req('exit',{method:'POST',body:''});closeModal();offline();$('#create').disabled=true;note('실행기를 종료했습니다. 시작 파일로 다시 열어 주세요.')})
+ $('#checkUpdate').disabled=connState!=='online';
+ on('checkUpdate',async()=>{
+  const btn=$('#checkUpdate'),status=$('#updateStatus'),box=$('#updateBox');
+  btn.disabled=true;
+  status.textContent=t('업데이트 확인 중…');
+  box.hidden=true;box.replaceChildren();
+  try{
+   const info=await (await req('update/check',{method:'POST',body:''})).json();
+   const cur=info.current_version||'1.0.1';
+   if(info.status==='up_to_date'){
+    status.textContent=t('최신 버전입니다 (v{0}).',cur);
+   }else if(info.status==='no_release'){
+    status.textContent=t('현재 v{0}을(를) 사용 중입니다. 게시된 GitHub 릴리스가 아직 없습니다.',cur);
+   }else if(info.status==='update_available'){
+    status.textContent=t('새 버전 v{0}가 있습니다.',info.latest_version||info.latest_tag||'');
+    if(info.notes){
+     const p=document.createElement('p');
+     p.className='sub';
+     p.textContent=info.notes;
+     box.append(p);
+    }
+    const row=document.createElement('div');
+    row.className='actionRow';
+    if(info.release_url&&info.release_url.startsWith('https://')){
+     const a=document.createElement('a');
+     a.href=info.release_url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+     a.className='cancelDim';a.textContent=t('릴리스 보기 ↗');
+     row.append(a);
+    }
+    if(info.can_apply){
+     const applyBtn=document.createElement('button');
+     applyBtn.className='primary';applyBtn.id='applyUpdate';applyBtn.disabled=!!busy;
+     applyBtn.textContent=t('지금 업데이트 후 재시작');
+     applyBtn.onclick=safe(async()=>{
+      if(desk?.dirty&&!confirm(t('저장하지 않은 포즈·표정 변경이 있습니다. 무시하고 업데이트를 진행할까요?')))return;
+      applyBtn.disabled=true;
+      status.textContent=t('업데이트를 적용하고 스튜디오를 다시 여는 중입니다…');
+      await req('update/apply',{method:'POST',body:''});
+      userExited=true;closeModal();offline();$('#create').disabled=true;
+      note('업데이트를 적용하고 스튜디오를 다시 여는 중입니다…');
+     });
+     row.append(applyBtn);
+    }
+    if(row.childNodes.length){box.append(row);box.hidden=false;}
+   }else{
+    status.textContent=t('업데이트를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
+   }
+  }finally{
+   if(btn.isConnected)btn.disabled=connState!=='online';
+  }
+ });
+ if($('#reloadTab'))on('reloadTab',()=>{location.reload()});
+ if($('#retryConn'))on('retryConn',async()=>{
+  const ok=await probeConnection();
+  if(ok){toast('로컬 실행기에 다시 연결됐습니다.');closeModal();}
+  else toast(connState==='stale'?'실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.':'로컬 실행기 연결을 확인한 후 다시 열어 주세요.',5000);
+ });
+ $('#end').disabled=!!busy||connState!=='online';
+ on('end',async()=>{await req('exit',{method:'POST',body:''});userExited=true;closeModal();offline();$('#create').disabled=true;note('실행기를 종료했습니다. 시작 파일로 다시 열어 주세요.')})
 });
 on('studio',()=>{if(focused)$('#expand').click();else resetView()});
 all('[data-look]').forEach(b=>b.onclick=()=>{look=b.dataset.look;viewer?.setMode(look);showRelief();activate('[data-look]','look',look)});
@@ -559,27 +809,58 @@ const desk=rigDesk({req,viewport,safe,onChange:()=>{++token;syncActions()},onFai
 const rigURL=()=>'rig/'+item.id+'/'+selected+'/';
 on('rigToggle',()=>{if(displayed())return desk.open(rigURL())});
 on('rigSave',()=>{if(desk.attached&&canExport('rig'))$('[data-export=rig]').click()});
+function exportDialog(result,label,reveal){
+ studioDialog('내보내기 완료','<p class="sub" id="signed"></p><div class="code" id="destination"></div><div class="actionRow"><button id="openFolder" class="cancelDim"><i data-i="FolderOpen"></i>폴더 열기</button><button id="ok" class="primary">확인</button></div>');
+ $('#signed').textContent=label;
+ $('#destination').textContent=result.path;
+ if(result.bundle?.file){
+  const zip=document.createElement('div');
+  zip.textContent='ZIP · '+result.bundle.file;
+  $('#destination').append(zip);
+ }
+ on('openFolder',reveal);on('ok',closeModal);
+}
+function revealLook(result){
+ return req('reveal-look/'+result.file,{method:'POST'});
+}
+on('lookKit',async()=>{
+ menu(false);
+ const result=await (await req('studio-look/kit',{method:'POST'})).json();
+ exportDialog(result,'Unity · Blender · '+t('기존 GLB용 재질 도구 · ZIP'),()=>revealLook(result));
+});
 all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
  const ext=b.dataset.export;
  if(!canExport(ext))return;
  menu(false);const target=item,stamp=token;
  const variant=ext==='glb'&&selected==='base'&&target.compare?'base':ext;
- const rig=ext==='rig',path=rig?rigURL():null;
- const options={method:'POST',body:rig?desk.state():'',headers:rig?{'Content-Type':'application/json'}:{}};
- if(rig)toast('리깅과 블렌드셰이프를 저장하고 있습니다…',3200);
- const result=await (await req(rig?path+'export':'export/'+target.id+'/'+variant,options)).json();
- if(stamp!==token||displayed()!==target)return;
- if(rig)$('#toast').hidden=true;
- studioDialog('내보내기 완료','<p class="sub" id="signed"></p><div class="code" id="destination"></div><div class="actionRow"><button id="openFolder" class="cancelDim"><i data-i="FolderOpen"></i>폴더 열기</button><button id="ok" class="primary">확인</button></div>');
- $('#signed').textContent=(rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
- $('#destination').textContent=result.path;
- if(rig&&result.bundle?.file){
-  const zip=document.createElement('div');
-  zip.textContent='ZIP · '+result.bundle.file;
-  $('#destination').append(zip);
+ const blend=ext==='blend',rig=ext==='rig'||blend||!!desk.motion,path=rig?rigURL():null;
+ const objBundle=rig&&ext==='obj';
+ const options={method:'POST',body:rig?desk.state(objBundle):'',headers:rig?{'Content-Type':'application/json'}:{}};
+ if(blend){
+  options.headers['X-Studio-Relief']=String(reliefLevel);
+  savingLook=true;syncActions();
+  toast('Blender에서 조형실 재질과 리깅을 저장하고 있습니다…',300000);
+ }else if(rig)toast('리깅과 블렌드셰이프를 저장하고 있습니다…',3200);
+ let result;
+ try{
+  result=await (await req(rig?path+(blend?'blend':'export'):'export/'+target.id+'/'+variant,options)).json();
+ }finally{
+  if(blend){
+   savingLook=false;syncActions();
+   if(lastToast==='Blender에서 조형실 재질과 리깅을 저장하고 있습니다…')$('#toast').hidden=true;
+  }
  }
- on('openFolder',()=>req(rig?path+'reveal':'reveal/'+target.id+'/'+variant,options));
- on('ok',closeModal);
+ if(stamp!==token||displayed()!==target)return;
+ if(rig){
+  saveRigState(target.id,selected).catch(()=>{});
+  desk.markSaved();
+  $('#toast').hidden=true;
+ }
+ const label=(blend?'Blender · Studio Look':rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
+ const motion=rig&&options.body&&JSON.parse(options.body).motion;
+ const detail=motion?' · '+$('#rigMotion').querySelector('[value="'+motion+'"]').text:'';
+ const description=objBundle?t('원본 OBJ + 모션 GLB · ZIP')+' · '+(result.bundle.bytes/1048576).toFixed(2)+' MB':label;
+ exportDialog(objBundle?result.bundle:result,description+detail,()=>blend?revealLook(result):req(rig?path+'reveal':'reveal/'+target.id+'/'+variant,options));
 }));
 async function start(){
  artState();inputs();
@@ -594,7 +875,7 @@ async function start(){
 }
 window.addEventListener('gnm:language',()=>{
  renderShell();
- $('#connected').textContent=t($('#conn').classList.contains('down')?'연결 끊김':'로컬 연결됨');
+ $('#connected').textContent=t(connLabel());
  $('#expand').title=t(focused?'작업실로 돌아가기':'화면 넓히기');
  $('#cancel').textContent=t(cancelLabel);
  $('#progressLabel').textContent=t(lastStage);

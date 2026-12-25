@@ -1,4 +1,4 @@
-"""Read-only preflight for the TENSORA 3D Studio 1.0 source distribution."""
+"""Read-only preflight for the TENSORA 3D Studio 1.0.1 source distribution."""
 import argparse
 from hashlib import sha256
 from pathlib import Path
@@ -7,6 +7,7 @@ import sys
 
 # Pins use LF endings so Windows checkouts preserve the same review boundary.
 PINNED = {
+    "presets/demo-motion.json": "0d01b7168b5fa3975554f66381cc050add1b5721d6d303fdabd43f4101d77fc8",
     "presets/expressions.json": "59cc0bcec3acb5ad4046e5eabb591a4a7c46730f30c618bb872144122512753f",
     "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
     "mcp/server.mjs": "f4a5a6905adc8c4394197361af8102840a146c7b027e11492fadaebb71c867fc",
@@ -23,8 +24,12 @@ ASSETS = {
     "static/files": "ec159e3eecb7edaf6315aa0ba174deae9eb9e1abd1b6efa8f3b08b6c7aea97f1",
     "docs/media": "2d2561bcee5610f5ec92f9043e8d8ebfb1770b53b2575358fb08aa66e2f9853e",
 }
+BINARIES = {
+    "static/tensora.ico": "071d0fd2f633731b251f4672396a1e26f50953de7c480e8119654b2880175900",
+}
 REQUIRED = set("""
     .github/cla.mjs .github/cla.test.mjs .github/pull_request_template.md .github/workflows/cla.yml
+    VERSION
     LICENSE NOTICE THIRD-PARTY-NOTICES.md COMMERCIAL.md CLA.md OUTPUT-LICENSE.md
     index.html docs/landing.css docs/landing.js docs/media/example-c/photos.zip
     README.md README.ko.md CONTRIBUTING.md requirements.txt package.json build.mjs
@@ -32,16 +37,20 @@ REQUIRED = set("""
     docs/dependencies.md docs/dependencies-node.md docs/dependencies-python.md
     docs/dependencies-notices.txt docs/distribution.md
     mcp/bridge.mjs mcp/review.mjs tools/check-distribution.py tools/install-packages.py
-""".split()).union(PINNED)
+""".split()).union(PINNED).union(BINARIES)
 for folder, names in {
     "docs": "mesh-editing.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
     "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py portrait.py portrait_surface.py profile_lips.py
-        profile_symmetry.py rig.py rig_delivery.py runtime.py side_tracks.py t_face.py""",
+        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py""",
+    "integrations/blender": "README.md tensora_look.py make_scene.py",
+    "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
+    "launcher_app": "__init__.py README.md updater.py",
     "src/viewport": "ambient.js finish.js model.js rig.js viewer.js",
     "static": """app.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js review-text.js review.css rig-ui.js style.css theme.js""",
+    "tests": "__init__.py test_updater.py",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
 ALLOWED = re.compile(
@@ -79,6 +88,10 @@ def check(root):
             data = path.read_bytes()
             if folder in ASSETS and name not in PINNED:
                 assets[folder].append((name, sha256(data).hexdigest()))
+                continue
+            if name in BINARIES:
+                if sha256(data).hexdigest() != BINARIES[name]:
+                    errors.append(f"review changed binary asset: {name}")
                 continue
             data = data.replace(b"\r\n", b"\n")
             if name in PINNED and sha256(data).hexdigest() != PINNED[name]:

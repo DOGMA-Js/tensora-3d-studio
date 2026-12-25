@@ -138,6 +138,20 @@ class Review:
         result=json.loads(file.read_text('utf8'))
         if result.get('model')!=digest(pipe.file_for(r['id'],'model.glb')):return None
         return result
+    def history(self,key):
+        r=record(key)
+        current_model=digest(pipe.file_for(r['id'],'model.glb'))
+        hist_file=pipe.JOBS/key/'ai-review-history.json'
+        entries=[]
+        if pipe._local(hist_file) and hist_file.stat().st_size<=256000:
+            try:
+                loaded=json.loads(hist_file.read_text('utf8'))
+                if isinstance(loaded,list):entries=[e for e in loaded if isinstance(e,dict)]
+            except (OSError,ValueError):entries=[]
+        if not entries:
+            one=self.latest(key)
+            if one:entries=[one]
+        return [{**e,'currentModel':e.get('model')==current_model} for e in entries[:20]]
     def edit(self,who,d):
         """Compute outside the grant lock so a user can still revoke a running edit."""
         from engine import mesh_edit
@@ -301,11 +315,26 @@ class Review:
             require(action=='submit' and bool(a['read']&{'clay','wire','texture'}),"현재 메시의 검수 이미지를 먼저 확인하세요.")
             report=clean_report(d,rec['mode']=='face' and bool(rec.get('settings')))
             require(digest(pipe.file_for(rec['id'],'model.glb'))==a['model'],"대상 메시가 변경되었습니다.")
-            report.update(model=a['model'],created=time.time(),viewed=sorted(a['read']))
-            base=pipe.JOBS/rec['id'];out=base/'ai-review.json';tmp=base/('review-'+secrets.token_hex(10)+'.tmp')
+            report.update(id=secrets.token_hex(8),model=a['model'],created=time.time(),viewed=sorted(a['read']))
+            base=pipe.JOBS/rec['id'];out=base/'ai-review.json';hist_out=base/'ai-review-history.json'
             require(pipe._local(base,directory=True))
+            existing=[]
+            if pipe._local(hist_out) and hist_out.stat().st_size<=256000:
+                try:
+                    loaded=json.loads(hist_out.read_text('utf8'))
+                    if isinstance(loaded,list):existing=[e for e in loaded if isinstance(e,dict)]
+                except (OSError,ValueError):existing=[]
+            elif pipe._local(out) and out.stat().st_size<=64000:
+                try:
+                    prev=json.loads(out.read_text('utf8'))
+                    if isinstance(prev,dict):existing=[prev]
+                except (OSError,ValueError):existing=[]
+            tmp=base/('review-'+secrets.token_hex(10)+'.tmp')
             with tmp.open('x',encoding='utf8') as f:json.dump(report,f,ensure_ascii=False)
             tmp.replace(out)
+            htmp=base/('review-hist-'+secrets.token_hex(10)+'.tmp')
+            with htmp.open('x',encoding='utf8') as f:json.dump([report,*existing][:20],f,ensure_ascii=False)
+            htmp.replace(hist_out)
             self.done[who]=self.clock()+600
             self.grant=None
             self.serial+=1
@@ -330,7 +359,7 @@ def route(h,post):
     if not post:
         if path=='/api/review/status':h.reply(200,g.state());return True
         m=re.fullmatch('/api/review/report/([0-9a-f]{32})',path)
-        if m:h.reply(200,dict(report=g.latest(m[1])));return True
+        if m:h.reply(200,dict(report=g.latest(m[1]),history=g.history(m[1])));return True
         return fail(404)
     if 'Transfer-Encoding' in headers or len(headers.get_all('Content-Length',[]))!=1 or headers.get_content_type()!='application/json':return fail(400)
     try:n=int(headers['Content-Length'])
