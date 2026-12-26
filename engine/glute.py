@@ -28,6 +28,21 @@ def capacity(v):
     span=float(v[3550,0]-v[13165,0])
     return round(float(np.clip(.365*span,18.,MAX_MM)),1)
 
+# Native rows continue under the pelvis and turn upwards at the anterior end.
+# Only the centre and its two adjacent rails participate, never the inner thighs.
+UNDER = np.array([
+    [19312,3934,13546], [19313,4000,13605], [19314,3998,13603],
+    [19315,3996,13601], [19316,3994,13599], [19317,3992,13597],
+    [19318,3990,13595], [19319,3988,13593], [19329,19328,19308],
+    [19326,19327,19307], [19322,19325,19306],
+])
+# The sagittal direction turns from forward to up, then back.
+TURN = np.array([
+    [.36,.028], [.535,.122], [.46,.063], [.343,.027], [.328,.0],
+    [.425,-.071], [.346,-.147], [.22,-.186], [.115,-.122],
+    [.046,-.066], [.006,-.008],
+])
+
 def offset(v, amount):
     delta=np.zeros_like(v,dtype=float)
     c,a,b,l,r=ROWS.T
@@ -49,6 +64,19 @@ def offset(v, amount):
     shape*=np.clip((65-z/scale)/40,0.,1.)
     shape[np.r_[c,a,b]]=0.
     delta[:,2]-=.165*amount*shape
+    mid,positive,negative=UNDER.T
+    path=amount*TURN
+    # Very close thighs can compress the centre row to less than a
+    # millimetre. Share more motion between neighbours in this case.
+    width=np.minimum(v[3996,0]-v[19315,0],v[19315,0]-v[13601,0])
+    narrow=np.clip((1.25-width)/1.65,0.,1.)
+    path=path*(1.-narrow*np.array([0.,.02,.34,.68,.86,.48,.22,0.,0.,0.,0.]))[:,None]
+    tight=np.clip((3.9-width)/3.3,0.,1.)
+    path*=1.-tight*np.array([0.,.04,.13,.22,.26,.24,.12,.01,0.,0.,0.])[:,None]
+    delta[mid,1:]+=path
+    share=.12+narrow*np.array([0.,0.,.05,.22,.36,.10,0.,0.,0.,0.,0.])
+    delta[positive,1:]+=share[:,None]*path
+    delta[negative,1:]+=share[:,None]*path
     return delta
 
 def supported(v,tri):
@@ -56,6 +84,7 @@ def supported(v,tri):
     if v.shape!=(37105,3) or tri.shape!=(74000,3):return False
     c,a,b,l,r=ROWS.T
     if not np.all((v[a,0]>v[c,0]) & (v[b,0]<v[c,0])):return False
+    c=np.r_[c,UNDER[2:,0]]
     near=tri[np.isin(tri,c).any(axis=1)]
     return all(np.any((near==i).any(1)&(near==j).any(1)) for i,j in zip(c[:-1],c[1:]))
 
@@ -89,7 +118,7 @@ def adjust(v,tri,amount=None):
     # contracts stretched triangles, so check intermediate normals as well.
     for step in (1.,.85,.7,.55,.4,.25):
         prev=old
-        for t in np.linspace(.25,1.,4)*step:
+        for t in np.linspace(.125,1.,8)*step:
             out=source+move*t
             new=area(out)
             if (not np.all((prev*new).sum(1)>.18*(prev*prev).sum(1))

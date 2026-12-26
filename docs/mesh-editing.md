@@ -34,9 +34,9 @@ Open a completed mesh, select **Sculpt** and adjust the head, face or body. Face
 
 **원본 보기**로 조절 전과 비교하고, 값 옆의 화살표로 한 항목만 되돌리거나 **전체 초기화**로 모든 항목을 되돌릴 수 있습니다. **사본 저장**을 누르면 작업 기록에 새 모델이 추가됩니다. 새 사본에서 조형을 다시 시작하면 저장된 형태가 기준값 0이 됩니다.
 
-새 전신 모델은 골반 폭에 맞게 엉덩이 골을 자동으로 조형합니다. 이미 만든 전신은 **조형 → 바디 → 골반 → 엉덩이 골 깊이**에서 변경한 후 **사본 저장**을 누르세요. 왼쪽과 오른쪽은 함께 움직입니다. 0 mm는 중앙을 평평하게 만들고 초기화는 사본을 열었을 때의 깊이로 되돌립니다. 수치는 모델의 중앙선과 인접한 양쪽 정점 사이의 앞뒤 차이로, 사진에서 측정한 신체 치수가 아닙니다. 두꺼운 옷의 경우 깊이를 줄여 보세요.
+새 전신 모델은 골반 폭에 맞게 엉덩이 골을 자동으로 조형합니다. 이미 만든 전신은 **조형 → 바디 → 골반 → 엉덩이 골 깊이**에서 변경한 후 **사본 저장**을 누르세요. 왼쪽과 오른쪽이 함께 움직이고 중앙선은 골반 아래를 돌아 앞쪽에서 부드럽게 끝납니다. 허벅지 사이가 좁은 체형은 아래쪽 조절량이 줄어듭니다. 0 mm는 중앙을 평평하게 만들고 초기화는 사본을 열었을 때의 깊이로 되돌립니다. 수치는 모델의 중앙선과 인접한 양쪽 정점 사이의 앞뒤 차이로, 사진에서 측정한 신체 치수가 아닙니다. 두꺼운 옷의 경우 깊이를 줄여 보세요.
 
-New full-body fits use the native Body v4 posterior midline. Sculpt → Body → Hips → Gluteal cleft depth adjusts existing results. This centered control displays the current depth in model millimetres. The catalog supplies baseMm and a fitted limit up to 40 mm. Preview and save send the signed delta from baseMm as gluteCleft with no side suffix. Reset restores the input shape. The automatic pass leaves the original GNM weights, vertex order and face-only path intact.
+New full-body fits use the native Body v4 midline. The fold wraps under the pelvis, tapers at the front and adapts to the spacing between the inner thighs. Sculpt → Body → Hips → Gluteal cleft depth adjusts existing results. This centered control displays the current depth in model millimetres. The catalog supplies baseMm and a fitted limit up to 40 mm. Preview and save send the signed delta from baseMm as gluteCleft with no side suffix. Reset restores the input shape. The automatic pass leaves the original GNM weights, vertex order and face-only path intact.
 
 The manual catalog has 131 controls across 22 regions on full-body results, including 68 across 10 head and face regions. Manual sculpting does not require an AI review session. The AI controls listed later retain their original limits.
 
