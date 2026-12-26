@@ -1,4 +1,4 @@
-// One browser-local preference per surface. No frame loop is owned by the UI.
+// One browser-local preference per surface. Number transitions run only on changes.
 export const storageKey='tensora.ui-motion.v1';
 const effects=['fade','rise','slide','zoom','spring','none'];
 const labels=['페이드','떠오르기','슬라이드','확대','탄성','없음'];
@@ -18,7 +18,7 @@ export function normalize(raw){
  }
  return result;
 }
-let prefs=normalize(),reduced;
+let prefs=normalize(),reduced,refreshMeter;
 const active=new Map();
 const by=id=>document.getElementById(id);
 const t=key=>window.GNM_LANG.t(key);
@@ -34,6 +34,7 @@ function syncPreferences(){
  root.classList.toggle('ui-still',!enabled());
  root.classList.toggle('ui-still-buttons',profile('buttons').effect==='none');
  root.classList.toggle('ui-still-menu',profile('menu').effect==='none');
+ refreshMeter?.();
 }
 export function cameraMotion(){
  const {effect,ms}=profile('view');
@@ -70,7 +71,8 @@ export function initMotion(){
  reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
  syncPreferences();
  reduced.addEventListener('change',()=>{syncPreferences();if(by('motionPrefs'))refreshSettings()});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)syncPreferences()});
+ refreshMeter=installMeshMeter();
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)syncPreferences();else refreshMeter?.()});
  document.addEventListener('click',e=>{
   const b=e.target.closest?.('button');
   if(b&&!b.disabled&&!b.matches('[aria-disabled="true"],#wbMenu-main')&&e.isTrusted)enter(b,'buttons','button');
@@ -108,6 +110,73 @@ export function initMotion(){
   if(e.target.matches?.('dialog[open]:not(#modal)'))enter(e.target,'guide');
  },true);
  window.addEventListener('gnm:language',()=>{if(by('motionPrefs'))refreshSettings()});
+}
+
+// Reflect the existing job progress, including jobs restored after a reload.
+// Polls at the same percentage never restart the counter or invent more progress.
+function installMeshMeter(){
+ const empty=by('empty'),panel=by('progress'),label=by('progressLabel'),conn=by('conn');
+ const bar=panel?.querySelector('progress');
+ if(!empty||!bar||!label)return;
+ const meter=document.createElement('div');
+ meter.id='meshMeter';meter.hidden=true;
+ meter.innerHTML=`<div class="meshDial" aria-hidden="true">
+  <svg viewBox="0 0 132 132" fill="none">
+   <circle cx="66" cy="66" r="54" class="meshTicks" pathLength="120"/>
+   <circle cx="66" cy="66" r="48" class="meshTrack"/>
+   <circle cx="66" cy="66" r="48" class="meshValue" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 66 66)"/>
+  </svg>
+  <div class="meshSweep"></div>
+  <div class="meshReadout"><span>0</span><small>%</small></div>
+ </div><div class="meshStage"></div>`;
+ empty.prepend(meter);
+ const number=meter.querySelector('.meshReadout span'),arc=meter.querySelector('.meshValue');
+ const phase=meter.querySelector('.meshStage');
+ bar.setAttribute('aria-labelledby','progressLabel');
+ let visible=true,frame=0,value=0,target=-1;
+ function paint(next){
+  value=next;
+  number.textContent=String(Math.floor(next));
+  arc.setAttribute('stroke-dashoffset',String(100-next));
+ }
+ function cancel(){if(frame)cancelAnimationFrame(frame);frame=0}
+ function refresh(){
+  const running=!panel.hidden&&!empty.hidden;
+  if(!running){
+   if(!meter.hidden){
+    cancel();meter.hidden=true;empty.classList.remove('buildingMesh');target=-1;paint(0);
+   }
+   return;
+  }
+  meter.hidden=false;empty.classList.add('buildingMesh');
+  const offline=conn?.classList.contains('down');
+  const text=offline?by('connected').textContent:label.textContent;
+  if(phase.textContent!==text)phase.textContent=text;
+  const next=Math.max(0,Math.min(100,Math.floor(bar.value)));
+  const animate=visible&&!document.hidden&&!offline&&enabled()&&profile('generate').effect!=='none';
+  meter.classList.toggle('moving',animate&&next<100);
+  if(!animate){cancel();target=next;paint(next);return}
+  if(next===target)return;
+  cancel();target=next;
+  if(target<=value){paint(target);return}
+  const from=value,start=performance.now(),duration=Math.min(540,220+12*(target-from));
+  function tick(now){
+   const t=Math.max(0,Math.min(1,(now-start)/duration));
+   paint(t===1?target:from+(target-from)*(1-(1-t)**2));
+   frame=t<1?requestAnimationFrame(tick):0;
+  }
+  frame=requestAnimationFrame(tick);
+ }
+ // These nodes and their observers live for the lifetime of the Studio page.
+ const changes=new MutationObserver(refresh);
+ changes.observe(panel,{attributes:true,attributeFilter:['hidden','value'],childList:true,subtree:true});
+ changes.observe(empty,{attributes:true,attributeFilter:['hidden']});
+ if(conn)changes.observe(conn,{attributes:true,attributeFilter:['class'],childList:true,subtree:true});
+ if('IntersectionObserver' in window){
+  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;refresh()}).observe(empty);
+ }
+ refresh();
+ return refresh;
 }
 
 // Settings use the same profiles and preview path as the workbench.
