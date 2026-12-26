@@ -106,7 +106,7 @@ export function photoHullOverlay(canvas,camera,schedule,cancel) {
     const axis=screen(vec(h.target)).sub(screen(vec(h.point)));
     const len=axis.length();
     if(len<5)axis.set(0,-1);else axis.normalize();
-    drag={id:e.pointerId,h,axis,len:Math.max(52,len),x:e.clientX,y:e.clientY,value:config.values[h.key]||0,moved:false};
+    drag={id:e.pointerId,h,axis,len:Math.max(52,len),x:e.clientX,y:e.clientY,value:config.values[h.key]||0,moved:false,gesture:{}};
     cancel();canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';e.preventDefault();
     return true;
   }
@@ -119,7 +119,7 @@ export function photoHullOverlay(canvas,camera,schedule,cancel) {
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!drag.moved&&Math.hypot(dx,dy)<3)return true;
     drag.moved=true;
-    config.onEdit(drag.h.key,Math.round(Math.max(0,Math.min(100,drag.value+100*(dx*drag.axis.x+dy*drag.axis.y)/drag.len))));
+    config.onEdit(drag.h.key,Math.round(Math.max(0,Math.min(100,drag.value+100*(dx*drag.axis.x+dy*drag.axis.y)/drag.len))),drag.gesture);
     return true;
   }
   function up(e){

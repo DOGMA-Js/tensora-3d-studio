@@ -87,3 +87,48 @@ class ContourTests(unittest.TestCase):
         self.assertGreater(np.ptp(pts[:,0]),140)
         self.assertGreater(np.ptp(pts[:,1]),160)
         self.assertTrue(np.isfinite(pts).all())
+
+    def test_revision_keeps_calibrated_photos_and_only_offers_remaining_travel(self):
+        g=self.silhouette(137,172)
+        g.notes=[]
+        snapshot=g.payload()
+        _,index,delta,_,_=g.controls['guideNose']
+        v=g.v.copy()
+        v[index]+=.6*delta
+        g.for_revision(v/1000)
+        self.assertEqual(snapshot['traces'],g.payload()['traces'])
+        self.assertEqual(snapshot['loops'],g.payload()['loops'])
+        np.testing.assert_allclose(g.controls['guideNose'][2],.4*delta)
+        v[index]+=.4*delta
+        g.for_revision(v/1000)
+        self.assertNotIn('guideNose',g.controls)
+
+    def test_side_outline_and_projection_use_the_same_registration(self):
+        mask=np.zeros((140,160),'uint8')
+        mask[10:121,45:106]=1
+        cam=View(6,mask,10,1.,75.,110.)
+        cam.profile=np.array([[0.,55.,110.],[-9.,6.,15.]])
+        for h in [10.,45.,90.]:
+            edges=cam.extent(h)
+            u,row=cam.px(0.,h,edges)
+            np.testing.assert_allclose(u,[45.,105.])
+            self.assertEqual(row,120.-h)
+        end=View(0,mask,10,1.,75.,110.)
+        self.assertTrue(sections({0:end,6:cam},([-50,-1,-60],[50,111,60])))
+
+    def test_registered_revision_uses_first_sculpt_base_only(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from engine import photo_hull as photo
+        import pipeline as pipe
+        root=pipe.JOBS
+        a,b,c='a'*32,'b'*32,'c'*32
+        records={a:dict(mode='body'),b:dict(mode='body',editOf=a),c:dict(mode='body',editOf=b)}
+        def file_for(k,n):return root/k/n
+        with patch.object(pipe,'records',records),patch.object(pipe,'file_for',file_for),patch.object(photo,'fingerprint',return_value='p'):
+            current=root/c/'model.glb'
+            self.assertEqual(photo.reference_mesh(current,'body','p'),root/b/'base.glb')
+            self.assertEqual(photo.reference_mesh(root/a/'model.glb','body','p'),root/a/'model.glb')
+            self.assertEqual(photo.reference_mesh(current,'body','other'),root/c/'base.glb')
+            records[b]['editOf']='../outside'
+            self.assertEqual(photo.reference_mesh(current,'body','p'),root/c/'base.glb')

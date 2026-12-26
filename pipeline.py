@@ -363,7 +363,11 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     with base.open('rb') as stream:
         if hashlib.file_digest(stream,'sha256').hexdigest()!=source_hash:
             raise Busy('원본이 변경되었습니다. 작업 기록에서 다시 열어 주세요.')
-    info=mesh_edit.write_copy(base,folder,record['mode'],changes,manual=manual)
+    # The staged base is an immutable copy but has no lineage yet. Resolve
+    # photo calibration from the same registered job used to preview the edit.
+    guided=any(k in mesh_edit.GUIDED for k in changes.get('values',changes))
+    origin={'guide_source':source} if guided else {}
+    info=mesh_edit.write_copy(base,folder,record['mode'],changes,manual=manual,**origin)
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',

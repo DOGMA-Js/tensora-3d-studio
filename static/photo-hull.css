@@ -21,6 +21,10 @@
 #hullPanel .hullNote {font-size:12px;line-height:1.58;margin:10px 0;color:var(--sub)}
 #hullPanel .hullAuto {flex:1;min-height:35px}
 .hullActions{margin:8px 0 12px}
+#hullPanel .hullHistory {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+#hullPanel .hullHistory button {min-width:0;padding:5px 3px;font-variant-numeric:tabular-nums;font-size:12px}
+#hullPanel .hullHistory button:disabled {opacity:.5}
+#sculptPane #sculptSave span {white-space:normal;line-height:1.25}
 .hullControl {display:grid;grid-template-columns:minmax(0,1fr) auto 46px;align-items:center;gap:3px 8px;border-top:1px solid var(--line);padding:8px 0 7px}
 #hullPanel .hullName {border:none;text-align:left;padding:0;min-height:24px;justify-content:flex-start;font-weight:650;color:var(--fg)}
 .hullControl output{color:var(--hi);text-align:right;font-variant-numeric:tabular-nums;font-size:12px}

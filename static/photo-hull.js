@@ -13,11 +13,11 @@ const translations={
     "fit": "사진에 맞추기",
     "reset": "맞춤 초기화",
     "opacity": "가이드·조절점",
-    "help": "점을 누르면 사진 경계에 맞춰집니다. 선을 따라 당기거나 아래에서 비율을 조절하세요.",
-    "saved": "선택한 부위만 사본 저장 시 사진을 다시 입힙니다.",
+    "help": "사진에 맞추기를 누르면 선택한 부위가 사진 윤곽에 맞춰집니다. 점을 당기거나 슬라이더로 정도를 조절하세요.",
+    "saved": "저장하면 바꾼 부분에 사진을 다시 입힙니다. 원본과 맞춘 모델은 작업 기록에서 각각 열 수 있습니다.",
     "views": "개 시점",
     "strength": "강도",
-    "close": "사진과 맞출 수 있는 차이가 없습니다.",
+    "close": "이 부위에 더 맞출 수 있는 조절점이 없습니다.",
     "guideEarL": "왼쪽 귀",
     "guideEarR": "오른쪽 귀",
     "guideNose": "코끝",
@@ -30,7 +30,8 @@ const translations={
     "guideThigh": "허벅지",
     "ai": "AI 편집에서도 같은 맞춤 비율을 사용할 수 있습니다.",
     "depth": "사진 근거가 적은 깊이는 추정치입니다.",
-    "undo": "이전 값",
+    "undo": "되돌리기",
+    "redo": "다시 실행",
     "angle": "보기 방향",
     "front": "정면",
     "left": "좌측",
@@ -51,7 +52,7 @@ const translations={
     "reset": "Reset fit",
     "opacity": "Guide and handles",
     "help": "Click a point to match it. Drag along its line or adjust the percentage below.",
-    "saved": "Saving reprojects photos onto the edited areas of the copy.",
+    "saved": "Save to reapply the photos to edited areas. Both the original and fitted models stay in History.",
     "views": " views",
     "strength": "Strength",
     "close": "No measurable difference for this area.",
@@ -67,7 +68,8 @@ const translations={
     "guideThigh": "Thigh",
     "ai": "AI edits can use the same photo-fit percentages.",
     "depth": "Depth behind a silhouette is estimated.",
-    "undo": "Undo fit",
+    "undo": "Undo",
+    "redo": "Redo",
     "angle": "View direction",
     "front": "Front",
     "left": "Left",
@@ -105,6 +107,7 @@ const translations={
     "ai": "AI編集でも同じ調整比率を使えます。",
     "depth": "見えない部分の奥行きは推定です。",
     "undo": "元に戻す",
+    "redo": "やり直す",
     "angle": "視点",
     "front": "正面",
     "left": "左",
@@ -141,7 +144,8 @@ const translations={
     "guideThigh": "大腿",
     "ai": "AI 编辑可使用相同的照片拟合比例。",
     "depth": "被遮挡处的深度为估计值。",
-    "undo": "撤销拟合",
+    "undo": "撤销",
+    "redo": "重做",
     "angle": "视角",
     "front": "正面",
     "left": "左侧",
@@ -153,11 +157,11 @@ const el=(tag,cls,parent,txt='')=>{
  const n=document.createElement(tag);n.className=cls;n.textContent=txt;
  if(tag==='button')n.type='button';parent.append(n);return n;
 };
-export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore}){
+export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore,history,step}){
  const tab=document.getElementById('hullTab'),pane=document.getElementById('hullPanel');
  const ranges=document.getElementById('sculptMain');
  const i18n=key=>(translations[window.GNM_LANG?.current()]||translations.en)[key];
- let data=null,active=false,token=0,part='head',opacity=74,visible=true,selected='',previous=null,showOriginal=false;
+ let data=null,active=false,token=0,part='head',opacity=74,visible=true,selected='',showOriginal=false;
  const controls=()=>data?.handles.filter(h=>h.group===part)||[];
  function sync(){
   if(!active)return;
@@ -170,17 +174,19 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
    row.querySelector('output').value=value+'%';
    row.classList.toggle('selected',key===selected);
   }
-  const undo=pane.querySelector('.hullUndo');if(undo)undo.disabled=!previous;
+  const counts=history();
+  for(const name of ['undo','redo']){
+   const button=pane.querySelector('[data-history="'+name+'"]');
+   if(!button)continue;
+   button.disabled=lock()||!counts[name];
+   button.textContent=i18n(name)+' ('+counts[name]+')';
+  }
   const reset=pane.querySelector('.hullReset');if(reset)reset.disabled=!controls().some(h=>values[h.key]);
   viewport().photoHull({data,group:part,selected,values,visible:visible&&!showOriginal,locked:lock(),opacity,onEdit:edit});
  }
- function remember(){
-  previous=Object.fromEntries(controls().map(({key})=>[key,get()[key]||0]));
- }
- function edit(key,value){
+ function edit(key,value,gesture=null){
   if(!active||lock())return;
-  if(selected!==key||!previous)remember();
-  selected=key;showOriginal=false;set({[key]:value},key);sync();
+  selected=key;showOriginal=false;set({[key]:value},key,gesture);sync();
  }
  function camera(id){document.querySelector('.directions [data-view="'+id+'"]')?.click()}
  function render(){
@@ -191,7 +197,7 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
   for(const id of ['head','body']){
    if(!data.views[id])continue;
    const button=el('button','',top,i18n(id));button.setAttribute('aria-pressed',part===id);
-   button.onclick=()=>{part=id;selected='';previous=null;frame(id);render()};
+   button.onclick=()=>{part=id;selected='';frame(id);render()};
   }
   el('small','',top,data.views[part].length+i18n('views'));
   const box=el('section','hullLegend',pane);
@@ -206,16 +212,23 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
    el('button','',directions,i18n(id)).onclick=()=>camera(id);
   }
   const partial=data.partial.includes(part);
-  el('p','hullNote',pane,i18n(partial?'partial':'help'));
+  const historyRow=el('div','hullHistory',pane);
+  for(const name of ['undo','redo']){
+   const btn=el('button',name==='undo'?'hullUndo':'hullRedo',historyRow,i18n(name));
+   btn.dataset.history=name;
+   btn.title=i18n(name)+(name==='undo'?' · Ctrl+Z':' · Ctrl+Y');
+   btn.onclick=()=>{if(!lock())step(name)};
+  }
+  if(partial||controls().length)el('p','hullNote',pane,i18n(partial?'partial':'help'));
   if(!controls().length){if(!partial)el('p','hullNote',pane,i18n('close'));sync();return}
   const actions=el('div','hullActions',pane);
   const fit=el('button','primary hullAuto',actions,i18n('fit'));
   fit.onclick=()=>{
-   remember();showOriginal=false;
+   showOriginal=false;
    set(Object.fromEntries(controls().map(h=>[h.key,h.evidence>=2?100:65])));
    sync();
   };
-  el('button','hullUndo',actions,i18n('undo')).onclick=()=>{const a=previous;previous=null;showOriginal=false;if(a)set(a);sync()};
+
   for(const h of controls()){
    const row=el('div','hullControl',pane);row.dataset.key=h.key;
    const name=i18n(h.key);
@@ -225,10 +238,13 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
    el('small','',row,mm.toFixed(1)+' mm');
    el('output','',row,'0%');
    const range=el('input','',row);range.type='range';range.min=0;range.max=100;range.step=1;
-   range.setAttribute('aria-label',name+' · '+i18n('strength'));range.onpointerdown=remember;range.oninput=()=>edit(h.key,+range.value);
+   range.setAttribute('aria-label',name+' · '+i18n('strength'));let gesture=null;
+   range.onpointerdown=()=>{gesture={}};
+   range.onpointerup=range.onpointercancel=range.onlostpointercapture=range.onblur=()=>{gesture=null};
+   range.oninput=()=>edit(h.key,+range.value,gesture);
   }
   el('button','hullReset',pane,i18n('reset')).onclick=()=>{
-   remember();showOriginal=false;set(Object.fromEntries(controls().map(h=>[h.key,0])));sync();
+   showOriginal=false;set(Object.fromEntries(controls().map(h=>[h.key,0])));sync();
   };
   el('p','hullNote',pane,[i18n('saved'),i18n('depth'),i18n('ai')].join(' '));
   sync();
@@ -260,5 +276,5 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
  };
 
  return {hide,render,showing:()=>active,refresh(original){showOriginal=original;sync()},
-  dispose(){hide();data=null;selected='';part='head';previous=null;visible=true;pane.replaceChildren()}};
+  dispose(){hide();data=null;selected='';part='head';visible=true;pane.replaceChildren()}};
 }

@@ -227,3 +227,38 @@ test('cancelled edits and in-progress generation leave the current input set unt
  assert.deepEqual([ctx.files[8],ctx.files[9]],['front','left']);
  assert.equal(ctx.files[0],undefined);
 });
+
+test('photo fit and manual edits share a bounded undo stack with one entry per pointer drag',()=>{
+ const src=readFileSync(new URL('../static/sculpt-ui.js',import.meta.url),'utf8');
+ const boxes=vm.createContext({
+  state:{values:{},strokes:[]},lastGesture:null,undo:[],redo:[],historyLimit:128,
+  session:0,drag:null,brush:null,editable:()=>true,status(){},schedule(){},renderRows(){},showMarks(){}
+ });
+ vm.runInContext(src.slice(src.indexOf(' const snapshot='),src.indexOf(' function status()')),boxes);
+ boxes.snapshot=vm.runInContext('snapshot',boxes);
+ const write=(i,drag=null)=>{
+  const before=boxes.snapshot();
+  boxes.state.values.guideEarL=i;
+  boxes.remember(before,drag);
+ };
+ const gesture={};
+ for(let i=1;i<50;i++)write(i,gesture);
+ assert.equal(boxes.undo.length,1);
+ boxes.restore(boxes.undo,boxes.redo);
+ assert.equal(boxes.state.values.guideEarL,undefined);
+ boxes.restore(boxes.redo,boxes.undo);
+ assert.equal(boxes.state.values.guideEarL,49);
+ for(let i=1;i<=160;i++)write(i%100);
+ assert.equal(boxes.undo.length,128);
+ for(let i=159;i>=32;i--){
+  boxes.restore(boxes.undo,boxes.redo);
+  assert.equal(boxes.state.values.guideEarL,i%100);
+ }
+ assert.equal(boxes.redo.length,128);
+ for(let i=33;i<=160;i++){
+  boxes.restore(boxes.redo,boxes.undo);
+  assert.equal(boxes.state.values.guideEarL,i%100);
+ }
+ boxes.restore(boxes.undo,boxes.redo);write(22);
+ assert.equal(boxes.redo.length,0);
+});

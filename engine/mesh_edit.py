@@ -237,12 +237,13 @@ def manual_preview(source,mode,values):
         chunks.append(n[indices].astype('<f4',copy=False).tobytes())
     return b''.join(chunks)
 
-def write_copy(src,dest,mode,values,*,manual=False):
+def write_copy(src,dest,mode,values,*,manual=False,guide_source=None):
     if manual:validate_manual(values,mode)
     else:validate_edits(values,mode)
     pack=Pack(src)
     with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
-        groups,tri,maps,changed,n,info=_geometry(pack,ref,mode,values,src,manual=manual)
+        origin=guide_source or src
+        groups,tri,maps,changed,n,info=_geometry(pack,ref,mode,values,origin,manual=manual)
         if info['moved']:
             written=set()
             for mesh in pack.doc['meshes']:
@@ -263,7 +264,7 @@ def write_copy(src,dest,mode,values,*,manual=False):
         projected=False
         if guided:
             from .photo_reproject import reproject
-            projected=reproject(pack,maps,photo_hull.get(src,mode),changed,guided)
+            projected=reproject(pack,maps,photo_hull.get(origin,mode),changed,guided)
         info['textureChanged']=projected if manual else tone(pack,values) or projected
         require(info['moved'] or info['textureChanged'],'No visible change.')
         pack.save(dest/'model.glb')

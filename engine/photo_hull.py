@@ -64,6 +64,7 @@ class View:
         self.k=k
         self.mask=mask
         self.origin=centre
+        self.profile=None
         self.top=top
         self.scale=float(scale)
         self.height=height
@@ -71,15 +72,19 @@ class View:
         self.c=math.cos(theta)
         self.s=math.sin(theta)
 
+    def centre_at(self,y):
+        if self.profile is None:return self.origin
+        return self.origin+self.scale*np.interp(y,*self.profile)
+
     def px(self,x,y,z):
-        return self.origin+self.scale*(x*self.c-z*self.s), self.top+self.scale*(self.height-y)
+        return self.centre_at(y)+self.scale*(x*self.c-z*self.s), self.top+self.scale*(self.height-y)
 
     def extent(self,y):
         row=int(round(self.top+self.scale*(self.height-y)))
         if not 0<=row<len(self.mask):return None
         xx=np.flatnonzero(self.mask[row])
         if len(xx)<3:return None
-        return (xx[[0,-1]]-self.origin)/self.scale
+        return (xx[[0,-1]]-self.centre_at(y))/self.scale
 
 
 def central(mask,row):
@@ -88,6 +93,35 @@ def central(mask,row):
     if not line[mid]:return None
     return (mid-int(line[:mid][::-1].argmin()),mid+int(line[mid:].argmin()))
 
+
+def align_profiles(cams,v,g):
+    # A fitted T pose and the side photographs can have different posture.
+    # Register centre lines without stretching either side of a camera row.
+    top=v[:,1].max()
+    height=np.ptp(v[:,1])
+    skin=g['skin_exterior']&~g['ears']
+    y=v[:,1]
+    for k in (2,6):
+        if k not in cams:continue
+        cam=cams[k]
+        along=v[:,0]*cam.c-v[:,2]*cam.s
+        rows=[]
+        # Sample the skull, torso and lower body. Arms, neck and toes can
+        # dominate silhouette width and are deliberately not registration anchors.
+        for t in (.062,.110,.295,.367,.442,.515,.59,.685,.77,.865,.92):
+            scores=[]
+            for f in np.linspace(t-.017,t+.017,9):
+                level=top-f*height
+                pair=cam.extent(level)
+                if pair is None:continue
+                band=skin&(abs(y-level)<.006*height)
+                if band.sum()<8:continue
+                span=along[band]
+                if np.ptp(span)<12:continue
+                scores.append(pair.mean()-.5*(span.max()+span.min()))
+            if len(scores)>=4:
+                rows.append((top-t*height,float(np.clip(np.median(scores),-.065*height,.065*height))))
+        if len(rows)>=4:cam.profile=np.array(rows[::-1]).T
 
 def cameras(data,v,g,part):
     top=v[:,1].max()
@@ -139,6 +173,7 @@ def cameras(data,v,g,part):
                 if len(anchors)<6:continue
                 centre=float(np.median(anchors))
         result[k]=View(k,mask,t,s,centre,top)
+    if part=='body':align_profiles(result,v,g)
     return result
 
 
@@ -150,12 +185,19 @@ def sections(views,box):
     xx,yy,zz=[np.linspace(a,b,n) for a,b,n in zip(lower,upper,dims)]
     volume=np.ones((len(yy),len(zz),len(xx)),bool)
     for cam in views.values():
-        px,py=cam.px(xx[None,:],yy,zz[:,None])
-        ix=np.rint(px).astype(int);iy=np.rint(py).astype(int)
+        # Side registration depends on height. Its horizontal coordinate
+        # depends on Z only, so the grid still fits in a 2-D lookup table.
+        if cam.profile is None:
+            px,py=cam.px(xx[None,:],yy,zz[:,None])
+            ix=np.rint(px).astype(int)[None,:,:]
+        else:
+            px,py=cam.px(0.,yy[:,None,None],zz[None,:,None])
+            ix=np.rint(px).astype(int)
+        iy=np.rint(py).astype(int).reshape(-1)
         h,w=cam.mask.shape
         softened=cv2.dilate(cam.mask,np.ones((3,3),np.uint8))
         valid=(ix>=0)&(ix<w)
-        volume &= (softened[iy.clip(0,h-1)[:,None,None],ix.clip(0,w-1)[None,:,:]]!=0)&valid[None,:,:]&((iy>=0)&(iy<h))[:,None,None]
+        volume &= (softened[iy.clip(0,h-1)[:,None,None],ix.clip(0,w-1)]!=0)&valid&((iy>=0)&(iy<h))[:,None,None]
     if not volume.any():return []
     loops=[]
     for axis,rows,cols,levels in [(0,zz,xx,25),(1,yy,xx,12),(2,yy,zz,15)]:
@@ -245,8 +287,8 @@ class Guide:
     def flat(self,cam,part):
         contour,_=cv2.findContours(cam.mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
         q=cv2.approxPolyDP(max(contour,key=cv2.contourArea),1.,True)[:,0]
-        u=(q[:,0]-cam.origin)/cam.scale
         y=cam.height-(q[:,1]-cam.top)/cam.scale
+        u=(q[:,0]-cam.centre_at(y))/cam.scale
         return [np.column_stack([cam.c*u,y,-cam.s*u]).round(2).tolist()]
 
     def add(self,key,part,index,target,field,evidence,limit):
@@ -420,6 +462,20 @@ class Guide:
                     partial=self.notes,handles=[dict(key=k,group=part,point=self.v[i].round(3).tolist(),
                      target=(self.v[i]+d).round(3).tolist(),evidence=n) for k,(part,i,d,_,n) in self.controls.items()])
 
+    def for_revision(self,vertices):
+        # The photograph, camera and target never follow an edited feature.
+        # Keep only the travel still available along each original handle.
+        current=vertices.astype(float)*1000
+        residual={}
+        for key,(part,i,d,field,count) in self.controls.items():
+            remaining=1.-np.dot(current[i]-self.v[i],d)/np.dot(d,d)
+            step=d*np.clip(remaining,0.,1.)
+            if np.linalg.norm(step)>=.45:
+                residual[key]=(part,i,step,field,count)
+        self.v=current
+        self.controls=residual
+        return self
+
     def deform(self,xyz,values):
         start=xyz.astype('f8')*1000
         delta=np.zeros_like(start)
@@ -440,15 +496,42 @@ class Guide:
         raise ValueError('Unsafe contour')
 
 @lru_cache(maxsize=1)
-def _cached(source,mode,stamp):
+def _cached(source,mode,reference,stamp):
     from .mesh_edit import BODY,HEAD,Pack,correspondence
     pack=Pack(source)
     with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
         g=dict(zip(ref['vertex_group_names'].tolist(),ref['vertex_groups']>.5))
         v,_=correspondence(pack,mode,ref,g)
-        return Guide(source.parent,mode,v,ref['triangles'].copy(),g)
+        registered=v if reference==source else correspondence(Pack(reference),mode,ref,g)[0]
+        guide=Guide(source.parent,mode,registered,ref['triangles'].copy(),g)
+        return guide if reference==source else guide.for_revision(v)
+
+
+def reference_mesh(source,mode,photos):
+    # base.glb in a sculpt revision is the exact shape *before* that edit.
+    # A generation's base.glb instead denotes the pre-auto fit. Never use it.
+    import pipeline as pipe
+    current=source.parent.name
+    if source.parent.parent!=pipe.JOBS:return source
+    reference=source
+    seen=set()
+    while current not in seen:
+        seen.add(current)
+        record=pipe.records.get(current)
+        if not record or record.get('mode')!=mode:break
+        parent=record.get('editOf')
+        if not isinstance(parent,str) or not (pipe.VALID_ID.fullmatch(parent) or parent in ('face','body')):break
+        snap=pipe.file_for(current,'base.glb')
+        if snap is None:break
+        if current!=source.parent.name and fingerprint(snap.parent,mode)!=photos:break
+        reference=snap
+        current=parent
+    return reference
 
 
 def get(source,mode):
-    with source.open('rb') as f:identity=file_digest(f,'sha256').hexdigest()
-    return _cached(source,mode,(identity,fingerprint(source.parent,mode)))
+    photos=fingerprint(source.parent,mode)
+    ref=reference_mesh(source,mode,photos)
+    def digest(path):
+        with path.open('rb') as f:return file_digest(f,'sha256').hexdigest()
+    return _cached(source,mode,ref,(digest(source),None if ref==source else digest(ref),photos))

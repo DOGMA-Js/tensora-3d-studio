@@ -356,9 +356,13 @@ $('#relief').addEventListener('focusout',e=>{
  if(e.relatedTarget&&!$('#relief').contains(e.relatedTarget))shadowPanel(false);
 });
 const comparesShape=r=>r?.portrait&&r.compare&&!r.autoReport;
+function photoFitted(r){
+ const edits=r.editInfo?.changes;
+ return Object.keys(edits?.values??edits??{}).some(k=>k.startsWith('guide'));
+}
 function revisionName(r){
  const n=Number(r.editInfo.revision);
- return r.editInfo.manual?t('조형 사본 {0}',n):R('edited',n);
+ return r.editInfo.manual?t(photoFitted(r)?'사진 맞춤 {0}':'조형 결과 {0}',n):R('edited',n);
 }
 function resultLabel(r,base){
  if(r?.editInfo)return R(base?'previousMesh':'updatedMesh');
@@ -972,7 +976,7 @@ const sculpt=sculptDesk({
   demo=false;
   const shown=await show(copy,'model',true);
   await sync();
-  if(shown){inputs();toast('조형 사본을 작업 기록에 저장했습니다.')}
+  if(shown){inputs();toast(photoFitted(copy)?'사진에 맞춘 모델을 작업 기록에 저장했습니다.':'조형 결과를 작업 기록에 저장했습니다.')}
  })
 });
 on('sculptTab',async()=>{

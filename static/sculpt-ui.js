@@ -26,7 +26,8 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  let hull=null,priorLook=null;
  let record=null,catalog=null,area='face',part=null,activeKey='',pin=false,detail=false;
  let tool='pan',side='both',radius=25,strength=45;
- let state=fresh(),undo=[],redo=[],drag=null,brush=null;
+ const historyLimit=128;
+ let state=fresh(),undo=[],redo=[],drag=null,brush=null,lastGesture=null;
  let preview=null,original=false,failure='',scale=1,version=0,session=0,timer=0,loading=false,saving=false;
  let slide=null,prepareTimer=0;
  let controls,parts,buttons,main,notice,save,compare,menuOpener;
@@ -36,14 +37,23 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  const control=()=>part?.controls.find(c=>c.key===activeKey);
  const shown=()=>part.controls.filter(c=>detail||c.basic);
  const snapshot=()=>({values:{...state.values},strokes:state.strokes.slice()});
- function remember(before){
+ function remember(before,gesture=null){
   if(JSON.stringify(before)===JSON.stringify(state))return;
-  undo.push(before);if(undo.length>128)undo.shift();redo=[];status();
+  // Only parameters and references to completed strokes, never geometry.
+  if(gesture&&gesture===lastGesture){
+   if(undo.length&&JSON.stringify(undo[undo.length-1])===JSON.stringify(state)){
+    undo.pop();lastGesture=null;
+   }
+  }else{
+   undo.push(before);if(undo.length>historyLimit)undo.shift();
+   lastGesture=gesture;
+  }
+  redo=[];status();
  }
  function change(fn){const before=snapshot();fn();remember(before);schedule()}
  function restore(history,inverse){
   if(!editable()||!history.length||drag||brush)return;
-  inverse.push(snapshot());state=history.pop();session++;schedule();renderRows();showMarks();
+  lastGesture=null;inverse.push(snapshot());state=history.pop();session++;schedule();renderRows();showMarks();
  }
  function status(){
   if(!record||!save)return;
@@ -51,6 +61,14 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   byId('hullTab').disabled=!editable()||!!drag||!!brush;
   const n=Object.keys(state.values).length,m=state.strokes.length;
   const pending=!!(drag||brush);
+  const matching=hull?.showing();
+  const hasFit=Object.keys(state.values).some(k=>k.startsWith('guide'));
+  save.querySelector('span').textContent=t(hasFit||matching&&!dirty()?'사진 맞춤 저장':'조형 결과 저장');
+  save.title=t('원본은 유지하고 새 모델을 작업 기록에 저장합니다.');
+  for(const [name,count] of [['Undo',undo.length],['Redo',redo.length]]){
+   const btn=byId('sculpt'+name);
+   btn.title=btn.getAttribute('aria-label')+' ('+count+')';
+  }
   byId('sculptUndo').disabled=!undo.length||saving||pending;
   byId('sculptRedo').disabled=!redo.length||saving||pending;
   byId('sculptReset').disabled=!dirty()||saving||pending;
@@ -60,10 +78,11 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   save.disabled=!preview||saving||pending||original;
   main.inert=saving;
   notice.classList.toggle('sc-error',!!failure);
-  notice.textContent=saving?t('사본 저장 중…'):failure?t(failure):
+  notice.textContent=saving?t('조형 결과 저장 중…'):failure?t(failure):
    !catalog?words('부위 불러오는 중…','Loading regions…'):
    original?t('원본을 보고 있습니다.'):
-   !dirty()?words('원본을 유지하고 사본으로 저장합니다.','Changes are saved as a new copy.'):
+   !dirty()?t(matching?'사진에 맞출 부위를 선택하세요.':'원본은 유지하고 새 모델을 작업 기록에 저장합니다.'):
+   hasFit&&preview&&scale===1?t('맞춘 모델을 작업 기록에 저장합니다. 원본은 유지됩니다.'):
    !preview?t('형태 계산 중…'):
    scale<1?t('메시 보호를 위해 조절량의 {0}%를 적용했습니다.',+(scale*100).toFixed(1)):
    words('조절 '+n+'개  ·  브러시 지점 '+m+' / 128','Adjustments '+n+'  ·  Brush points '+m+' / 128');
@@ -100,17 +119,19 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   <div class="sc-foot">
    <div id="sculptStatus" role="status"></div>
    <div><button id="sculptBefore"><i>${icon('Eye')}</i><span></span></button>
-   <button id="sculptSave"><i>${icon('Layers3')}</i>${t('사본 저장')}</button></div>
+   <button id="sculptSave"><i>${icon('Layers3')}</i><span>${t('조형 결과 저장')}</span></button></div>
   </div>`;
   controls=byId('sculptRanges');parts=byId('sculptParts');buttons=byId('sculptAreas');main=byId('sculptMain');
   notice=byId('sculptStatus');compare=byId('sculptBefore');save=byId('sculptSave');
   hull=mountHull({
    req,viewport,current:()=>record,get:()=>state.values,lock:()=>!editable(),
-   set:(patch,key)=>{
+   history:()=>({undo:undo.length,redo:redo.length}),
+   step:shortcut,
+   set:(patch,key,gesture)=>{
     if(!key)return change(()=>applyPatch(patch));
     const before=snapshot();
     beginSlide('photo/'+key,state.values[key]||0);
-    applyPatch(patch);remember(before);schedule(patch[key]);
+    applyPatch(patch);remember(before,gesture);schedule(patch[key]);
    },
    frame:which=>{
     if(record.mode==='body')viewport().frameSculpt(which==='head');else viewport().view('front');
@@ -128,7 +149,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
     pane.classList.remove('matching');pressed(byId('sculptManual'),true);
     if(priorLook)document.querySelector('[data-look="'+priorLook+'"]')?.click();
     priorLook=null;
-    interaction();
+    interaction();status();
    }
   });
   byId('sculptManual').onclick=()=>{if(editable()){hull.hide();updateTool();renderGroups();interaction()}};
@@ -372,6 +393,14 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  document.addEventListener('focusin',outside);
  window.addEventListener('resize',()=>hideMenu());
  window.addEventListener('keydown',e=>{
+  if(hull?.showing()&&editable()&&!e.defaultPrevented&&!e.isComposing&&!e.altKey&&
+     (e.ctrlKey||e.metaKey)&&!document.querySelector('dialog[open]')&&
+     !e.target.closest?.('textarea,select,input:not([type=range]),[contenteditable=true]')){
+   const k=e.key.toLowerCase();
+   if(k==='z'||k==='y'){
+    e.preventDefault();shortcut(k==='y'||e.shiftKey?'redo':'undo');return;
+   }
+  }
   if((e.code==='KeyH'||e.key?.toLowerCase()==='h')&&!e.repeat&&!e.isComposing&&
      !e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.defaultPrevented&&
      editable()&&!drag&&!brush&&!hull?.showing()&&!document.querySelector('dialog[open]')&&
@@ -456,7 +485,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   if(!brush){
    if(phase==='cancel')return;
    if(state.strokes.length>=128){
-    failure=words('브러시 지점 128개를 사용했습니다. 사본을 저장하고 이어서 작업하세요.','Brush point limit reached. Save a copy to continue.');status();return;
+    failure=words('브러시 지점 128개를 사용했습니다. 조형 결과를 저장하고 이어서 작업하세요.','Brush point limit reached. Save a copy to continue.');status();return;
    }
    brush={before:snapshot(),radius,strength:strength/100,mirror:side==='both'};
   }
@@ -582,7 +611,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   hull?.dispose();hull=null;
   endSlide();session++;version++;clearTimeout(timer);timer=0;
   hideMenu();viewport().sculptInteraction(null);viewport().sculpt(null);
-  record=null;catalog=null;part=null;activeKey='';pin=false;state=fresh();undo=[];redo=[];drag=null;brush=null;
+  record=null;catalog=null;part=null;activeKey='';pin=false;state=fresh();undo=[];redo=[];drag=null;brush=null;lastGesture=null;
   preview=null;failure='';original=false;tool='pan';side='both';
   pane.hidden=true;tab.setAttribute('aria-pressed','false');
   aside.classList.remove('editing','sculpting');
