@@ -14,14 +14,14 @@ export function surfaceFrame(model,camera,rect,x,y){
   if(!intersection)return null;
   const {object,point,face}=intersection;
   const inverse=object.matrixWorld.clone().invert();
-  const center=point.applyMatrix4(inverse).toArray();
+  const center=point.clone().applyMatrix4(inverse).toArray();
   const normal=(intersection.normal?.lengthSq()>0?intersection.normal:face.normal).normalize().toArray();
   const worldToLocal=new T.Matrix3().setFromMatrix4(inverse);
   const pixelX=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,0)
     .multiplyScalar((camera.right-camera.left)/(rect.width*camera.zoom)).applyMatrix3(worldToLocal);
   const pixelY=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,1)
     .multiplyScalar((camera.bottom-camera.top)/(rect.height*camera.zoom)).applyMatrix3(worldToLocal);
-  return {hit:{center,normal},delta:(dx,dy)=>pixelX.clone().multiplyScalar(dx).addScaledVector(pixelY,dy).toArray()};
+  return {hit:{center,normal},point,delta:(dx,dy)=>pixelX.clone().multiplyScalar(dx).addScaledVector(pixelY,dy).toArray()};
 }
 
 function shortcut(e){
@@ -36,8 +36,48 @@ function shortcut(e){
   if(e.code==='BracketRight'||key===']')return e.shiftKey?'strengthUp':'radiusUp';
 }
 
-export function sculptGestures(canvas,camera,getModel){
+export function sculptGestures(canvas,camera,getModel,schedule=()=>{}){
   let options=null,drag=null,hover=null;
+  let lit=null,lastTime=0,dirty=false;
+  const tip=new T.Vector3(),tail=new T.Vector3(),offset=new T.Vector3();
+  const transform=new T.Matrix4();
+  let zoom=0;
+  function darken(){
+    if(!lit)return;
+    for(const item of lit.items)if(item.lightTip)item.lightTip.w=0;
+    lit=null;
+  }
+  function invalidate(){
+    if(hover){dirty=true;schedule()}
+  }
+  // At most one hover ray per render, regardless of pointer event frequency.
+  // Tail-only frames reuse the hit and stop once the glow has caught up.
+  function light(now,reduced){
+    const model=getModel();
+    if(!model||!hover||!options){darken();return false}
+    model.root.updateMatrixWorld();
+    if(dirty||zoom!==camera.zoom||!transform.equals(model.root.matrixWorld)){
+      dirty=false;zoom=camera.zoom;transform.copy(model.root.matrixWorld);
+      const rect=canvas.getBoundingClientRect();
+      const frame=surfaceFrame(model,camera,rect,hover.x,hover.y);
+      if(!frame){darken();return false}
+      const radius=Math.max(30,Math.min(67,rect.height*.084))*(camera.top-camera.bottom)/(zoom*rect.height);
+      if(lit!==model||frame.point.distanceToSquared(tip)>16*radius*radius)tail.copy(frame.point);
+      tip.copy(frame.point);
+      offset.subVectors(tail,tip).clampLength(0,1.8*radius);
+      tail.copy(tip).add(offset);
+      lit=model;
+      for(const item of model.items)if(item.lightTip)item.lightTip.set(tip.x,tip.y,tip.z,1/radius);
+    }
+    if(!lit)return false;
+    const dt=Math.min(32,Math.max(1,now-lastTime));
+    lastTime=now;
+    tail.lerp(tip,reduced?1:1-Math.exp(-dt/55));
+    const moving=tail.distanceToSquared(tip)>1e-8;
+    if(!moving)tail.copy(tip);
+    for(const item of model.items)if(item.lightTail)item.lightTail.copy(tail);
+    return moving;
+  }
   const listeners=new AbortController(),signal=listeners.signal;
   const ring=document.createElement('div');
   ring.setAttribute('aria-hidden','true');
@@ -48,13 +88,16 @@ export function sculptGestures(canvas,camera,getModel){
     background:'radial-gradient(circle at center,#fff 0 1px,#201804ad 1.5px 2px,transparent 2.5px)'});
   ring.hidden=true;
   canvas.parentElement.append(ring);
-  function hide(){hover=null;ring.hidden=true}
+  function hide(){
+    hover=null;ring.hidden=true;
+    if(lit){darken();schedule()}
+  }
   function cursor(){
-    canvas.style.cursor=options?'crosshair':'grab';
+    canvas.style.cursor=options&&options.tool!=='pan'?'crosshair':'grab';
   }
   function showRing(){
     const model=getModel();
-    if(!hover||!model||!options||(drag?.tool??options.tool)==='select'){
+    if(!hover||!model||!options||['select','pan'].includes(drag?.tool??options.tool)){
       ring.hidden=true;
       return;
     }
@@ -117,7 +160,7 @@ export function sculptGestures(canvas,camera,getModel){
       points.set(drag.id,{x:drag.x+drag.dx,y:drag.y+drag.dy,pan:false});
       emit('cancel');
     }
-    if(e.button!==0||e.altKey||points.size){hide();return false}
+    if(e.button!==0||e.altKey||points.size||options.tool==='pan'){hide();return false}
     const frame=pick(e);
     if(!frame){hide();return false}
     const tool=e.shiftKey?'smooth':options.tool;
@@ -128,6 +171,7 @@ export function sculptGestures(canvas,camera,getModel){
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     hover={x:e.clientX,y:e.clientY};
+    invalidate();
     showRing();
     if(tool==='select')options.onPick?.(frame.hit);
     return true;
@@ -136,6 +180,7 @@ export function sculptGestures(canvas,camera,getModel){
     if(drag&&e.pointerId!==drag.id)return true;
     if(!drag&&(e.buttons||e.altKey||e.pointerType==='touch')){hide();return false}
     hover={x:e.clientX,y:e.clientY,invert:e.ctrlKey||e.metaKey};
+    invalidate();
     showRing();
     if(!drag)return false;
     drag.dx=e.clientX-drag.x;drag.dy=e.clientY-drag.y;
@@ -168,7 +213,8 @@ export function sculptGestures(canvas,camera,getModel){
   window.addEventListener('blur',abort,{signal});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)abort()},{signal});
   return {
-    down,move,release,menu,cursor,showRing,
+    down,move,release,menu,cursor,showRing,light,invalidate,hide,
+    get panning(){return options?.tool==='pan'},
     get dragging(){return !!drag},
     update(next){options=next;cursor();showRing()},
     dispose(){abort();options=null;listeners.abort();ring.remove();cursor()}

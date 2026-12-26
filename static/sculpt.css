@@ -24,6 +24,9 @@
 .sc-tools{margin:8px 0 0;gap:7px}
 #sculptPane .sc-tools button{border:1px solid var(--line);background:var(--wb-inset);height:32px;padding:0 10px;gap:8px}
 #sculptPane #sculptTools{flex:1;justify-content:flex-start}
+#sculptPane #sculptPan{flex:0 0 36px;padding:0;justify-content:center}
+#sculptPane #sculptPan svg{width:19px;height:19px}
+#sculptPane #sculptPan[aria-pressed=true]{color:var(--hi);border-color:var(--hi);background:var(--wb-select)}
 #sculptTools i{margin-left:auto}
 #sculptTools i svg{width:13px}
 #sculptTools>svg,#sculptSide>svg{color:var(--hi)}
@@ -86,6 +89,8 @@
 #sculptMenu header{justify-content:space-between;font-size:13px;font-weight:700;padding:0 2px 7px}
 #sculptMenu header button{height:24px;width:24px;color:var(--sub)}
 .sc-palette,.sc-sides{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+#sculptMenu [data-brush=pan]{grid-column:1/-1}
+#sculptMenu [data-brush=pan]::after{content:"H";margin-left:auto;color:var(--sc-text);font-size:11px}
 #sculptMenu .sc-palette button{justify-content:flex-start;gap:8px;min-height:31px;padding:3px 8px;font-size:12px}
 #sculptMenu .sc-palette svg{width:17px;height:17px}
 #sculptMenu h3{border-top:1px solid var(--line);padding-top:10px;margin:9px 0 7px;font-size:11px;color:var(--sc-text)}

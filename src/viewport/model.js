@@ -75,6 +75,36 @@ export async function decode(buffer,mode,anisotropy=1,reference=null) {
   }
 }
 
+// Capture the displayed rest shape once, never once per pointer event. The
+// same POSITION accessor may be shared by several body materials.
+export function snapshotSculpt(model){
+  if(!model)return null;
+  const groups=new Map();
+  let bytes=8;
+  for(const {mesh,positionId} of model.items){
+    if(groups.has(positionId))continue;
+    const {position,normal}=mesh.geometry.attributes;
+    if(!Number.isInteger(positionId)||!position?.isBufferAttribute||!normal?.isBufferAttribute||
+       position.count!==normal.count||position.itemSize!==3||normal.itemSize!==3)return null;
+    bytes+=8+position.count*24;
+    groups.set(positionId,{position,normal});
+  }
+  const result=new ArrayBuffer(bytes),view=new DataView(result);
+  view.setUint32(0,0x53435031);
+  view.setFloat32(4,1,true);
+  let offset=8;
+  for(const [id,{position,normal}] of groups){
+    view.setUint32(offset,id,true);
+    view.setUint32(offset+4,position.count,true);
+    offset+=8;
+    for(const field of [position,normal]){
+      new Float32Array(result,offset,3*field.count).set(field.array);
+      offset+=field.count*12;
+    }
+  }
+  return result;
+}
+
 // The server sends absolute positions and normals in native GLB accessor order.
 // Stage all writes first so a rejected response leaves the last good view intact.
 export function applySculpt(model,buffer){

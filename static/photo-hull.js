@@ -180,7 +180,7 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
  function edit(key,value){
   if(!active||lock())return;
   if(selected!==key||!previous)remember();
-  selected=key;showOriginal=false;set({[key]:value});sync();
+  selected=key;showOriginal=false;set({[key]:value},key);sync();
  }
  function camera(id){document.querySelector('.directions [data-view="'+id+'"]')?.click()}
  function render(){

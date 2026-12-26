@@ -8,6 +8,7 @@ const vertex = `
   varying vec4 field;
   varying vec3 n;
   varying vec3 tint;
+  varying vec3 surfacePoint;
   varying vec2 texcoord;
   uniform mat3 worldToView;
   void main(){
@@ -15,6 +16,7 @@ const vertex = `
     field = vec4(ambientField.x, worldToView * ambientField.yzw);
     selectedPart=rigHighlight;
     tint = pigment;
+    surfacePoint = (modelMatrix * vec4(position,1.)).xyz;
     texcoord = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
   }
@@ -22,6 +24,9 @@ const vertex = `
 const fragment = `
   varying vec3 n;
   varying vec3 tint;
+  varying vec3 surfacePoint;
+  uniform vec4 lightTip;
+  uniform vec3 lightTail;
   varying vec2 texcoord;
   varying vec4 field;
   varying float selectedPart;
@@ -74,6 +79,19 @@ const fragment = `
     c = min(c,vec3(.77)) + excess/(1.+excess*4.34);
     // Fade the remaining specular and highlight rolloff at the texture-only end.
     c = mix(c, materialColor, smoothstep(.53,1.,shadowRelief));
+    // The footprint lives on the rendered skin, including the wireframe's
+    // underlying surface. Nearby silhouettes only light up at the hit depth.
+    if(lightTip.w > 0.){
+      vec3 d = (surfacePoint-lightTip.xyz)*lightTip.w;
+      vec3 trail = (lightTail-lightTip.xyz)*lightTip.w;
+      float length2 = dot(trail,trail);
+      float t = clamp(dot(d,trail)/max(length2,.0001),0.,1.);
+      vec3 q = d-trail*t;
+      float halo = exp(-3.7*dot(q,q))*(1.-.82*t*smoothstep(.001,.44,length2));
+      float core = exp(-18.*dot(d,d));
+      vec3 blue = vec3(.018,.32,1.)*(.55+.65*light);
+      c = mix(c,blue,.63*halo) + vec3(.035,.21,.36)*core;
+    }
     gl_FragColor = vec4(mix(c,c*vec3(1.,.52,.30)+vec3(.105,.026,.008),.69*selectedPart),1.);
     #include <colorspace_fragment>
   }
@@ -111,6 +129,9 @@ export function prepare(item,rotation,anisotropy) {
       vertexShader:corneaVertex,fragmentShader:corneaFragment});
     return;
   }
+  // Shared by both finishes, scoped to this model and never baked into it.
+  item.lightTip=new T.Vector4(0,0,0,0);
+  item.lightTail=new T.Vector3();
   const geom=mesh.geometry, num=geom.attributes.position.count, cols=geom.attributes.color;
   geom.setAttribute('rigHighlight',new T.BufferAttribute(new Float32Array(num),1));
   const clay=new Float32Array(num*3), source=new Float32Array(num*3);
@@ -149,6 +170,7 @@ export function prepare(item,rotation,anisotropy) {
       uniforms:{
         worldToView:{value:rotation}, photographic:{value:usePhoto?1:0},
         shadowRelief:{value:0},
+        lightTip:{value:item.lightTip},lightTail:{value:item.lightTail},
         photo:{value:usePhoto && map?map:null},eye:{value:eye?.45:0},
         stone:{value:new T.Color(0xf7ede0)}
       },

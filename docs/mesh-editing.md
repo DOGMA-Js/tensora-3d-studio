@@ -4,6 +4,12 @@
 
 The manual panel edits a completed mesh and saves a new History revision. It preserves the source job, the local launcher's authentication and the AI review contract.
 
+### Live interaction
+
+The default tool is **Pan** (hand icon, H). Left-drag translates the view without changing the mesh or its history. **Adjust** retains click selection and direct slider dragging. A blue surface highlight follows the pointer in the sculpt viewport and clears on exit. It never enters the saved mesh or texture.
+
+Slider input drives temporary frames in the viewport while the local engine calculates the validated geometry. Only the newest exact result can enable Save copy. Reset, undo, replacement and close invalidate outstanding drag frames and remove the highlight. The viewer supplies `sculptSnapshot()` for a local SCP1 copy of the displayed geometry. The panel retains the exact preview buffer separately. No new server permission or network entry point is involved.
+
 - The panel reads a session-protected GET /api/sculpt/{id}/catalog. It returns {groups:[{id,label,en,area,controls:[{key,label,en,limit}]}],anchors:[{group,key,center:[x,y,z],radius}]}. Labels are Korean and en is English. Area is head, face or body. Anchors are in native GLB metres, radius in mm. The nearest anchor by normalized distance selects the group and default control for a click. Face-only results omit body groups.
 - Preview and save accept {values:{key:number},strokes:[]} or the original flat adjustment object. Values are signed mm. A bare key applies to both sides. Suffix :pos or :neg restricts the adjustment to positive or negative model X with a tapered seam. Each stroke has {tool,center,normal,delta,radius,strength,mirror,invert}. Tool is grab, draw, smooth, inflate, pinch, crease or flatten. Center, unit normal and drag delta are 3-vectors in native GLB coordinates (metres). Radius is 2–180 mm, strength 0.01–1, mirror and invert are booleans. At most 128 strokes per saved revision. Preview returns the same SCP1 geometry as before. Saving requires the matching preview source digest. Do not authorize these operations over the AI bridge.
 - The engine provides engine.sculpt_detail.catalog(source,mode) and engine.mesh_edit.validate_manual(values,mode), manual_preview(source,mode,values) and write_copy(...,manual=True). Validation accepts either payload and the latter two share the geometry calculation.
@@ -14,8 +20,12 @@ The manual panel edits a completed mesh and saves a new History revision. It pre
 
 ### 조형 도구 사용법
 
+기본 도구는 **손바닥(화면 이동)**입니다. 모델을 끌어도 모양은 바뀌지 않습니다. 다른 도구를 쓰다가 손바닥 버튼이나 **H**로 돌아올 수 있습니다. 마우스가 닿는 표면의 파란빛은 편집 위치를 알려 주며 저장 파일에 남지 않습니다.
+
+바디 슬라이더를 끌면 손을 놓기 전에도 화면에서 형태가 바뀝니다. 움직이는 동안에는 계산한 두 메시 사이의 미리보기를 표시합니다. **사본 저장**은 최종 조절값의 검증이 끝나면 사용할 수 있습니다.
+
 1. 완성된 결과 메시에서 **조형** 탭이나 왼쪽 도구막대의 얼굴·전신 아이콘을 선택합니다. 두상 2개, 얼굴 8개, 바디 12개 부위로 나뉩니다. **세부 설정**을 켜면 선택한 부위의 나머지 항목이 나타납니다. 꺼도 이미 조절한 값은 유지됩니다.
-2. **부위 조절** 모드에서 모델 표면을 클릭하면 가까운 부위와 슬라이더가 선택됩니다. 모델을 끌어 값을 바꾸거나, 같은 부위에서 조절할 슬라이더를 먼저 선택한 뒤 끌 수 있습니다.
+2. 모델에서 직접 형태를 바꾸려면 우클릭 메뉴에서 **부위 조절**을 선택하세요. 표면을 클릭하면 가까운 부위와 슬라이더가 선택됩니다. 모델을 끌어 값을 바꾸거나, 같은 부위에서 조절할 슬라이더를 먼저 선택한 뒤 끌 수 있습니다.
 3. 모델 위에서 우클릭하거나 패널의 도구 버튼을 누릅니다. **대칭**은 모델 자체의 X축을 기준으로 양쪽을 조절합니다. **왼쪽**과 **오른쪽**은 모델 기준의 단측 슬라이더입니다. 비대칭 브러시는 마우스가 닿은 곳만 조절합니다.
 4. **잡아당기기**는 처음 잡은 영역을 이동합니다. **쌓기**와 **부풀리기**는 표면을 올리며, **다듬기**, **모으기**, **주름**, **평탄화**는 요철과 윤곽을 다듬습니다. 반경은 2–180 mm, 강도는 1–100%입니다.
 
