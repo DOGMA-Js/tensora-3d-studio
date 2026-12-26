@@ -1,7 +1,9 @@
 import {glyph} from './sculpt-icons.js';
 import {mountHull} from './photo-hull.js';
+import {sliderFrames} from './sculpt-live.js';
 
 const tools={
+ pan:['화면 이동','Pan view'],
  select:['부위 조절','Adjust'],grab:['잡아당기기','Grab'],draw:['쌓기','Draw'],smooth:['다듬기','Smooth'],
  inflate:['부풀리기','Inflate'],pinch:['모으기','Pinch'],crease:['주름','Crease'],flatten:['평탄화','Flatten']
 };
@@ -23,9 +25,10 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  menu.id='sculptMenu';menu.hidden=true;menu.setAttribute('role','dialog');document.body.append(menu);
  let hull=null,priorLook=null;
  let record=null,catalog=null,area='face',part=null,activeKey='',pin=false,detail=false;
- let tool='select',side='both',radius=25,strength=45;
+ let tool='pan',side='both',radius=25,strength=45;
  let state=fresh(),undo=[],redo=[],drag=null,brush=null;
  let preview=null,original=false,failure='',scale=1,version=0,session=0,timer=0,loading=false,saving=false;
+ let slide=null,prepareTimer=0;
  let controls,parts,buttons,main,notice,save,compare,menuOpener;
  try{detail=localStorage.getItem(detailKey)==='on'}catch{}
  const dirty=()=>!!(state.strokes.length||Object.keys(state.values).length);
@@ -79,6 +82,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
     <button id="hullTab" aria-pressed="false" aria-controls="hullPanel" disabled></button>
    </div>
    <div class="sc-tools">
+    ${button('sculptPan','pan',words('손바닥 · 화면 이동','Hand · Pan view')+' (H)')}
     <button id="sculptTools" aria-haspopup="dialog" aria-expanded="false" aria-controls="sculptMenu"></button>
     <button id="sculptSide"></button>
    </div>
@@ -102,7 +106,12 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   notice=byId('sculptStatus');compare=byId('sculptBefore');save=byId('sculptSave');
   hull=mountHull({
    req,viewport,current:()=>record,get:()=>state.values,lock:()=>!editable(),
-   set:patch=>change(()=>{for(const [k,v] of Object.entries(patch)){if(v)state.values[k]=v;else delete state.values[k]}}),
+   set:(patch,key)=>{
+    if(!key)return change(()=>applyPatch(patch));
+    const before=snapshot();
+    beginSlide('photo/'+key,state.values[key]||0);
+    applyPatch(patch);remember(before);schedule(patch[key]);
+   },
    frame:which=>{
     if(record.mode==='body')viewport().frameSculpt(which==='head');else viewport().view('front');
     onFrame();
@@ -131,6 +140,8 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    try{localStorage.setItem(detailKey,detail?'on':'off')}catch{}
    renderRows();
   };
+  byId('sculptPan').setAttribute('aria-keyshortcuts','H');
+  byId('sculptPan').onclick=()=>{hideMenu();setTool('pan')};
   byId('sculptTools').onclick=byId('sculptSide').onclick=e=>{
    if(!menu.hidden){hideMenu();return}
    const r=e.currentTarget.getBoundingClientRect();
@@ -146,13 +157,17 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  function updateTool(){
   const choice=byId('sculptTools'),mirror=byId('sculptSide'),brushBox=byId('sculptBrush');
-  choice.innerHTML=glyph(tool)+'<span>'+words(...tools[tool])+'</span><i>'+icon('ChevronDown')+'</i>';
+  const pan=byId('sculptPan');
+  pressed(pan,tool==='pan');
+  choice.innerHTML=(tool==='pan'?'<span>'+words('조형 도구','Sculpt tools')+'</span>':glyph(tool)+'<span>'+words(...tools[tool])+'</span>')+'<i>'+icon('ChevronDown')+'</i>';
   choice.title=words('조형 도구 · 모델 우클릭','Sculpt tools · Right-click the model');
   mirror.innerHTML=glyph(side)+words(...sideLabels[side]);
   mirror.title=words('대칭 / 비대칭 · 모델 기준','Symmetry · model space');
-  choice.disabled=mirror.disabled=!editable();
+  choice.disabled=mirror.disabled=pan.disabled=!editable();
   brushBox.replaceChildren();
-  if(tool==='select'){
+  if(tool==='pan'){
+   brushBox.textContent=words('드래그로 화면 이동 · 우클릭으로 도구 선택','Drag to pan · Right-click to choose a tool');
+  }else if(tool==='select'){
    brushBox.textContent=words('클릭으로 선택 · 드래그로 조절 · 우클릭 도구','Click to select · Drag to adjust · Right-click for tools');
   }else{
    addBrushSettings(brushBox,'sculpt');
@@ -191,7 +206,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    b.innerHTML=glyph(g.id)+'<span></span>';b.lastElementChild.textContent=label(g);
    b.title=label(g);pressed(b,g===part);
    b.onclick=()=>{
-    if(tool!=='select')setTool('select');
+    if(tool!=='select'&&tool!=='pan')setTool('select');
     if(part!==g){part=g;activeKey='';pin=false;renderGroups()}
    };
    parts.append(b);
@@ -213,7 +228,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   if(!catalog)return;
   part=catalog.groups.find(g=>g.area===area)||catalog.groups[0];area=part.area;
   activeKey='';pin=false;
-  if(tool!=='select')setTool('select');
+  if(tool!=='select'&&tool!=='pan')setTool('select');
   renderGroups();main.scrollTop=0;
   if(record.mode==='body'&&(last===area||(last==='body')!==(area==='body'))){
    viewport().frameSculpt(area!=='body');onFrame();
@@ -229,8 +244,10 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   }
   return v[key+':'+side]??v[key]??0;
  }
- function setValue(key,x){
-  const v=state.values;
+ function applyPatch(patch){
+  for(const [k,v] of Object.entries(patch)){if(v)state.values[k]=v;else delete state.values[k]}
+ }
+ function setValue(key,x,v=state.values){
   if(side==='both'||centered(key)){
    delete v[key+':pos'];delete v[key+':neg'];
    if(x)v[key]=x;else delete v[key];
@@ -290,10 +307,17 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    reset.title=t('{0} 초기화',label(c));reset.setAttribute('aria-label',reset.title);
    let before=null;
    row.onpointerdown=input.onfocus=()=>{pin=true;focusRow(c.key)};
-   input.oninput=()=>{
-    before??=snapshot();setValue(c.key,Math.round((input.valueAsNumber-(c.baseMm??0))*10)/10);rowValue(row);showMarks();schedule();
+   input.onpointerenter=()=>{
+    clearTimeout(prepareTimer);
+    prepareTimer=setTimeout(()=>{if(input.isConnected&&input.matches(':hover'))prepareSlide(c)},80);
    };
-   input.onchange=input.onblur=()=>{if(before)remember(before);before=null};
+   input.onpointerleave=()=>clearTimeout(prepareTimer);
+   input.oninput=()=>{
+    before??=snapshot();beginSlide(side+'/'+c.key,valueFor(c.key));
+    const v=Math.round((input.valueAsNumber-(c.baseMm??0))*10)/10;
+    setValue(c.key,v);rowValue(row);showMarks();schedule(v);
+   };
+   input.onchange=input.onblur=()=>{if(before){remember(before);settle()}before=null};
    reset.onclick=()=>{change(()=>setValue(c.key,0));rowValue(row);showMarks()};
    controls.append(row);rowValue(row);
   }
@@ -307,7 +331,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  function showMenu({x,y,hit},opener=null){
   if(!editable())return;
-  if(hit)pick(hit,false);
+  if(hit&&tool!=='pan')pick(hit,false);
   menuOpener=opener;menu.hidden=false;
   menu.setAttribute('aria-label',words('조형 도구','Sculpt tools'));
   const choices=Object.entries(tools).map(([key,name])=>
@@ -322,7 +346,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    <p>${words('슬라이더는 모델의 좌우 기준 · 브러시는 닿은 쪽 기준','Side refers to model anatomy. Brushes follow contact.')}</p>
    <div id="scMenuAdjust"></div>
    <div class="sc-hints"><span>Shift</span>${words('다듬기','Smooth')}<span>Ctrl</span>${words('반전','Invert')}<span>Alt</span>${words('회전','Orbit')}</div>`;
-  addBrushSettings(byId('scMenuAdjust'),'scMenu');
+  if(tool!=='pan')addBrushSettings(byId('scMenuAdjust'),'scMenu');
   byId('scMenuClose').onclick=()=>hideMenu(true);
   for(const b of menu.querySelectorAll('[data-brush]')){
    b.onclick=()=>{setTool(b.dataset.brush);hideMenu(true)};
@@ -348,6 +372,12 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  document.addEventListener('focusin',outside);
  window.addEventListener('resize',()=>hideMenu());
  window.addEventListener('keydown',e=>{
+  if((e.code==='KeyH'||e.key?.toLowerCase()==='h')&&!e.repeat&&!e.isComposing&&
+     !e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.defaultPrevented&&
+     editable()&&!drag&&!brush&&!hull?.showing()&&!document.querySelector('dialog[open]')&&
+     !e.target.closest?.('textarea,select,input:not([type=range]),[contenteditable]:not([contenteditable=false])')){
+   e.preventDefault();e.stopPropagation();hideMenu(true);setTool('pan');return;
+  }
   if(menu.hidden)return;
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();hideMenu(true);return}
   if(e.target.type==='range'||!menu.contains(e.target))return;
@@ -373,7 +403,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   else if(action.startsWith('strength'))adjust('Strength',strength+(action.endsWith('Up')?5:-5));
  }
  function pick(hit,start=true){
-  if(!editable()||!hit)return;
+  if(!editable()||!hit||tool==='pan')return;
   hideMenu();
   const [x,y,z]=hit.center;
   let best=null,distance=Infinity;
@@ -412,17 +442,17 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    const lo=d.base==null?-d.limit:-d.base,hi=d.limit-(d.base??0);
    const v=Math.round(clamp(d.value+movement*d.limit/95,lo,hi)*10)/10;
    if(valueFor(d.key)!==v){
-    d.changed=true;setValue(d.key,v);
+    d.changed=true;beginSlide(side+'/'+d.key,valueFor(d.key));setValue(d.key,v);
     const row=byId('shape-'+d.key)?.parentElement;
     if(row)rowValue(row);
-    showMarks();schedule();
+    showMarks();schedule(v);
    }
   }
-  if(done&&d.changed)remember(d.before);
+  if(done&&d.changed){remember(d.before);settle()}
   if(done)status();
  }
  function stroke({tool:kind,center,normal,delta,phase,invert,samples}){
-  if(!editable())return;
+  if(!editable()||tool==='pan')return;
   if(!brush){
    if(phase==='cancel')return;
    if(state.strokes.length>=128){
@@ -453,28 +483,79 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   if(phase==='end')remember(b.before);
   schedule();
  }
- // A single preview request is allowed in flight. Intermediate frames can be
- // displayed during a drag, but only the final body can be saved.
- function schedule(){
+ function endSlide(){
+  clearTimeout(prepareTimer);slide?.frames?.cancel();slide=null;
+ }
+ function beginSlide(id,value){
+  clearTimeout(prepareTimer);
+  if(slide?.id===id)return;
+  endSlide();
+  const base=preview?.buffer||(!dirty()?viewport().sculptSnapshot?.():null);
+  slide={id,value,frames:base?sliderFrames(base,value,b=>viewport().sculpt(b)):null};
+ }
+ // Prime just the hovered range, using the normal authenticated preview
+ // route. Never publish a probe as a saved result, or queue multiple probes.
+ async function prepareSlide(c){
+  if(!editable()||loading||timer||drag||brush||original||dirty())return;
+  if(slide?.id===side+'/'+c.key&&slide.frames?.ready)return;
+  beginSlide(side+'/'+c.key,0);
+  const active=slide,epoch=session;
+  if(!active.frames)return;
+  const values={},probe=c.baseMm==null?c.limit:(c.baseMm>c.limit/2?-c.baseMm:c.limit-c.baseMm);
+  if(!probe)return;
+  setValue(c.key,probe,values);
+  loading=true;
+  try{
+   const {buffer}=await requestFrame(JSON.stringify({values,strokes:[]}));
+   if(epoch===session&&slide===active)active.frames.sample(probe,buffer);
+  }catch{/* A probe is optional. The next real edit reports any error. */}
+  finally{
+   loading=false;
+   if(record&&dirty()&&!timer&&!preview)run();
+  }
+ }
+ async function requestFrame(body){
+  const res=await req('sculpt/'+record.id+'/preview',{method:'POST',body,headers:{'Content-Type':'application/json'}});
+  return {buffer:await res.arrayBuffer(),source:res.headers.get('X-Studio-Source')};
+ }
+ function settle(){
+  if(!dirty()||preview||loading)return;
+  clearTimeout(timer);timer=0;run();
+ }
+ function schedule(value){
+  if(value===undefined)endSlide();
+  else if(slide){slide.value=value;slide.frames?.move(value)}
   version++;preview=null;original=false;failure='';
   if(!dirty()){
-   session++;clearTimeout(timer);timer=0;viewport().sculpt(null);
-  }else if(!timer&&!loading)timer=setTimeout(run,22);
+   endSlide();session++;clearTimeout(timer);timer=0;viewport().sculpt(null);
+  }else if(slide?.frames?.ready){
+   clearTimeout(timer);timer=setTimeout(run,75);
+  }else if(!timer&&!loading)timer=setTimeout(run,0);
   status();
  }
  async function run(){
   timer=0;
   if(loading||!editable()||!dirty())return;
-  const stamp=version,epoch=session,body=JSON.stringify(state);
+  const stamp=version,epoch=session,body=JSON.stringify(state),active=slide,at=slide?.value;
   loading=true;
   try{
-   const res=await req('sculpt/'+record.id+'/preview',{method:'POST',body,headers:{'Content-Type':'application/json'}});
-   const buffer=await res.arrayBuffer();
-   if(epoch!==session||stamp!==version)return;
-   scale=viewport().sculpt(buffer);
-   if(stamp===version)preview={buffer,body,source:res.headers.get('X-Studio-Source')};
+   const {buffer,source}=await requestFrame(body);
+   if(epoch!==session)return;
+   if(stamp!==version){
+    if(active&&active===slide){
+     if(active.frames)active.frames.sample(at,buffer);
+     else{
+      viewport().sculpt(buffer);
+      active.frames=sliderFrames(buffer,at,b=>viewport().sculpt(b));
+      active.frames?.move(active.value);
+     }
+    }else if(!active&&!slide&&brush)viewport().sculpt(buffer);
+    return;
+   }
+   endSlide();scale=viewport().sculpt(buffer);
+   preview={buffer,body,source};
   }catch(e){
-   if(stamp===version){viewport().sculpt(null);failure=e.message}
+   if(stamp===version){endSlide();viewport().sculpt(null);failure=e.message}
   }finally{
    loading=false;
    if(stamp===version)status();
@@ -499,10 +580,10 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  function close(){
   if(!record)return;
   hull?.dispose();hull=null;
-  session++;version++;clearTimeout(timer);timer=0;
+  endSlide();session++;version++;clearTimeout(timer);timer=0;
   hideMenu();viewport().sculptInteraction(null);viewport().sculpt(null);
   record=null;catalog=null;part=null;activeKey='';pin=false;state=fresh();undo=[];redo=[];drag=null;brush=null;
-  preview=null;failure='';original=false;tool='select';side='both';
+  preview=null;failure='';original=false;tool='pan';side='both';
   pane.hidden=true;tab.setAttribute('aria-pressed','false');
   aside.classList.remove('editing','sculpting');
   byId('meshTab').setAttribute('aria-pressed','true');

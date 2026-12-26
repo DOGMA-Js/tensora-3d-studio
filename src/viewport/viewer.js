@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {attachRig} from './rig.js';
-import {decode,release,framing,angles,applySculpt} from './model.js';
+import {decode,release,framing,angles,applySculpt,snapshotSculpt} from './model.js';
 import {display} from './finish.js';
 import {sculptGestures} from './sculpt.js';
 import {photoHullOverlay} from './photo-hull.js';
@@ -77,9 +77,10 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     shadow.position.set(0,body?-.502:-.513,-.8);
     shadow.material.uniforms.strength.value=(body?.18:.126)*Math.max(0,1-Math.abs(pitch)/.38);
     hull.orient(yaw,pitch);
+    const gliding=gestures?.light(now,reduced?.matches);
     renderer.render(scene,camera);
     gestures?.showRing();
-    if(travel || spin) schedule();
+    if(travel || spin || gliding) schedule();
     else previous=0;
   }
   function size(){
@@ -87,11 +88,12 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     if(disposed || !width || !height) return;
     const ratio=Math.min(2,Math.max(1.25,window.devicePixelRatio||1),Math.sqrt(3100000/(width*height)));
     renderer.setSize(Math.round(width*ratio),Math.round(height*ratio),false);
+    gestures?.invalidate();
     schedule();
   }
   const resize=new ResizeObserver(size);resize.observe(container);size();
   const visible=new IntersectionObserver(entries=>{
-    inFrame=entries[entries.length-1].isIntersecting;previous=0;schedule();
+    inFrame=entries[entries.length-1].isIntersecting;if(!inFrame)gestures?.hide();previous=0;schedule();
   });
   visible.observe(container);
   function listen(el,event,fn,options={}){el.addEventListener(event,fn,{...options,signal:listeners.signal})}
@@ -165,7 +167,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
       return;
     }
     if(!model||disposed||rig||lost)return;
-    gestures??=sculptGestures(canvas,camera,()=>active()&&!rig?model:null);
+    gestures??=sculptGestures(canvas,camera,()=>active()&&!rig?model:null,schedule);
     gestures.update(options);
   }
   listen(canvas,'contextmenu',e=>{e.preventDefault();gestures?.menu(e)});
@@ -176,7 +178,8 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     if(gestures?.down(e,points))return;
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor='grabbing';
-    points.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button!==0 || e.shiftKey || e.ctrlKey});
+    const pan=e.button!==0 || (!e.altKey&&(gestures?.panning||e.shiftKey||e.ctrlKey));
+    points.set(e.pointerId,{x:e.clientX,y:e.clientY,pan});
   });
   listen(canvas,'pointermove',e=>{
     if(hull.move(e)||gestures?.move(e))return;
@@ -200,7 +203,10 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     if(hull.up(e)||gestures?.release(e))return;
     points.delete(e.pointerId);
     if(!points.size){
-      if(gestures)gestures.cursor();
+      if(gestures){
+        gestures.cursor();
+        if(e.type==='pointerup'&&e.pointerType==='mouse')gestures.move(e);
+      }
       else canvas.style.cursor='grab';
     }
   }
@@ -274,10 +280,16 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     return out.toDataURL('image/jpeg',.93).split(',')[1]
   }
   function closeRig(){rig?.dispose();rig=null}
+  function sculptSnapshot(){
+    if(!model||disposed||lost||rig)throw Error('Sculpt preview unavailable');
+    return snapshotSculpt(model);
+  }
   function sculpt(buffer){
+    if(buffer===null)gestures?.hide();
     if(buffer===null && !model?.sculptBase)return 1;
     if(!model || disposed || lost || rig)throw Error('Sculpt preview unavailable');
     const scale=applySculpt(model,buffer);
+    gestures?.invalidate();
     schedule();
     return scale;
   }
@@ -322,5 +334,5 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     });
     return rig;
   }
-  return {photoHull:data=>hull.set(model,data),load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig,sculpt,frameSculpt,sculptInteraction};
+  return {photoHull:data=>hull.set(model,data),load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig,sculpt,sculptSnapshot,frameSculpt,sculptInteraction};
 }

@@ -12,7 +12,7 @@ PINNED = {
     "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
     "mcp/server.mjs": "77be951010f5728126590b34319d9ce5aef7052dcde4af03bf5f26db6a7c98f7",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "2dc485aa6922dfe03cc76e2a302f9e9e53ef1647b507fc590862d1e41ef62dc1",
+    "static/viewport/index.js": "a57c31752766f2ddac8d2b0f4a03f0dfd0789627f9a0244dbf64b5bc4cfa4645",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
@@ -58,8 +58,8 @@ for folder, names in {
     "launcher_app": "__init__.py README.md updater.py",
     "src/viewport": "ambient.js finish.js model.js rig.js sculpt.js viewer.js photo-hull.js",
     "static": """app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
-        photo-guide.css photo-guide.js photo-zip.js photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js workbench.css workbench.js""",
-    "tests": "__init__.py test_updater.py test_sculpt.py test_sculpt_detail.py test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs",
+        photo-guide.css photo-guide.js photo-zip.js photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js workbench.css workbench.js""",
+    "tests": "__init__.py test_updater.py test_sculpt.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
 ALLOWED = re.compile(
