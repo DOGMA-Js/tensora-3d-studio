@@ -220,9 +220,10 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   }
   onChange();
  }
+ const centered=key=>part?.controls.some(c=>c.key===key&&c.centered);
  function valueFor(key){
   const v=state.values;
-  if(side==='both'){
+  if(side==='both'||centered(key)){
    if(key in v)return v[key];
    return Math.round(((v[key+':pos']||0)+(v[key+':neg']||0))*5)/10;
   }
@@ -230,7 +231,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  function setValue(key,x){
   const v=state.values;
-  if(side==='both'){
+  if(side==='both'||centered(key)){
    delete v[key+':pos'];delete v[key+':neg'];
    if(x)v[key]=x;else delete v[key];
   }else{
@@ -252,12 +253,19 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  function rowValue(row){
   const key=row.dataset.key,input=row.querySelector('input'),value=valueFor(key);
   const mixed=side==='both'&&((key+':pos') in state.values||(key+':neg') in state.values);
-  input.value=value;
-  const readout=mixed?words('좌우 다름','Mixed'):(value>0?'+':'')+value.toFixed(1);
+  const base=Number(input.dataset.base||0);
+  input.value=value+base;
+  const readout=input.hasAttribute('data-base')?(value+base).toFixed(1):
+   mixed?words('좌우 다름','Mixed'):(value>0?'+':'')+value.toFixed(1);
   row.querySelector('output').value=readout;
   input.setAttribute('aria-valuetext',readout+(mixed?'':' mm'));
   row.querySelector('button').disabled=!mixed&&!value;
-  row.style.setProperty('--sc-pct',Math.abs(value)*50/input.max+'%');
+  const length=Number(input.max)-Number(input.min);
+  row.style.setProperty('--sc-pct',Math.abs(value)*100/length+'%');
+  if(input.hasAttribute('data-base')){
+   row.style.setProperty('--sc-start',Math.min(base,base+value)*100/length+'%');
+   input.style.backgroundPosition=(base*100/length)+'% center, center, center';
+  }
   row.classList.toggle('sc-negative',value<0);
  }
  function renderRows(){
@@ -273,13 +281,17 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    row.className='sc-row';row.dataset.key=c.key;
    row.innerHTML='<label></label><output></output><small>mm</small><button>'+glyph('reset')+'</button><input type="range" step="0.1">';
    const input=row.querySelector('input'),reset=row.querySelector('button'),text=row.querySelector('label');
-   input.min=-c.limit;input.max=c.limit;input.id=id;
+   input.min=c.baseMm==null?-c.limit:0;input.max=c.limit;input.id=id;
+   if(c.baseMm!=null){
+    input.dataset.base=c.baseMm;
+    row.title=words('가운데 골의 깊이입니다. 좌우를 함께 조절합니다.','Midline depth. Both sides move together.');
+   }
    text.textContent=label(c);text.htmlFor=id;row.querySelector('output').htmlFor.add(id);
    reset.title=t('{0} 초기화',label(c));reset.setAttribute('aria-label',reset.title);
    let before=null;
    row.onpointerdown=input.onfocus=()=>{pin=true;focusRow(c.key)};
    input.oninput=()=>{
-    before??=snapshot();setValue(c.key,input.valueAsNumber);rowValue(row);showMarks();schedule();
+    before??=snapshot();setValue(c.key,Math.round((input.valueAsNumber-(c.baseMm??0))*10)/10);rowValue(row);showMarks();schedule();
    };
    input.onchange=input.onblur=()=>{if(before)remember(before);before=null};
    reset.onclick=()=>{change(()=>setValue(c.key,0));rowValue(row);showMarks()};
@@ -382,7 +394,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   renderGroups();updateTool();focusRow(activeKey,true);
   if(previousArea!==area)onChange();
   if(start&&control()){
-   drag={before:snapshot(),key:activeKey,limit:control().limit,value:valueFor(activeKey),x,changed:false};
+   drag={before:snapshot(),key:activeKey,limit:control().limit,base:control().baseMm,value:valueFor(activeKey),x,changed:false};
    status();
   }
  }
@@ -397,7 +409,8 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   if(Math.hypot(dx,dy)>=2||d.changed){
    const signedX=/(Width|Spread|Spacing|Radius|Size|Out|Slant|WidthUpper)$/i.test(d.key)&&d.x<-.001?-dx:dx;
    const movement=Math.abs(dx)>Math.abs(dy)?signedX:-dy;
-   const v=Math.round(clamp(d.value+movement*d.limit/95,-d.limit,d.limit)*10)/10;
+   const lo=d.base==null?-d.limit:-d.base,hi=d.limit-(d.base??0);
+   const v=Math.round(clamp(d.value+movement*d.limit/95,lo,hi)*10)/10;
    if(valueFor(d.key)!==v){
     d.changed=true;setValue(d.key,v);
     const row=byId('shape-'+d.key)?.parentElement;

@@ -49,7 +49,7 @@ REQUIRED = set("""
 """.split()).union(PINNED).union(BINARIES)
 for folder, names in {
     "docs": "mesh-editing.md head-prompt.ko.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
-    "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
+    "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py glute.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py sculpt_detail.py photo_hull.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py surface_detail.py toe_caps.py t_face.py""",

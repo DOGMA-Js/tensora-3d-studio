@@ -16,8 +16,10 @@ from scipy.spatial.transform import Rotation
 
 if __package__:
     from .runtime import BODY as MODEL
+    from . import glute
 else:
     from runtime import BODY as MODEL
+    import glute
 
 cv2.setNumThreads(3)
 
@@ -453,6 +455,13 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         if detailed is not v:
             v=detailed
             n=normals(v,tri)
+    # Fit the posterior fold only after the silhouette solve. Camera positions
+    # and UV chart selection still refer to the pre-sculpted source.
+    folded=glute.automatic(v,tri)
+    if folded is not v:
+        if chart_normals is None:chart_normals=n
+        v=folded
+        n=normals(v,tri)
     v[:,1] -= v[:,1].min()
     with (job/"model.obj").open("w",encoding="ascii",newline="\n") as f:
         f.write("# TENSORA 3D Studio by CHIEFLEE - body, Y up, metres\n")
@@ -515,6 +524,8 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         f.write(data)
     stats = dict(vertices=int(len(v)),triangles=int(len(tri)),textured=True,
                  note="정면 색상을 투영했습니다. 머리카락·옷은 별도 형상이 아니며 뒷면과 실측 크기는 추정값입니다.")
+    if folded is not None and glute.supported(v,tri):
+        stats['gluteCleftMm']=glute.neutral(v*1000)
     if multi is not None:
         stats['note']=multi.note()
         if multi.head is not None:

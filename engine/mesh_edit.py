@@ -7,7 +7,7 @@ from PIL import Image
 from scipy.sparse import coo_matrix
 from .rig import Pack, correspondence, require
 from .runtime import BODY, HEAD
-from . import sculpt_detail, photo_hull
+from . import sculpt_detail, photo_hull, glute
 
 FACE = {'noseProjection':5, 'noseWidth':4, 'lipProjection':3, 'lipWidth':4,
         'lipFullness':2, 'chinLength':6, 'chinProjection':5, 'jawWidth':5,
@@ -100,6 +100,9 @@ def sculpt(vertices,tri,g,mode,values,*,manual_ref=None):
             step*=.5
         else:raise ValueError('Unsafe triangle displacement.')
     else:out=vertices.copy()
+    if manual_ref is not None and mode=='body' and handles.get('gluteCleft'):
+        out,applied=glute.adjust(out,tri,handles['gluteCleft'])
+        step=min(step,applied)
     require(np.isfinite(out).all())
     movement=np.linalg.norm((out-vertices)*1000,axis=1)
     return out,dict(moved=int(np.sum(movement>.0001)),maxShiftMm=round(float(movement.max()),4),scale=step)

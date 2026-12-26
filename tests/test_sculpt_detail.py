@@ -20,7 +20,9 @@ class DetailTests(unittest.TestCase):
             self.assertTrue(0<count<=len(rows))
             for key,_,_,limit,*_ in rows:
                 for side in ('',':pos',':neg'):
-                    mesh_edit.validate_manual({key+side:-limit},'body')
+                    if key=='gluteCleft' and side:
+                        with self.assertRaises(ValueError):mesh_edit.validate_manual({key+side:-limit},'body')
+                    else:mesh_edit.validate_manual({key+side:-limit},'body')
                 if area=='body':
                     with self.assertRaises(ValueError):mesh_edit.validate_manual({key:limit},'face')
                 if key not in mesh_edit.LIMITS:
@@ -65,3 +67,41 @@ class DetailTests(unittest.TestCase):
                 mirrored=apply(tool,mirror=True).reshape(*x.shape,3)
                 np.testing.assert_allclose(mirrored,mirrored[:,::-1]*[-1.,1.,1.],atol=1e-9)
         self.assertGreater(np.count_nonzero(apply('inflate',radius=22)),np.count_nonzero(apply('inflate',radius=9)))
+
+
+class GlutealFoldTests(unittest.TestCase):
+    def test_excludes_other_meshes(self):
+        from engine import glute
+        vertices=np.zeros((10,3))
+        faces=np.array([[0,1,2]])
+        self.assertIs(vertices,glute.automatic(vertices,faces))
+        with self.assertRaises(ValueError):glute.adjust(vertices,faces,8)
+        for payload in ({'gluteCleft':41},{'gluteCleft:neg':4},{'gluteCleft':True}):
+            with self.assertRaises(ValueError):detail.validate(payload,'body')
+
+    @unittest.skipUnless(mesh_edit.BODY.is_file(),'requires the local GNM Body v4 template')
+    def test_default_and_manual_depth(self):
+        from engine import glute
+        with np.load(mesh_edit.BODY,allow_pickle=False) as ref:
+            v=ref['template_vertex_positions'].astype('f8')
+            tri=ref['triangles']
+        for scale in (.80,1.,1.12):
+            base=v*[scale,1.,scale]
+            untouched=base.copy()
+            fitted=glute.automatic(base,tri)
+            np.testing.assert_array_equal(base,untouched)
+            self.assertAlmostEqual(glute.depth(fitted*1000),glute.default_depth(base*1000),places=3)
+            self.assertIs(glute.automatic(fitted,tri),fitted)
+            deep,step=glute.adjust(fitted,tri,40.)
+            self.assertEqual(step,1.)
+            self.assertAlmostEqual(glute.depth(deep*1000),glute.capacity(base*1000),places=3)
+            flat,step=glute.adjust(deep,tri,-40.)
+            self.assertEqual(step,1.)
+            self.assertAlmostEqual(glute.depth(flat*1000),0.,places=3)
+            fixed=(abs(base[:,0])>.15)|(base[:,1]>.99)|(base[:,1]<.69)|(base[:,2]>0)
+            np.testing.assert_array_equal(deep[fixed],base[fixed])
+            normals=mesh_edit.normals(base,tri)
+            moved=(base!=deep).any(axis=1)[tri].any(axis=1)
+            for shape in [fitted,deep,flat]:
+                changed=mesh_edit.normals(shape,tri)
+                self.assertTrue(((changed*normals).sum(axis=1)[moved]>0).all())

@@ -1,0 +1,107 @@
+"""Native GNM Body v4 posterior midline. Units are mm, +Z faces forward."""
+import numpy as np
+
+# Rows run from the sacrum to the lower fold. Column pairs stay on their
+# original sides. These are native vertices, never UV-split GLB offsets.
+ROWS = np.array([
+    [3368, 3369,13024,3532,13147],
+    [3370, 3371,13025,3535,13150],
+    [3372, 3373,13026,3538,13153],
+    [3374, 3375,13027,3540,13155],
+    [3376, 3377,13028,3543,13158],
+    [3378, 3379,13029,3546,13161],
+    [3380, 3381,13030,3549,13164],
+    [3382, 3383,13031,3552,13167],
+    [19312,3934,13546,3935,13547],
+    [19313,4000,13605,4001,13606],
+])
+FALLOFF = np.array([.012,.064,.21,.46,.74,.935,1.,.91,.51,.065])
+PEAK = 6
+MAX_MM = 40
+
+def depth(v):
+    c,a,b = ROWS[PEAK,:3]
+    return float(v[c,2]-.5*(v[a,2]+v[b,2]))
+
+def capacity(v):
+    # Lateral anchors on the unchanged third ring stay stable on re-edit.
+    span=float(v[3550,0]-v[13165,0])
+    return round(float(np.clip(.365*span,18.,MAX_MM)),1)
+
+def offset(v, amount):
+    delta=np.zeros_like(v,dtype=float)
+    c,a,b,l,r=ROWS.T
+    amount=float(amount)
+    d=amount*FALLOFF
+    delta[c,2]=1.115*d
+    for sign,inner,outer in ((1,a,l),(-1,b,r)):
+        space=sign*(v[inner,0]-v[c,0])
+        pinch=np.minimum(.233*d,np.maximum(0.,space*.59))
+        delta[inner,0]=-sign*pinch
+        delta[outer,0]=-sign*.163*d
+        delta[inner,2]=.115*d
+        delta[outer,2]=-.059*d
+    # Round the transition from the two lips into the lower gluteal mass.
+    x,y,z=(v-(v[3550]+v[13165])*.5).T
+    scale=np.clip((v[3550,0]-v[13165,0])/99.,.7,1.4)
+    u=np.abs(x)/scale
+    shape=np.clip(1.-((u-60)/52)**2-((y/scale+11)/85)**2,0.,1.)**2
+    shape*=np.clip((65-z/scale)/40,0.,1.)
+    shape[np.r_[c,a,b]]=0.
+    delta[:,2]-=.165*amount*shape
+    return delta
+
+def supported(v,tri):
+    # Only the native Body v4 surface has this posterior edge chain.
+    if v.shape!=(37105,3) or tri.shape!=(74000,3):return False
+    c,a,b,l,r=ROWS.T
+    if not np.all((v[a,0]>v[c,0]) & (v[b,0]<v[c,0])):return False
+    near=tri[np.isin(tri,c).any(axis=1)]
+    return all(np.any((near==i).any(1)&(near==j).any(1)) for i,j in zip(c[:-1],c[1:]))
+
+def neutral(v):
+    return round(float(np.clip(depth(v),0.,capacity(v))),1)
+
+def default_depth(v):
+    return round(.86*capacity(v),1)
+
+def adjust(v,tri,amount=None):
+    """Apply the fitted default or a manual delta. Input and output are metres."""
+    source=v.astype(float)*1000.
+    if not supported(source,tri):
+        if amount is None:return v,1.
+        raise ValueError('Unsupported body topology.')
+    current=depth(source)
+    if amount is None:
+        goal=default_depth(source)
+        if current>=goal-.001:return v,1.
+    else:
+        goal=float(np.clip(neutral(source)+amount,0.,capacity(source)))
+    move=offset(source,goal-current)
+    touched=np.any(move!=0,axis=1)
+    region=tri[touched[tri].any(1)]
+    def area(pos):
+        a,b,c=pos[region].transpose(1,0,2)
+        return np.cross(b-a,c-a)
+    old=area(source)
+    sq=(old*old).sum(1)
+    # Check a continuous path. Returning from a deep fold to a shallow one
+    # contracts stretched triangles, so check intermediate normals as well.
+    for step in (1.,.85,.7,.55,.4,.25):
+        prev=old
+        for t in np.linspace(.25,1.,4)*step:
+            out=source+move*t
+            new=area(out)
+            if (not np.all((prev*new).sum(1)>.18*(prev*prev).sum(1))
+                or not np.all((old*new).sum(1)>0)
+                or not np.all((new*new).sum(1)>.025*sq)):break
+            prev=new
+        else:
+            result=v.copy()
+            result[touched]=out[touched]/1000.
+            return result,step
+    if amount is None:return v,0.
+    raise ValueError('Unsafe posterior surface displacement.')
+
+def automatic(v,tri):
+    return adjust(v,tri)[0]
