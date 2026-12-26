@@ -169,13 +169,19 @@ function flipText(host,text,motion,repeat=false){
  if(!motion){host.textContent=text;return}
  const old=Array.from(last),letters=Array.from(text);
  const numeric=host.classList.contains('meshDigits');
+ let lag=0;
  const nodes=letters.map((ch,i)=>{
   const glyph=document.createElement('span');
   const prev=old[i+(numeric?old.length-letters.length:0)]||'';
   glyph.className='meshFlap';glyph.dataset.next=ch;
   if((repeat||ch!==prev)&&ch!==' '){
    glyph.classList.add('flip');
-   glyph.style.setProperty('--lag',(numeric?0:Math.min(i*23,320))+'ms');
+   glyph.style.setProperty('--lag',lag+'ms');
+   // Vary only the caption. The numeric counter retains its original timing.
+   if(!numeric){
+    glyph.style.setProperty('--turn',(90+Math.floor(Math.random()*41))+'ms');
+    lag=Math.min(270,lag+6+Math.floor(Math.random()*20));
+   }
    const outgoing=document.createElement('span');
    outgoing.dataset.prev=prev;
    glyph.append(outgoing);
@@ -200,22 +206,7 @@ function installMeshMeter(){
  const draw=goldCurrent(canvas);
  bar.setAttribute('aria-labelledby','progressLabel');
  let visible=true,frame=0,value=0,target=-1,from=0,start=0,duration=0;
- let lastDraw=0,lastFlap=0,lastPhase=0,caption='',alternate=false;
- const symbols=Array.from('◇#∑+×∆≡∗@∴/∞');
- let letters=[],lit=null,pass=0,step=96;
- // Keep the original glyph in its layout cell. Only one symbol can be
- // visible, and its lifetime is tied to the current caption and frame loop.
- function sweep(elapsed){
-  const index=Math.floor((elapsed-430)/step);
-  const next=letters[index]||null;
-  if(next===lit)return;
-  if(lit)lit.removeAttribute('data-symbol');
-  lit=next;
-  if(lit){
-   lit.classList.remove('flip');
-   lit.dataset.symbol=symbols[(index+pass*5)%symbols.length];
-  }
- }
+ let lastDraw=0,lastFlap=0,lastPhase=0,hold=0,caption='',alternate=false;
  function number(n,motion){
   const text=String(n);
   readout.dataset.value=text;
@@ -224,15 +215,11 @@ function installMeshMeter(){
  function status(motion,repeat){
   const generating=t('메시 생성 중');
   const text=alternate||!caption||caption.length>42?generating:caption;
-  sweep(-1);
-  flipText(phase,text,motion,repeat||motion&&!phase.childElementCount);
-  letters=motion?Array.from(phase.children).filter(g=>/[^\s\p{P}]/u.test(g.dataset.next)):[];
-  step=Math.min(96,Math.max(52,Math.floor(1080/Math.max(1,letters.length))));
-  if(motion)pass++;
+  if(motion)hold=1080+Math.floor(Math.random()*521);
+  flipText(phase,text,motion,repeat);
  }
  function stop(){
   if(frame)cancelAnimationFrame(frame);
-  sweep(-1);
   frame=0;meter.classList.remove('moving');
  }
  function tick(now){
@@ -245,10 +232,7 @@ function installMeshMeter(){
     const amount=t===1?target:Math.floor(value);
     if(Number(readout.dataset.value)!==amount){number(amount,true);lastFlap=now}
    }
-   if(now-lastPhase>=Math.max(1850,850+letters.length*step)){
-    lastPhase=now;alternate=!alternate;status(true,true);
-   }
-   sweep(now-lastPhase);
+   if(now-lastPhase>=hold){lastPhase=now;alternate=!alternate;status(true,true)}
    draw(now,value);
   }
   frame=requestAnimationFrame(tick);
@@ -268,7 +252,7 @@ function installMeshMeter(){
   const next=Math.max(0,Math.min(100,Math.floor(bar.value)));
   const animate=visible&&!document.hidden&&!offline&&enabled()&&profile('generate').effect!=='none'&&next<100;
   const text=offline?by('connected').textContent:label.textContent;
-  if(fresh||text!==caption||!animate||!frame){
+  if(fresh||text!==caption||!animate){
    lastPhase=now;alternate=false;caption=text;status(animate,false);
   }
   if(!animate){

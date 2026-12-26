@@ -110,12 +110,6 @@ body>main{position:relative;display:grid;grid-template-columns:var(--rail) minma
 .meshFlap>span{position:absolute;inset:0;display:none;perspective:90px}
 .meshFlap>span:before,.meshFlap>span:after{content:attr(data-prev);opacity:0}
 .meshDigits .meshFlap{width:.64em;text-align:center;justify-content:center}
-.meshStage .meshFlap[data-symbol]{visibility:hidden}
-#meshMeter.moving .meshStage .meshFlap[data-symbol]:after{
- content:attr(data-symbol);visibility:visible;position:absolute;inset:0;display:grid;place-content:center;
- clip-path:none;animation:none;color:var(--ink);font:700 .94em/1 Manrope,"Segoe UI Symbol",sans-serif;
- letter-spacing:0;text-shadow:0 0 6px color-mix(in srgb,var(--hi) 45%,transparent);
-}
 #meshMeter.moving .meshFlap.flip>span{display:grid}
 #meshMeter.moving .meshFlap.flip:before{animation:meshTopIn var(--turn) linear var(--lag) both}
 #meshMeter.moving .meshFlap.flip:after{animation:meshUnfold var(--turn) ease-out var(--lag) both}
