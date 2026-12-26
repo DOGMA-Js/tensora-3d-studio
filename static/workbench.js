@@ -3,11 +3,9 @@ const one=(selector)=>document.querySelector(selector);
 const all=(selector,root=document)=>Array.from(root.querySelectorAll(selector));
 const t=(key)=>window.GNM_LANG?.t(key)??key;
 const futureTools={
- 'sculpt-face':['얼굴 조형','얼굴 조형 도구는 준비 중입니다. 현재는 모델 생성과 리깅 작업을 이용할 수 있습니다.'],
- 'sculpt-body':['신체 조형','신체 조형 도구는 준비 중입니다. 현재는 모델 생성과 리깅 작업을 이용할 수 있습니다.'],
  'hair':['헤어 디자인','헤어 디자인 도구는 준비 중입니다. 현재는 모델 생성과 리깅 작업을 이용할 수 있습니다.']
 };
-const toolTargets={generate:'#meshTab',rig:'#rigToggle',review:'#reviewOpen',export:'#save'};
+const toolTargets={generate:'#meshTab','sculpt-face':'#sculptTab','sculpt-body':'#sculptTab',rig:'#rigToggle',review:'#reviewOpen',export:'#save'};
 function init(){
  const menubar=one('.wb-menubar');
  if(!menubar)return;
@@ -18,7 +16,7 @@ function init(){
  let pendingHover=null,hoverTimer=null,suppressFocus=false,pointerType='',triggerPointer='',touchMenu=false;
  const canHover=()=>window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches??true;
  const targetFor=(b)=>{try{return one(b.dataset.wbAction)}catch{return null}};
- function unavailable(el){return !el||el.disabled||el.hidden||el.getAttribute('aria-disabled')==='true'||(['addPhotos','addZip'].includes(el.id)&&one('#rigToggle')?.getAttribute('aria-pressed')==='true')}
+ function unavailable(el){return !el||el.disabled||el.hidden||el.getAttribute('aria-disabled')==='true'||(['addPhotos','addZip'].includes(el.id)&&['#rigToggle','#sculptTab'].some(s=>one(s)?.getAttribute('aria-pressed')==='true'))}
  function syncActions(){
   for(const b of all('[data-wb-action]',menubar)){
    const disabled=unavailable(targetFor(b));
@@ -137,7 +135,7 @@ function init(){
   const b=e.target.closest('[data-wb-action]');
   if(!b||!menu||!submenu?.sub.contains(b)||b.disabled)return;
   const target=targetFor(b);close(true);
-  if(['past','reset','meshTab','rigToggle','addPhotos','addZip'].includes(target?.id)){if(preview)closePreview();if(target.id!=='past')showInspector(true)}
+  if(['past','reset','meshTab','rigToggle','sculptTab','addPhotos','addZip'].includes(target?.id)){if(preview)closePreview();if(target.id!=='past')showInspector(true)}
   proxy(target,b.dataset.wbMotion!==undefined);
  });
  document.addEventListener('click',e=>{if(menu&&!menubar.contains(e.target))close()});
@@ -196,7 +194,20 @@ function init(){
  one('#futureReturn')?.addEventListener('click',()=>{closePreview();proxy(one('#meshTab'));one('[data-wb-tool="generate"]')?.focus()});
  for(const b of tools)b.addEventListener('click',()=>{
   const tool=b.dataset.wbTool;
-  if(futureTools[tool]){showInspector(true);openPreview(tool);return}
+  if(futureTools[tool]){
+   if(one('#sculptTab')?.getAttribute('aria-pressed')==='true'){
+    one('#meshTab').click();
+    if(one('#sculptTab').getAttribute('aria-pressed')==='true')return;
+   }
+   showInspector(true);openPreview(tool);return
+  }
+  if(tool==='sculpt-face'||tool==='sculpt-body'){
+   const tab=one('#sculptTab');
+   if(unavailable(tab))return;
+   closePreview();showInspector(true);
+   tab.dataset.requestArea=tool==='sculpt-face'?'face':'body';
+   tab.click();delete tab.dataset.requestArea;return;
+  }
   if(tool==='compare'){
    const box=one('#compareBox');
    if(box&&!box.hidden){box.scrollIntoView({block:'nearest',inline:'nearest'});(one('#compareBox button.selected')||one('#compareBox button'))?.focus()}
@@ -206,30 +217,36 @@ function init(){
   if(toolTargets[tool])proxy(one(toolTargets[tool]));
  });
  // Original tabs can still be activated through keyboard, menu or application code.
- for(const selector of ['#meshTab','#rigToggle'])one(selector)?.addEventListener('click',()=>{if(preview)closePreview();showInspector(true)});
+ for(const selector of ['#meshTab','#sculptTab','#rigToggle'])one(selector)?.addEventListener('click',()=>{if(preview)closePreview();showInspector(true)});
  const put=(selector,value)=>{const el=one(selector);if(el&&el.textContent!==value)el.textContent=value};
  function update(){
   syncActions();
   const rig=one('#rigToggle'),compare=one('#compareBox');
-  const real=rig?.getAttribute('aria-pressed')==='true'?'rig':'generate';
+  const sculpt=one('#sculptTab');
+  const real=sculpt?.getAttribute('aria-pressed')==='true'
+   ?(sculpt.dataset.sculptArea==='body'?'sculpt-body':'sculpt-face')
+   :rig?.getAttribute('aria-pressed')==='true'?'rig':'generate';
   const current=preview||real;
   if(document.body.dataset.wbTool!==current)document.body.dataset.wbTool=current;
   for(const b of tools){
    const tool=b.dataset.wbTool,active=current===tool;
    if(b.getAttribute('aria-pressed')!==String(active))b.setAttribute('aria-pressed',String(active));
-   const disabled=tool==='compare'?(!compare||compare.hidden):toolTargets[tool]?unavailable(one(toolTargets[tool])):false;
+   const disabled=tool==='compare'?(!compare||compare.hidden):
+    tool==='sculpt-body'&&sculpt?.dataset.meshMode!=='body'?true:
+    toolTargets[tool]?unavailable(one(toolTargets[tool])):false;
    if(b.disabled!==disabled)b.disabled=disabled;
   }
   if(preview){put('#futureTitle',t(futureTools[preview][0]));put('#futureDescription',t(futureTools[preview][1]))}
   put('#wbConnection',one('#connected')?.textContent||'');
   put('#wbGeometry',one('#titleplate')?.hidden?'':one('#dimensions')?.textContent||'');
-  put('#wbMode',preview?t(futureTools[preview][0]):real==='rig'?(one('#rigTabLabel')?.textContent||t('부위 · 리깅')):t('메시 생성'));
+  put('#wbMode',preview?t(futureTools[preview][0]):real==='rig'?(one('#rigTabLabel')?.textContent||t('부위 · 리깅')):
+   t(real==='sculpt-body'?'신체 조형':real==='sculpt-face'?'얼굴 조형':'메시 생성'));
  }
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(()=>{scheduled=false;update()})}}
  const observer=new MutationObserver(schedule);
  // Observe the original controls only, never our own mirrors or chrome.
  const originals=new Set([one('#meshTab'),one('#rigToggle'),one('#compareBox'),one('#connected'),one('#dimensions'),one('#titleplate'),one('#rigTabLabel'),...Object.values(toolTargets).map(one),...all('[data-wb-action]',menubar).map(targetFor)].filter(Boolean));
- for(const el of originals)observer.observe(el,{attributes:true,attributeFilter:['disabled','hidden','aria-pressed','aria-disabled'],childList:true,characterData:true,subtree:true});
+ for(const el of originals)observer.observe(el,{attributes:true,attributeFilter:['disabled','hidden','aria-pressed','aria-disabled','data-sculpt-area','data-mesh-mode'],childList:true,characterData:true,subtree:true});
  window.addEventListener('gnm:language',schedule);
  update();
 }

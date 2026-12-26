@@ -200,29 +200,9 @@ class Review:
         try:
             with tempfile.TemporaryDirectory(dir=pipe.JOBS,prefix='.edit-') as tmp:
                 folder=Path(tmp)/'copy'
-                folder.mkdir()
-                # Only copy normalized inputs required by the Studio history viewer.
-                # The protocol cannot pass a path, photo, mesh, code or a target job ID.
-                for name in pipe.ALLOWED:
-                    if not name.endswith('.png'):continue
-                    original=pipe.file_for(r['id'],name)
-                    if original is None:continue
-                    dst=folder/original.relative_to(pipe.JOBS/r['id'])
-                    dst.parent.mkdir(exist_ok=True)
-                    shutil.copyfile(original,dst)
-                require((folder/'front.png').is_file())
-                shutil.copyfile(src,folder/'base.glb')
-                require(digest(folder/'base.glb')==a['model'])
-                info=mesh_edit.write_copy(folder/'base.glb',folder,r['mode'],d['changes'])
-                key=secrets.token_hex(16)
-                stats=dict(r['stats'])
-                (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
-                new={k:r[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
-                                      'profileSide','settings','chest','skinFill','auto') if k in r}
                 revision=a['revision']+1
-                new.update(id=key,created=time.time(),status='done',progress=100,stats=stats,compare=True,
-                           editOf=r['id'],editInfo=dict(changes=d['changes'],revision=revision,**info))
-                (folder/'state.json').write_text(json.dumps(new,ensure_ascii=False),encoding='utf8')
+                new,info=pipe.stage_revision(folder,r,d['changes'],revision,a['model'])
+                key=new['id']
                 model_hash=digest(folder/'model.glb')
                 with self.lock,pipe.LOCK:
                     self.expire()

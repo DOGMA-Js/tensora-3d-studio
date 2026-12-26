@@ -41,7 +41,8 @@ function fixture(width=1440,height=900,hover=true){
  const fileBack=el('fileBack',{wbBack:''},fp),viewBack=el('viewBack',{wbBack:''},vp);fileBack.hidden=viewBack.hidden=true;
  const saveItem=el('saveItem',{wbAction:'#save'},fp),pastItem=el('pastItem',{wbAction:'#past'},fp);
  const fitItem=el('fitItem',{wbAction:'#fit'},vp);
- const tool={};for(const k of ['generate','rig','hair','compare','review','export'])tool[k]=el(k,{wbTool:k},body);
+ const tool={};for(const k of ['generate','sculpt-face','sculpt-body','rig','hair','compare','review','export'])tool[k]=el(k,{wbTool:k},body);
+ const sculpt=el('sculptTab',{meshMode:''},body);sculpt.disabled=true;
  const mesh=el('meshTab',{},body),rig=el('rigToggle',{},body);mesh.setAttribute('aria-pressed','true');rig.setAttribute('aria-pressed','false');rig.disabled=true;
  const future=el('futurePane',{},body);future.hidden=true;el('futureTitle',{},future);el('futureDescription',{},future);el('futureReturn',{},future);
  const compare=el('compareBox',{},body);compare.hidden=true;el('compareSelected',{},compare);
@@ -129,6 +130,22 @@ test('future pane is a placeholder; original rig state, footer and disabled cont
  f.rig.disabled=true;f.rig.setAttribute('aria-pressed','false');await f.tick();assert.equal(f.body.dataset.wbTool,'generate');assert.equal(f.tool.rig.disabled,true);
 });
 
+test('sculpt tools select the requested area and disable body mode on portraits',async()=>{
+ const f=fixture(),tab=f.by('sculptTab'),face=f.tool['sculpt-face'],body=f.tool['sculpt-body'];
+ assert.ok(face.disabled&&body.disabled);
+ tab.disabled=false;tab.dataset.meshMode='face';await f.tick();
+ assert.equal(face.disabled,false);assert.equal(body.disabled,true);
+ tab.addEventListener('click',()=>{
+  tab.dataset.sculptArea=tab.dataset.requestArea;tab.setAttribute('aria-pressed','true');
+ });
+ face.click();await f.tick();
+ assert.equal(f.body.dataset.wbTool,'sculpt-face');assert.equal(face.getAttribute('aria-pressed'),'true');
+ tab.dataset.meshMode='body';await f.tick();
+ body.click();await f.tick();
+ assert.equal(f.body.dataset.wbTool,'sculpt-body');assert.equal(tab.dataset.requestArea,undefined);
+ assert.equal(body.getAttribute('aria-pressed'),'true');assert.equal(face.getAttribute('aria-pressed'),'false');
+});
+
 // User-facing navigation language is independent of the structural menu terms.
 test('global menu labels use Main menu / 전체 메뉴 and an accessible return action',()=>{
  const html=readFileSync(new URL('../static/index.html',import.meta.url),'utf8');
@@ -141,8 +158,9 @@ test('global menu labels use Main menu / 전체 메뉴 and an accessible return 
  assert.equal(back.length,4);
  assert.deepEqual([...menu.matchAll(/class="wb-menu-category"[^>]+><i[^>]+><\/i><span>([^<]+)<\/span>/g)].map(x=>x[1]),['파일','편집','보기','설정']);
  const actions=[...menu.matchAll(/data-wb-action="([^"]+)"/g)].map(m=>m[1]);
- assert.equal(actions.length,26);
- assert.equal(new Set(actions).size,25);
+ assert.equal(actions.length,27);
+ assert.equal(new Set(actions).size,26);
+ assert.equal(actions.filter(id=>id==='#sculptTab').length,1);
  assert.equal(actions.filter(id=>id==='#conn').length,2);
  assert.match(menu,/data-wb-action="#conn" data-wb-motion>.*?<span>애니메이션<\/span>/);
  assert.match(i18n,/"전체 메뉴":\["Main menu", "メインメニュー", "主菜单"\]/);

@@ -343,6 +343,38 @@ def file_for(key,name):
         else:return
         if _local(path):return path
 
+def stage_revision(folder, record, changes, revision, source_hash, *, manual=False):
+    """Prepare an unpublished mesh copy. The caller rechecks ownership before commit."""
+    from engine import mesh_edit
+    key=record['id']
+    root=(SAMPLES if key in ('face','body') else JOBS)/key
+    folder.mkdir()
+    for name in REUSE_PNG_SLOTS:
+        original=file_for(key,name)
+        if original is None:continue
+        dst=folder/original.relative_to(root)
+        dst.parent.mkdir(exist_ok=True)
+        shutil.copyfile(original,dst)
+    source=file_for(key,'model.glb')
+    if not source or not (folder/'front.png').is_file():
+        raise InputError('원본 메시와 입력 사진을 확인해 주세요.')
+    base=folder/'base.glb'
+    shutil.copyfile(source,base)
+    with base.open('rb') as stream:
+        if hashlib.file_digest(stream,'sha256').hexdigest()!=source_hash:
+            raise Busy('원본이 변경되었습니다. 작업 기록에서 다시 열어 주세요.')
+    info=mesh_edit.write_copy(base,folder,record['mode'],changes,manual=manual)
+    stats=dict(record['stats'])
+    (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
+    new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
+                               'profileSide','settings','chest','skinFill','auto','photoPreset','skinGradient',
+                               'handTexture','footTexture','limbShape') if k in record}
+    new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
+               compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
+    if manual:new['editInfo']['manual']=True
+    (folder/'state.json').write_text(json.dumps(new,ensure_ascii=False),encoding='utf8')
+    return new,info
+
 def _reuse_fit(source,head,signature):
     # An older job may have been moved or replaced since restore().
     names=("fit.json","manifest.json","geometry.npz","source.png")

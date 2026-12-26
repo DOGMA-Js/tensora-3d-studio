@@ -1,11 +1,13 @@
 """Bounded edits on native GNM vertex IDs. Preserve the original UV and index buffers."""
 import io
+import struct
 from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy.sparse import coo_matrix
 from .rig import Pack, correspondence, require
 from .runtime import BODY, HEAD
+from . import sculpt_detail
 
 FACE = {'noseProjection':5, 'noseWidth':4, 'lipProjection':3, 'lipWidth':4,
         'lipFullness':2, 'chinLength':6, 'chinProjection':5, 'jawWidth':5,
@@ -14,6 +16,12 @@ TORSO = {'shoulderWidth':12,'waistWidth':12,'hipWidth':10,'chestDepth':10,
          'upperArmRadius':5,'thighRadius':7,'calfRadius':5}
 FINISH = {'smoothFace':100,'smoothBody':100,'shadowLift':25,'brightness':15}
 LIMITS = {**FACE, **TORSO, **FINISH}
+HEAD_SHAPE = {'headWidth':8, 'crownHeight':10, 'backDepth':10, 'foreheadProjection':5}
+MANUAL = sculpt_detail.LIMITS
+
+def validate_manual(values,mode):
+    """Local, geometry-only controls. Keep the AI edit protocol independent."""
+    sculpt_detail.validate(values,mode)
 
 def validate_edits(values, mode):
     require(type(values) is dict and 0<len(values)<=10, 'Choose 1–10 adjustments.')
@@ -33,10 +41,53 @@ def normals(v,tri):
     a,b,c=v[tri].transpose(1,0,2)
     return np.cross(b-a,c-a)
 
-def sculpt(vertices,tri,g,mode,values):
+def vertex_normals(v,tri,areas):
+    normal=np.zeros_like(v)
+    for i in range(3):np.add.at(normal,tri[:,i],areas)
+    normal/=np.maximum(np.linalg.norm(normal,axis=1,keepdims=True),1e-10)
+    return normal
+
+def sculpt(vertices,tri,g,mode,values,*,manual_ref=None):
     # Positions are in metres. Use the subject's own lip, brow and ear anchors
     # rather than using a fixed height in the studio camera.
     v=vertices.astype('f8')*1000
+    edge=np.concatenate([tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]])
+    adj=coo_matrix((np.ones(len(edge)),(edge[:,0],edge[:,1])),shape=(len(v),len(v))).tocsr()
+    adj=adj+adj.T
+    count=np.asarray(adj.sum(axis=1)).clip(1)
+    def avg(data):return (adj@data)/count
+    areas=normals(v,tri)
+    if manual_ref is not None:
+        normal=vertex_normals(v,tri,areas)
+        delta=sculpt_detail.displace(v,g,mode,manual_ref,values,normal,avg)
+    else:
+        delta=_review_delta(v,tri,g,mode,values,areas,avg)
+    # Bound the displacement gradient per edge to avoid a crease at a mask seam.
+    for _ in range(2):delta=.8*delta+.2*avg(delta)
+    if manual_ref is not None:
+        # Neighbour smoothing must not bleed past a deliberately fixed half.
+        handles=values.get('values',values)
+        if handles and not values.get('strokes'):
+            if all(k.endswith(':pos') for k in handles):delta[v[:,0]<=0]=0
+            if all(k.endswith(':neg') for k in handles):delta[v[:,0]>=0]=0
+    delta[np.linalg.norm(delta,axis=1)<.002]=0
+    before=np.einsum('ij,ij->i',areas,areas)
+    # Backtrack the edit if a triangle in a thin region would turn inside out.
+    step=1.
+    if np.any(delta):
+        for _ in range(9):
+            out=((v+step*delta)/1000).astype('<f4')
+            after=normals(out.astype(float)*1000,tri)
+            dot=np.einsum('ij,ij->i',areas,after)
+            if np.all(dot[before>1e-9]>.15*before[before>1e-9]):break
+            step*=.5
+        else:raise ValueError('Unsafe triangle displacement.')
+    else:out=vertices.copy()
+    require(np.isfinite(out).all())
+    movement=np.linalg.norm((out-vertices)*1000,axis=1)
+    return out,dict(moved=int(np.sum(movement>.0001)),maxShiftMm=round(float(movement.max()),4),scale=step)
+
+def _review_delta(v,tri,g,mode,values,areas,avg):
     x,y,z=v.T
     ax=np.abs(x)
     sx=np.tanh(x/12)
@@ -53,6 +104,21 @@ def sculpt(vertices,tri,g,mode,values):
     def around(center,w,h,d):
         return bump(x-center[0],w)*bump(y-center[1],h)*bump(z-center[2],d)
     def get(key):return values.get(key,0)
+    if any(key in values for key in HEAD_SHAPE):
+        # Use the fitted skull rather than the bounding box of the entire head
+        # mesh, which also contains a neck and a broad shoulder seam.
+        brow_line=max(brows[1],y[g['eyes']].max())
+        height=max(y[head].max()-brow_line,1.)
+        crown=(y-brow_line)/height
+        above_neck=blend(y,chin[1],ears[1]+10)
+        # Width follows the side walls and tapers before the eye sockets.
+        socket=z[g['eyes']].min()
+        lateral=blend(ax,16,76)*blend(z,socket,min(socket-1,ears[2]+18))
+        delta[:,0]+=get('headWidth')*sx*above_neck*lateral
+        delta[:,1]+=get('crownHeight')*blend(crown,0,1)
+        delta[:,2]-=get('backDepth')*above_neck*blend(z,ears[2],ears[2]-80)
+        forehead=v[g['forehead_region']].mean(0)
+        delta[:,2]+=get('foreheadProjection')*blend(crown,0,.28)*around(forehead,55,33,34)
     # Continuous displacement fields also move adjacent lip and mouth vertices.
     noseMask=around(tip,15,17,22)
     delta[:,2]+=get('noseProjection')*noseMask
@@ -78,16 +144,8 @@ def sculpt(vertices,tri,g,mode,values):
                               +get('waistWidth')*bump(t-.607,.042)
                               +get('hipWidth')*bump(t-.507,.047))
         delta[:,2]+=get('chestDepth')*trunk*bump(t-.719,.045)*blend(z/height,.004,.069)
-    edge=np.concatenate([tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]])
-    adj=coo_matrix((np.ones(len(edge)),(edge[:,0],edge[:,1])),shape=(len(v),len(v))).tocsr()
-    adj=adj+adj.T
-    count=np.asarray(adj.sum(axis=1)).clip(1)
-    def avg(data):return (adj@data)/count
-    areas=normals(v,tri)
-    raw=np.zeros_like(v)
-    for i in range(3):np.add.at(raw,tri[:,i],areas)
-    normal=raw/np.maximum(np.linalg.norm(raw,axis=1,keepdims=True),1e-10)
-    if mode=='body':
+    if mode=='body' and any(get(k) for k in ('upperArmRadius','thighRadius','calfRadius')):
+        normal=vertex_normals(v,tri,areas)
         radial=(get('upperArmRadius')*bump(u-.208,.048)*bump(t-.81,.05)
                 +blend(u,.013,.04)*blend(u,.17,.112)*(
                     get('thighRadius')*bump(t-.389,.061)+get('calfRadius')*bump(t-.178,.051)))
@@ -101,24 +159,7 @@ def sculpt(vertices,tri,g,mode,values):
             c=v+.44*(avg(v)-v)
             c-=.45*(avg(c)-c)
             delta+=np.clip(c-v,-.28,.28)*weight[:,None]
-    # Bound the displacement gradient per edge to avoid a crease at a mask seam.
-    for _ in range(2):delta=.8*delta+.2*avg(delta)
-    delta[np.linalg.norm(delta,axis=1)<.002]=0
-    before=np.einsum('ij,ij->i',areas,areas)
-    # Backtrack the edit if a triangle in a thin region would turn inside out.
-    step=1.
-    if np.any(delta):
-        for _ in range(9):
-            out=((v+step*delta)/1000).astype('<f4')
-            after=normals(out.astype(float)*1000,tri)
-            dot=np.einsum('ij,ij->i',areas,after)
-            if np.all(dot[before>1e-9]>.15*before[before>1e-9]):break
-            step*=.5
-        else:raise ValueError('Unsafe triangle displacement.')
-    else:out=vertices.copy()
-    require(np.isfinite(out).all())
-    movement=np.linalg.norm((out-vertices)*1000,axis=1)
-    return out,dict(moved=int(np.sum(movement>.0001)),maxShiftMm=round(float(movement.max()),4),scale=step)
+    return delta
 
 def tone(pack,values):
     lift=values.get('shadowLift',0)/100
@@ -144,19 +185,35 @@ def tone(pack,values):
         if block.get('byteOffset',0)>=end:block['byteOffset']+=diff+pad
     return True
 
-def write_copy(src,dest,mode,values):
-    validate_edits(values,mode)
+def _geometry(pack,ref,mode,values,*,manual=False):
+    groups=dict(zip(ref['vertex_group_names'].tolist(),ref['vertex_groups']>.5))
+    tri=ref['triangles']
+    v,maps=correspondence(pack,mode,ref,groups)
+    changed,info=sculpt(v,tri,groups,mode,values,manual_ref=ref if manual else None)
+    n=vertex_normals(changed,tri,normals(changed,tri)) if info['moved'] else None
+    return groups,tri,maps,changed,n,info
+
+def manual_preview(source,mode,values):
+    """Return the same UV-split coordinates as the saved copy, without textures."""
+    validate_manual(values,mode)
+    pack=Pack(source)
+    with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
+        _,_,maps,changed,n,info=_geometry(pack,ref,mode,values,manual=True)
+    require(info['moved'],'No visible change.')
+    chunks=[struct.pack('<4sf',b'SCP1',info['scale'])]
+    for key,indices in maps.items():
+        chunks.append(struct.pack('<II',key,len(indices)))
+        chunks.append(changed[indices].astype('<f4',copy=False).tobytes())
+        chunks.append(n[indices].astype('<f4',copy=False).tobytes())
+    return b''.join(chunks)
+
+def write_copy(src,dest,mode,values,*,manual=False):
+    if manual:validate_manual(values,mode)
+    else:validate_edits(values,mode)
     pack=Pack(src)
     with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
-        groups=dict(zip(ref['vertex_group_names'].tolist(),ref['vertex_groups']>.5))
-        tri=ref['triangles']
-        v,maps=correspondence(pack,mode,ref,groups)
-        changed,info=sculpt(v,tri,groups,mode,values)
+        groups,tri,maps,changed,n,info=_geometry(pack,ref,mode,values,manual=manual)
         if info['moved']:
-            n=np.zeros_like(changed)
-            raw=normals(changed,tri)
-            for i in range(3):np.add.at(n,tri[:,i],raw)
-            n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-10)
             written=set()
             for mesh in pack.doc['meshes']:
                 for primitive in mesh['primitives']:
@@ -168,11 +225,11 @@ def write_copy(src,dest,mode,values):
                         a=pack.doc['accessors'][idx];block=pack.doc['bufferViews'][a['bufferView']]
                         offset=block.get('byteOffset',0)+a.get('byteOffset',0)
                         require(a['componentType']==5126 and a['count']==len(remapped) and a['type']=='VEC3')
-                        pack.data[offset:offset+remapped.nbytes]=remapped.astype('<f4').tobytes()
+                        pack.data[offset:offset+remapped.nbytes]=remapped.astype('<f4',copy=False).tobytes()
                         if field=='POSITION':
                             a.update(min=remapped.min(0).tolist(),max=remapped.max(0).tolist())
                         written.add(idx)
-        info['textureChanged']=tone(pack,values)
+        info['textureChanged']=False if manual else tone(pack,values)
         require(info['moved'] or info['textureChanged'],'No visible change.')
         pack.save(dest/'model.glb')
         with (dest/'model.obj').open('x',encoding='ascii',newline='\n') as stream:

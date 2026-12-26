@@ -2,6 +2,7 @@ import {initMotion,enter,cameraMotion,settingsHeader,settingsPanel,attachSetting
 import {readPhotoZip} from './photo-zip.js';
 import {installGuide} from './photo-guide.js';
 import {rigDesk} from './rig-ui.js';
+import {sculptDesk} from './sculpt-ui.js';
 import {assign,assignPortrait,dirs,faceDirs,drawSet,drawPortrait} from './combined.js';
 import {installReview} from './inspector.js';
 import {R} from './review-text.js';
@@ -353,6 +354,10 @@ $('#relief').addEventListener('focusout',e=>{
  if(e.relatedTarget&&!$('#relief').contains(e.relatedTarget))shadowPanel(false);
 });
 const comparesShape=r=>r?.portrait&&r.compare&&!r.autoReport;
+function revisionName(r){
+ const n=Number(r.editInfo.revision);
+ return r.editInfo.manual?t('조형 사본 {0}',n):R('edited',n);
+}
 function resultLabel(r,base){
  if(r?.editInfo)return R(base?'previousMesh':'updatedMesh');
  if(comparesShape(r))return t(base?'기본 두상':'반영 결과');
@@ -360,7 +365,7 @@ function resultLabel(r,base){
 }
 // Only a committed scene can supply a delivery or review target. OBJ and
 // review operate on the saved result, never its base or a local rig pose.
-function displayed(){return !busy&&!desk.loading&&item?.status==='done'?item:null}
+function displayed(){return !busy&&!desk.loading&&!sculpt.active&&item?.status==='done'?item:null}
 function reviewTarget(){return selected==='model'&&!desk.posed?displayed():null}
 function canExport(ext){
  if(!displayed())return false;
@@ -368,6 +373,14 @@ function canExport(ext){
  return (desk.motion?!savingLook:!desk.posed)&&(ext==='glb'||(ext==='obj'&&selected==='model'));
 }
 function syncActions(){
+ $('#sculptTab').dataset.meshMode=item?.mode||'';
+ $('#sculptTab').dataset.sculptArea=sculpt.active?sculpt.area:'';
+ $('#sculptTab').disabled=sculpt.saving||(!sculpt.active&&(!displayed()||selected!=='model'||savingLook||checkingZip));
+ $('#sculptTab').title=t(selected==='base'?'결과 메시로 전환한 뒤 조형하세요.':!item?'완성된 모델을 열면 조형할 수 있습니다.':'형태 조절');
+ $('#meshTab').disabled=$('#past').disabled=sculpt.saving;
+ $('#reviewOpen').disabled=sculpt.active;
+ if(sculpt.active)$('#rigToggle').disabled=sculpt.saving;
+ $('#compareBox').hidden=sculpt.active||!item?.compare;
  $('#save').disabled=!displayed();
  $('#rigSave').disabled=savingLook||!displayed()||!desk.attached;
  for(const b of all('[data-export]'))b.disabled=!canExport(b.dataset.export);
@@ -386,12 +399,12 @@ function artState(){
  $('[data-compare=base]').textContent=item?.editInfo||item?.autoReport||comparesShape(item)?resultLabel(item,true):t('정면 기준');
  $('[data-compare=model]').textContent=item?.autoReport?t('자동 보정 후'):resultLabel(item,false);
  syncActions();$('#empty').hidden=!!item;
- $('#titleplate').hidden=!item;$('#compareBox').hidden=!item?.compare;
+ $('#titleplate').hidden=!item;
  $('#downloads').hidden=true;$('#save').setAttribute('aria-expanded','false');
  $('#canvas').style.visibility=item?'visible':'hidden';
  $('#scene').querySelectorAll('[data-look],.tools button,.directions button').forEach(b=>b.disabled=!item);
  if(!item)return;
- $('#kind').textContent=item.editInfo?R('edited',Number(item.editInfo.revision)):t(item.id===mode?'예시':'완료');
+ $('#kind').textContent=item.editInfo?revisionName(item):t(item.id===mode?'예시':'완료');
  if(mode==='body')$('#bodySettings').textContent=t('가슴 입체 보정')+' '+Number(item.chest??0)+'% · '+t('자동 보정')+' '+t(item.auto?'켬':'끔')+' · '+t('피부 채우기')+' '+t(item.skinFill?'켬':'끔');
  const label=resultLabel(item,selected==='base');
  $('.popover [data-export=rig] small').textContent=comparesShape(item)?label+' · '+t('포즈와 표정 포함'):t('포즈 · 표정 · 스키닝 포함');
@@ -402,7 +415,7 @@ function artState(){
 }
 function resetView(){viewer?.home();activate('[data-view]','view','three')}
 function clearResult(){
- ++token;item=null;selected='model';desk.close();artState();note('');
+ ++token;item=null;selected='model';sculpt.close();desk.close();artState();note('');
 }
 function dirty(){
  legacyFace=false;clearResult();inputs();
@@ -432,7 +445,7 @@ async function show(record,which='model',preserve=false){
   desk.enable(!busy);if(!preserve)activate('[data-view]','view','three');note('');
   if(/^[a-f0-9]{32}$/.test(record.id)){
    req('rig-state/'+record.id+'/'+which).then(r=>r.json()).then(res=>{
-    if(!valid()||item!==record||selected!==which||!res?.state)return;
+    if(!valid()||item!==record||selected!==which||sculpt.active||!res?.state)return;
     return desk.open('rig/'+record.id+'/'+which+'/',{showPanel:false,saved:res.state});
    }).catch(()=>{});
   }
@@ -479,6 +492,7 @@ async function saveRigState(jobId,variant){
  await req('rig-state/'+jobId+'/'+variant,{method:'POST',body:JSON.stringify(snap),headers:{'Content-Type':'application/json'}});
 }
 function confirmUnsavedEdit(){
+ if(sculpt.active)return Promise.resolve(sculpt.leave());
  if(!desk?.dirty)return Promise.resolve(true);
  return new Promise(resolve=>{
   let settled=false;
@@ -514,7 +528,7 @@ function confirmUnsavedEdit(){
  });
 }
 window.addEventListener('beforeunload',e=>{
- if(desk?.dirty){e.preventDefault();e.returnValue=''}
+ if(desk?.dirty||sculpt.dirty){e.preventDefault();e.returnValue=''}
 });
 on('reset',async()=>{
  if(!await confirmUnsavedEdit())return;
@@ -590,7 +604,7 @@ async function importZip(file){
  const epoch=token, previous=files;
  const current=()=>epoch===token&&previous===files&&mode==='combined'&&!busy;
  exampleRead=null;
- checkingZip=true;
+ checkingZip=true;syncActions();
  zipControls();
  try{
   const photos=await readPhotoZip(file);
@@ -605,7 +619,7 @@ async function importZip(file){
  }catch(e){
   if(current())toast(zipErrors[e.code]||zipErrors.damaged,6000);
  }finally{
-  checkingZip=false;
+  checkingZip=false;syncActions();
   zipControls();
  }
 }
@@ -752,7 +766,7 @@ on('past',async()=>{
   const chest=r.mode==='body'?'<small>'+t('가슴 입체 보정')+' '+Number(r.chest??0)+'%'+(r.stats?.chestApplied===false?' · '+t('기본 형태 유지'):'')+'</small>':'';
   const shape=chest+((r.combined||r.portrait)?'<small>'+t('얼굴 형상')+' '+Number(r.identity??0)+'% · '+t('귀 정밀 보정')+' '+t(r.earDetail?'켬':'끔')+'<br>'+t('형상 기준 측면')+' · '+profile+'</small>':'');
   const views=r.combined?'':' · '+(r.views?.length?t('{0}방향',1+r.views.length):t(r.side?'정면과 옆면':'정면'));
-  const name=(r.editInfo?R('edited',Number(r.editInfo.revision))+' · ':'')+t(r.combined?'전신 8 + 얼굴 4':titles[r.mode])+views+(r.auto?' · '+t('자동 보정'):'')+(r.skinFill?' · '+t('피부 채우기'):'');
+  const name=(r.editInfo?revisionName(r)+' · ':'')+t(r.combined?'전신 8 + 얼굴 4':titles[r.mode])+views+(r.auto?' · '+t('자동 보정'):'')+(r.skinFill?' · '+t('피부 채우기'):'');
   const status=t(({done:'완료',failed:'실패',running:'생성 중',cancelled:'취소됨'})[r.status]);
   b.innerHTML='<img alt=""><div>'+name+limbInfo(r)+(r.photoPreset?' · '+t('프리셋 텍스처')+(r.skinGradient?' · '+t('피부 그라데이션')+' '+r.skinGradient+'%':''):'')+shape+'<small>'+when+'  ·  '+status+'</small></div><i data-i="ChevronRight"></i>';
   drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();if(!await confirmUnsavedEdit())return;await loadRecord(r)});$('#records').append(b);
@@ -901,7 +915,7 @@ on('conn',()=>{
   if(ok){toast('로컬 실행기에 다시 연결됐습니다.');closeModal();}
   else toast(connState==='stale'?'이 창의 로컬 연결 인증이 만료되었습니다. 미저장 변경을 보존하고 시작 파일로 새 창을 열어 주세요.':'로컬 실행기 연결을 확인한 후 다시 열어 주세요.',5000);
  });
- $('#end').disabled=!!busy||connState!=='online';
+ $('#end').disabled=!!busy||sculpt.dirty||connState!=='online';
  on('end',async()=>{await req('exit',{method:'POST',body:''});userExited=true;closeModal();offline();$('#create').disabled=true;note('실행기를 종료했습니다. 시작 파일로 다시 열어 주세요.')})
 });
 on('studio',()=>{if(focused)$('#expand').click();else{resetView();enter($('#canvas'),'workspace','scene')}});
@@ -916,6 +930,31 @@ on('save',()=>menu(!!displayed()&&$('#downloads').hidden));
 document.addEventListener('click',e=>{if(!e.target.closest('#save,#downloads'))menu(false)});
 document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]'))return;if(e.key==='Escape'){if(!$('#shadowPanel').hidden){shadowPanel(false);$('#shadowOptions').focus();return}if(!$('#downloads').hidden)menu(false);else if(focused)$('#expand').click()}if(!e.target.matches('input,textarea,select')&&e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey)resetView()});
 const desk=rigDesk({req,viewport,safe,onChange:()=>{++token;syncActions()},onFailure:clearResult});
+const sculpt=sculptDesk({
+ req,viewport,icon,
+ onFrame:()=>activate('[data-view]','view','front'),
+ onChange:()=>{syncActions();reviewTools?.update()},
+ saved:safe(async copy=>{
+  demo=false;
+  const shown=await show(copy,'model',true);
+  await sync();
+  if(shown){inputs();toast('조형 사본을 작업 기록에 저장했습니다.')}
+ })
+});
+on('sculptTab',async()=>{
+ const area=$('#sculptTab').dataset.requestArea;
+ if(sculpt.active){
+  if(area&&!sculpt.saving)sculpt.selectArea(area);
+  return;
+ }
+ if(!displayed()||selected!=='model'||(area==='body'&&item.mode!=='body'))return;
+ const target=item;
+ if(!await confirmUnsavedEdit()||displayed()!==target)return;
+ ++token;desk.close();desk.enable(true);await sculpt.open(target,area);
+});
+$('#workTabs').addEventListener('click',e=>{
+ if(sculpt.active&&e.target.closest('#meshTab,#rigToggle')&&!sculpt.leave())e.stopImmediatePropagation();
+},true);
 const rigURL=()=>'rig/'+item.id+'/'+selected+'/';
 on('rigToggle',()=>{if(displayed())return desk.open(rigURL())});
 on('rigSave',()=>{if(desk.attached&&canExport('rig'))$('[data-export=rig]').click()});

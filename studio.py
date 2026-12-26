@@ -134,6 +134,7 @@ class LocalApp(ThreadingHTTPServer):
         self.build=build_id()[:8]
         self.review=review.Review()
         self.tickets=local_session.Tickets(self.instance)
+        self.sculpt_lock=threading.Lock()
         self._life_lock=threading.Lock()
         self._shutdown_started=False
         self.stop_reason='interrupted'
@@ -147,6 +148,7 @@ class LocalApp(ThreadingHTTPServer):
     def end_post(self):
         with self._life_lock:self._posts-=1
     def _busy_work(self):
+        if self.sculpt_lock.locked():return True
         # The POST counter covers in-flight uploads, rig exports and MCP edits.
         import rig_service
         if rig_service.lock.locked():return True
@@ -269,6 +271,61 @@ class Handler(BaseHTTPRequestHandler):
             if not self.session_cookie():return False
             if not secrets.compare_digest(h.get('X-Studio-Key','').encode(),s.key.encode()):return False
         return True
+    def sculpt(self,key,action,n):
+        """Only the local UI can preview a completed job or save a new revision."""
+        from engine import mesh_edit
+        s=self.server
+        if ('X-GNM-Client' in self.headers or self.headers.get_all('Origin',[s.origin])!=[s.origin]
+                or len(self.headers.get_all('Cookie',[]))!=1 or len(self.headers.get_all('X-Studio-Key',[]))!=1):
+            return self.error(403)
+        if action!='catalog':
+            if not 0<n<=98304:return self.error(413)
+            if self.headers.get_content_type()!='application/json':return self.error(415)
+            raw=self.rfile.read(n)
+            if len(raw)!=n:return self.error(400)
+            try:changes=json.loads(raw.decode('utf8'))
+            except (ValueError,RecursionError):return self.error(400)
+        if not s.sculpt_lock.acquire(False):raise pipe.Busy('조형을 처리하고 있습니다. 잠시 후 다시 시도해 주세요.')
+        try:
+            with pipe.LOCK:
+                if pipe.active:raise pipe.Busy('생성이 끝난 뒤 조형해 주세요.')
+                record=(pipe.demos() if key in ('face','body') else pipe.records).get(key)
+                source=pipe.file_for(key,'model.glb')
+                if not record or record.get('status')!='done' or not source:return self.error(404)
+                record=record.copy()
+            if action=='catalog':
+                from engine.sculpt_detail import catalog
+                return self.reply(200,catalog(source,record['mode']))
+            try:mesh_edit.validate_manual(changes,record['mode'])
+            except ValueError:return self.error(422,'이 모델의 조형 항목과 범위를 확인해 주세요.')
+            digest=review.digest(source)
+            if action=='preview':
+                data=mesh_edit.manual_preview(source,record['mode'],changes)
+                return self.reply(200,data,'application/octet-stream',{'X-Studio-Source':digest})
+            if self.headers.get_all('X-Studio-Source')!=[digest]:
+                return self.error(409,'원본이 변경되었습니다. 작업 기록에서 다시 열어 주세요.')
+            if not pipe._local(pipe.JOBS,directory=True):return self.error(409)
+            if shutil.disk_usage(pipe.JOBS).free<512*1024**2:
+                return self.error(409,'사본을 저장하려면 512MB 이상의 여유 공간이 필요합니다.')
+            previous=record.get('editInfo',{}).get('revision',0)
+            revision=previous+1 if type(previous) is int and 0<=previous<1000000 else 1
+            with tempfile.TemporaryDirectory(dir=pipe.JOBS,prefix='.sculpt-') as tmp:
+                folder=Path(tmp)/'copy'
+                new,_=pipe.stage_revision(folder,record,changes,revision,digest,manual=True)
+                with pipe.LOCK:
+                    current=pipe.file_for(key,'model.glb')
+                    if pipe.active or not current or review.digest(current)!=digest:
+                        raise pipe.Busy('원본이 변경되었습니다. 작업 기록에서 다시 열어 주세요.')
+                    dest=pipe.JOBS/new['id']
+                    if not pipe._local(pipe.JOBS,directory=True) or os.path.lexists(dest) or new['id'] in pipe.records:
+                        return self.error(409)
+                    folder.rename(dest)
+                    pipe.records[new['id']]=new
+            return self.reply(201,new)
+        except (pipe.Busy,pipe.InputError):raise
+        except (ValueError,KeyError,IndexError,FileNotFoundError) as exc:
+            raise pipe.InputError('메시와 로컬 GNM 모델을 확인하거나 조절 폭을 줄여 주세요.') from exc
+        finally:s.sculpt_lock.release()
     def handle_route(self,post=False):
         s=self.server;u=self.path
         if review.route(self,post):return
@@ -422,6 +479,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,photo_preset=int(preset),skin_gradient=int(gradient),
                                                     reuse_job=source_job,reuse_slots=reuse_map or None))
                 finally:s.slots.release()
+            sculpt=re.fullmatch(r'/api/sculpt/(face|body|[a-f0-9]{32})/(preview|save)',u)
+            if sculpt:return self.sculpt(sculpt[1],sculpt[2],n)
             rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal|blend)',u)
             if rig:
                 if rig[3]=='blend':
@@ -529,6 +588,8 @@ class Handler(BaseHTTPRequestHandler):
                 finally:s.request_shutdown('stop-button')
                 return
             return self.error(404)
+        catalog=re.fullmatch(r'/api/sculpt/(face|body|[a-f0-9]{32})/catalog',u)
+        if catalog:return self.sculpt(catalog[1],'catalog',0)
         if u.startswith('/welcome/'):
             return self.welcome(u[len('/welcome/'):])
         if u=='/':

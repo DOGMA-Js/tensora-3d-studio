@@ -1,4 +1,49 @@
-# Edit a character with an AI assistant
+# Shape a Studio mesh
+
+## Local 1.2 sculpt integration
+
+The manual panel edits a completed mesh and saves a new History revision. It preserves the source job, the local launcher's authentication and the AI review contract.
+
+- The panel reads a session-protected GET /api/sculpt/{id}/catalog. It returns {groups:[{id,label,en,area,controls:[{key,label,en,limit}]}],anchors:[{group,key,center:[x,y,z],radius}]}. Labels are Korean and en is English. Area is head, face or body. Anchors are in native GLB metres, radius in mm. The nearest anchor by normalized distance selects the group and default control for a click. Face-only results omit body groups.
+- Preview and save accept {values:{key:number},strokes:[]} or the original flat adjustment object. Values are signed mm. A bare key applies to both sides. Suffix :pos or :neg restricts the adjustment to positive or negative model X with a tapered seam. Each stroke has {tool,center,normal,delta,radius,strength,mirror,invert}. Tool is grab, draw, smooth, inflate, pinch, crease or flatten. Center, unit normal and drag delta are 3-vectors in native GLB coordinates (metres). Radius is 2–180 mm, strength 0.01–1, mirror and invert are booleans. At most 128 strokes per saved revision. Preview returns the same SCP1 geometry as before. Saving requires the matching preview source digest. Do not authorize these operations over the AI bridge.
+- The engine provides engine.sculpt_detail.catalog(source,mode) and engine.mesh_edit.validate_manual(values,mode), manual_preview(source,mode,values) and write_copy(...,manual=True). Validation accepts either payload and the latter two share the geometry calculation.
+- The Three viewer exposes viewer.sculptInteraction(options) to install or update, viewer.sculptInteraction(null) to detach. Options are {tool,radius,onPick,onDrag,onStroke,onMenu,onShortcut}. Tool select handles region selection and direct slider drags. onPick(hit) on pointer down, onDrag({dx,dy,phase,hit}) with total pixel displacement, phase move/end/cancel. onStroke({tool,center,normal,delta,phase,invert,samples}) reports a brush path with phase move/end/cancel. Each sample supplies a surface center and normal. Grab keeps the initial point. Center, normal and delta use the units above. The panel previews a transient path and commits it as one undo action on release. hit={center,normal}. onMenu({x,y,hit}) receives client pixels and hit or null. onShortcut(action) uses undo, redo, radiusUp, radiusDown, strengthUp, strengthDown. Navigation remains available on middle drag or Alt+drag. No interaction outside the sculpt workspace.
+- Ownership: engine owns shape math and catalog. Viewport owns ray hits, coordinates and pointer gestures. The panel owns region selection, history, tools and live preview requests. Integration owns desktop workbench, authentication, revisions, packaging and full workflow checks.
+
+## Manual sculpting
+
+### 조형 도구 사용법
+
+1. 완성된 결과 메시에서 **조형** 탭이나 왼쪽 도구막대의 얼굴·전신 아이콘을 선택합니다. 두상 2개, 얼굴 8개, 바디 12개 부위로 나뉩니다. **세부 설정**을 켜면 선택한 부위의 나머지 항목이 나타납니다. 꺼도 이미 조절한 값은 유지됩니다.
+2. **부위 조절** 모드에서 모델 표면을 클릭하면 가까운 부위와 슬라이더가 선택됩니다. 모델을 끌어 값을 바꾸거나, 같은 부위에서 조절할 슬라이더를 먼저 선택한 뒤 끌 수 있습니다.
+3. 모델 위에서 우클릭하거나 패널의 도구 버튼을 누릅니다. **대칭**은 모델 자체의 X축을 기준으로 양쪽을 조절합니다. **왼쪽**과 **오른쪽**은 모델 기준의 단측 슬라이더입니다. 비대칭 브러시는 마우스가 닿은 곳만 조절합니다.
+4. **잡아당기기**는 처음 잡은 영역을 이동합니다. **쌓기**와 **부풀리기**는 표면을 올리며, **다듬기**, **모으기**, **주름**, **평탄화**는 요철과 윤곽을 다듬습니다. 반경은 2–180 mm, 강도는 1–100%입니다.
+
+| 조작 | 기능 |
+| --- | --- |
+| Alt + 드래그 / 가운데 버튼 드래그 / 휠 | 회전 / 이동 / 확대·축소 |
+| Shift + 드래그 / Ctrl + 드래그 | 임시 다듬기 / 브러시 방향 반전 |
+| [ 또는 ] / Shift + [ 또는 ] | 반경 / 강도 조절 |
+| Ctrl + Z / Ctrl + Shift + Z 또는 Ctrl + Y | 실행 취소 / 다시 실행 |
+
+연속 드래그는 한 번에 되돌릴 수 있습니다. 한 사본에서 브러시 지점을 최대 128개까지 기록합니다. 긴 선은 여러 지점을 사용합니다. 한도에 도달하면 사본을 저장하고 이어서 작업하세요. 조형 사본을 다시 열면 적용된 모양이 새 기준이 됩니다.
+
+Open a completed mesh, select **Sculpt** and adjust the head, face or body. Face-only meshes omit body controls. Each preview starts from the selected result, keeping its camera and texture. Reset restores that result. **Save copy** adds a new History entry with the previous mesh available for comparison. Export the saved copy as GLB or OBJ. Rebuilding from photos starts a new fit.
+
+완성된 모델을 열고 **조형** 탭에서 **두상**, **얼굴**, **바디**를 선택하세요. 전신 모델에서 두상이나 얼굴로 전환하면 머리가 확대됩니다. 슬라이더를 선택하고 방향키를 누르면 0.1mm씩 바뀝니다. 표시값은 대략적인 이동량이며, 폭은 양쪽에 적용됩니다. 삼각형 뒤집힘을 방지하기 위해 변형량을 줄이면 적용 비율이 표시됩니다.
+
+**원본 보기**로 조절 전과 비교하고, 값 옆의 화살표로 한 항목만 되돌리거나 **전체 초기화**로 모든 항목을 되돌릴 수 있습니다. **사본 저장**을 누르면 작업 기록에 새 모델이 추가됩니다. 새 사본에서 조형을 다시 시작하면 저장된 형태가 기준값 0이 됩니다.
+
+The manual catalog has 130 controls across 22 regions on full-body results, including 68 across 10 head and face regions. Manual sculpting does not require an AI review session. The AI controls listed later retain their original limits.
+
+### Local editing contract
+
+- The sculpt panel owns temporary slider values. The viewport applies only the latest response for the current result. Leave sculpting before changing the result, posing, reviewing or exporting. Unsaved previews never replace a job.
+- The authenticated Studio tab posts a JSON object of nonzero adjustments in approximate millimetres to `/api/sculpt/{id}/preview` or `/api/sculpt/{id}/save`. Save echoes the preview's `X-Studio-Source` digest. The server resolves the completed source locally. It rejects invalid modes, names, ranges, stale sources and conflicting operations. The separate AI review protocol and its permission checks are unchanged.
+- The geometry engine applies the same bounded edit for both operations. Preview returns `SCP1`, a little-endian float32 safety scale, then one block per unique GLB POSITION accessor until EOF. Each block contains its uint32 accessor index and uint32 vertex count followed by float32 XYZ positions and then XYZ normals, all little-endian. No photos or textures are returned by preview.
+- Saving creates a new local job with the source as `base.glb`, edited GLB and OBJ, and revision metadata. The response is the completed job record. History, comparisons and downloads use that record. Existing jobs and rig settings stay intact.
+
+## Edit a character with an AI assistant
 
 [Connect Studio](../README.md#ai-editing) · [한국어 연결 안내](../README.ko.md#ai-편집)
 
@@ -10,7 +55,7 @@ Open a finished Studio job and choose **AI edit → Edit a copy**. Copy the prom
 
 After checking the code and the selected job, choose **Allow edits on copies**. You can leave input thumbnails off. Keep the tab open so the viewer can render each edited version. Use History to return to any earlier version. Rebuilding from the original photos starts a new fit and does not replay these edits.
 
-## How a connected client edits
+### How a connected client edits
 
 1. Call `gnm_review_request` with `{"edit":true}`. Show the code to the user. A request expires after two minutes. The user may decline, allow review only or grant editing permission.
 2. Call `gnm_review_status`. Wait for `state` to be `approved`, check `canEdit`, and take the current `reviewId` from the response. Never infer permission from the request alone.
@@ -21,7 +66,7 @@ After checking the code and the selected job, choose **Allow edits on copies**. 
 
 If a preview stalls, bring the Studio tab forward and retry the preview there. Check History before repeating an edit. Changes accumulate on the last copy.
 
-## Controls
+### AI controls
 
 Use 1–10 numeric controls per edit, with at least one nonzero value. Shape values describe approximate local movements in millimetres. A width adjustment moves both sides, so the total width may change by more than the specified value. The effect tapers into surrounding vertices. Studio can reduce a requested change to avoid flipping triangles. Inspect the result and check `scale`, `moved`, `maxShiftMm` and `textureChanged` in the response.
 

@@ -9,6 +9,7 @@ export const angles=Object.freeze({front:0,three:.505,left:-Math.PI/2,right:Math
 export const framing=(shape,aspect)=>Math.min(shape.body?.84:.76,.895*aspect/shape.extent);
 export function release(model){
   if(!model) return;
+  model.sculptBase=null;
   const resources = new Set(), images = new Set();
   for(const item of model.items) {
     resources.add(item.mesh.geometry);
@@ -36,9 +37,16 @@ export async function decode(buffer,mode,anisotropy=1,reference=null) {
       d.getUint32(8,true)!==buffer.byteLength || d.getUint32(16,true)!==0x4e4f534a) throw Error('Invalid GLB');
   const json=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,d.getUint32(12,true))));
   if ([...(json.images||[]),...(json.buffers||[])].some(r=>'uri' in r)) throw Error('Packed GLB required');
-  const {scene}=await new GLTFLoader(manager).parseAsync(buffer,'');
+  const {scene,parser}=await new GLTFLoader(manager).parseAsync(buffer,'');
   const items=[];
-  scene.traverse(o=>{if(o.isMesh) items.push(describe(o))});
+  scene.traverse(o=>{
+    if(!o.isMesh) return;
+    // Scene traversal order need not match GLB primitive order. Several
+    // materials can also share one position accessor and its displacement.
+    const ref=parser.associations.get(o);
+    const primitive=json.meshes[ref?.meshes]?.primitives[ref?.primitives];
+    items.push({...describe(o),positionId:primitive?.attributes.POSITION});
+  });
   const body=mode==='body', root=new T.Group(), rotation=new T.Matrix3();
   const model={root,items,rotation,body};
   try {
@@ -65,4 +73,56 @@ export async function decode(buffer,mode,anisotropy=1,reference=null) {
     release(model);
     throw err;
   }
+}
+
+// The server sends absolute positions and normals in native GLB accessor order.
+// Stage all writes first so a rejected response leaves the last good view intact.
+export function applySculpt(model,buffer){
+  let writes=model.sculptBase, scale=1;
+  if(buffer!==null){
+    const check=ok=>{if(!ok) throw Error('Invalid sculpt preview')};
+    check(buffer instanceof ArrayBuffer && buffer.byteLength>=8);
+    const view=new DataView(buffer);
+    check(view.getUint32(0)===0x53435031); // SCP1
+    scale=view.getFloat32(4,true);
+    check(scale>0 && scale<=1);
+    const groups=new Map();
+    for(const {mesh,positionId} of model.items){
+      if(!groups.has(positionId))groups.set(positionId,new Set());
+      groups.get(positionId).add(mesh.geometry);
+    }
+    writes=new Map();
+    for(let offset=8;offset<view.byteLength;){
+      check(offset+8<=view.byteLength);
+      const id=view.getUint32(offset,true),count=view.getUint32(offset+4,true);
+      offset+=8;
+      check(groups.has(id) && count>0 && offset+24*count<=view.byteLength);
+      const values=new Float32Array(buffer,offset,6*count);
+      for(let i=0;i<values.length;i++)check(Number.isFinite(values[i]));
+      const xyz=values.subarray(0,3*count),normals=values.subarray(3*count);
+      for(const g of groups.get(id)){
+        const {position,normal}=g.attributes;
+        for(const attr of [position,normal]){
+          check(attr?.isBufferAttribute && attr.array instanceof Float32Array &&
+                attr.itemSize===3 && attr.count===count);
+        }
+        writes.set(position,xyz);
+        writes.set(normal,normals);
+      }
+      groups.delete(id);
+      offset+=24*count;
+    }
+    check(groups.size===0 && writes.size>0);
+    if(!model.sculptBase){
+      model.sculptBase=new Map();
+      for(const attr of writes.keys())model.sculptBase.set(attr,attr.array.slice());
+    }
+  }else if(!writes)return scale;
+  for(const [attr,data] of writes){
+    attr.array.set(data);
+    attr.needsUpdate=true;
+  }
+  for(const {mesh} of model.items)mesh.geometry.boundingBox=mesh.geometry.boundingSphere=null;
+  if(buffer===null)model.sculptBase=null;
+  return scale;
 }

@@ -136,7 +136,12 @@ body>main{position:relative;display:grid;grid-template-columns:var(--rail) minma
 #futurePane p{font-size:12px;color:var(--sub);line-height:1.7}
 .wb-future-block{margin:19px 0;padding:20px 12px;border:1px dashed var(--line);border-radius:5px;text-align:center;display:flex;flex-direction:column;gap:9px;align-items:center;background:var(--wb-inset)}
 .wb-future-block i svg{width:28px;height:28px;color:var(--hi)}
-body:is([data-wb-tool=sculpt-face],[data-wb-tool=sculpt-body],[data-wb-tool=hair]) #wbInspector>:is(#workTabs,#rigPane,.fields,.execute){display:none!important}
+body[data-wb-tool=hair] #wbInspector>:is(#workTabs,#rigPane,.fields,.execute,#sculptPane){display:none!important}
+#wbInspector.sculpting>:is(.fields,.execute,#rigPane){display:none!important}
+#wbInspector #workTabs #sculptTab{flex:.84}
+#wbInspector #workTabs #rigToggle{flex:1.16}
+#wbInspector #workTabs button{min-width:0;gap:4px}
+:root:not(:lang(ko)) #wbInspector #workTabs button i{display:none}
 .wb-status{height:var(--status);display:flex;justify-content:space-between;align-items:center;padding:0 13px;background:var(--wb-status-bg);border-top:1px solid var(--line);color:var(--sub);font-size:10px;flex:none;white-space:nowrap;overflow:hidden}
 .wb-status-main,.wb-status-end,.wb-connection{display:flex;align-items:center;gap:10px;min-width:0}
 .wb-status-main{overflow:hidden}

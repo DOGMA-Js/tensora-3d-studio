@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {attachRig} from './rig.js';
-import {decode,release,framing,angles} from './model.js';
+import {decode,release,framing,angles,applySculpt} from './model.js';
 import {display} from './finish.js';
+import {sculptGestures} from './sculpt.js';
 
 const limit = (v,a,b)=>Math.min(b,Math.max(a,v));
 const angleDistance = d=>Math.atan2(Math.sin(d),Math.cos(d));
@@ -35,7 +36,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   shadow.visible=false;scene.add(shadow);
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const points=new Map(), listeners=new AbortController();
-  let rig=null;
+  let rig=null,gestures=null;
   let model=null,mode='clay',spin=false,travel=null,disposed=false,lost=false,generation=0;
   let yaw=0,pitch=0,magnify=1,moveX=0,moveY=0,width=0,height=0;
   let raf=0,previous=0,inFrame=true;
@@ -74,6 +75,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     shadow.position.set(0,body?-.502:-.513,-.8);
     shadow.material.uniforms.strength.value=(body?.18:.126)*Math.max(0,1-Math.abs(pitch)/.38);
     renderer.render(scene,camera);
+    gestures?.showRing();
     if(travel || spin) schedule();
     else previous=0;
   }
@@ -153,15 +155,27 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     const rect=canvas.getBoundingClientRect();
     return [clientX-rect.left-rect.width/2,clientY-rect.top-rect.height/2];
   }
-  listen(canvas,'contextmenu',e=>e.preventDefault());
+  function sculptInteraction(options){
+    if(!options){
+      const old=gestures;gestures=null;
+      old?.dispose();
+      return;
+    }
+    if(!model||disposed||rig||lost)return;
+    gestures??=sculptGestures(canvas,camera,()=>active()&&!rig?model:null);
+    gestures.update(options);
+  }
+  listen(canvas,'contextmenu',e=>{e.preventDefault();gestures?.menu(e)});
   listen(canvas,'pointerdown',e=>{
     if(!model || points.size>=2 || e.button>2) return;
     e.preventDefault();cancel();
+    if(gestures?.down(e,points))return;
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor='grabbing';
     points.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button!==0 || e.shiftKey || e.ctrlKey});
   });
   listen(canvas,'pointermove',e=>{
+    if(gestures?.move(e))return;
     const p=points.get(e.pointerId);
     if(!p || !model)return;
     const dx=e.clientX-p.x,dy=e.clientY-p.y, distance=projected();
@@ -179,17 +193,22 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     schedule();
   });
   function untrack(e){
+    if(gestures?.release(e))return;
     points.delete(e.pointerId);
-    if(!points.size) canvas.style.cursor='grab';
+    if(!points.size){
+      if(gestures)gestures.cursor();
+      else canvas.style.cursor='grab';
+    }
   }
   for(const name of ['pointerup','pointercancel','lostpointercapture']) listen(canvas,name,untrack);
   listen(canvas,'wheel',e=>{
     if(!model)return;
     e.preventDefault();
+    if(gestures?.dragging)return;
     const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
     zoom(Math.exp(limit(-delta*(e.ctrlKey?.008:.0014),-.55,.55)),...focus(e.clientX,e.clientY));
   },{passive:false});
-  listen(canvas,'dblclick',home);
+  listen(canvas,'dblclick',()=>{if(!gestures)home()});
   async function load(buffer,kind,{preserveView=false,isCurrent=()=>true}={}) {
     if(disposed)throw new Error('Disposed');
     const id=++generation;
@@ -204,7 +223,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     // A newer selection invalidates this decode even before its bytes arrive.
     if(id!==generation||disposed||!isCurrent()){release(candidate);return false}
     if(lost){release(candidate);throw new Error(failGPU)}
-    closeRig();
+    sculptInteraction(null);closeRig();
     if(model){scene.remove(model.root);release(model)}
     model=candidate;
     points.clear();canvas.style.cursor='grab';
@@ -224,7 +243,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     listeners.abort();points.clear();
     if(raf) cancelAnimationFrame(raf);
     resize.disconnect();visible.disconnect();
-    closeRig();release(model);model=null;
+    sculptInteraction(null);closeRig();release(model);model=null;
     shadow.geometry.dispose();shadow.material.dispose();
     renderer.dispose();canvas.remove();
   }
@@ -250,8 +269,46 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     return out.toDataURL('image/jpeg',.93).split(',')[1]
   }
   function closeRig(){rig?.dispose();rig=null}
+  function sculpt(buffer){
+    if(buffer===null && !model?.sculptBase)return 1;
+    if(!model || disposed || lost || rig)throw Error('Sculpt preview unavailable');
+    const scale=applySculpt(model,buffer);
+    schedule();
+    return scale;
+  }
+  function frameSculpt(head){
+    if(!model?.body || disposed || lost || rig)return;
+    spin=false;travel=null;previous=0;
+    yaw=pitch=moveX=moveY=0;
+    magnify=1;
+    if(head){
+      // Eye materials share the body's position buffer. Only their indexed
+      // vertices locate the face in the upright, height-normalized T-pose.
+      model.root.rotation.set(0,0,0);
+      model.root.updateMatrixWorld(true);
+      const eyes=new T.Box3(),point=new T.Vector3();
+      for(const {mesh,eye} of model.items){
+        if(!eye)continue;
+        const {index,attributes:{position}}=mesh.geometry;
+        if(!index)continue;
+        for(let i=0;i<index.count;i++){
+          point.fromBufferAttribute(position,index.getX(i)).applyMatrix4(mesh.matrixWorld);
+          eyes.expandByPoint(point);
+        }
+      }
+      const center=eyes.getCenter(point);
+      const found=center.y>.37 && center.y<.47 && Math.abs(center.x)<.08;
+      moveX=found?-center.x:0;
+      moveY=found?-center.y:-.43;
+      const headHeight=2*(.5+moveY);
+      const fraction=Math.min(.70,.75*width/Math.max(1,height));
+      magnify=limit(fraction/(headHeight*fitZoom()),1,6);
+    }
+    notify();schedule();
+  }
   function openRig(data,onPick){
-    closeRig();
+    if(model?.sculptBase)throw Error('Finish sculpting before posing');
+    sculptInteraction(null);closeRig();
     rig=attachRig(model,data,camera,canvas,schedule,onPick,point=>{
       cancel();model.root.updateMatrixWorld(true);
       const place=model.root.children[0].localToWorld(point.center.clone());
@@ -260,5 +317,5 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     });
     return rig;
   }
-  return {load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig};
+  return {load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig,sculpt,frameSculpt,sculptInteraction};
 }

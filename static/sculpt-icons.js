@@ -1,0 +1,42 @@
+// Small contour studies for the inspector. All icons share a 24-unit grid.
+const outlines={
+ skull:'M7 21v-3l-3-5C1 6 7 2 13 2c5 0 8 4 7 8l2 4h-3l-1 4h-5l-1 3 M5 11c3 0 4-2 5-5 M8 10c5 2 7 0 9-3 M12 14q-2-4-3-1t2 3',
+ forehead:'M5 17Q2 3 12 3t7 14 M5 10q7-3 14 0 M6 14l4 1m4 0l4-1 M12 8V4m-2 2 2-2 2 2 M9 19l3 2 3-2',
+ brows:'M2 11q3-6 8 0L4 9z M14 11q5-6 8 0l-2-2z M3 15q3-3 7 0m4 0q4-3 7 0 M6 15v1m12-1v1',
+ eyes:'M2 12Q12 -1 22 12 12 25 2 12Z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M12 11v2',
+ nose:'M10 3c0 9-5 10-5 13q0 3 4 2 M14 3c0 9 5 10 5 13q0 3-4 2 M8 16q2-1 3 2l1 1 1-1q1-3 3-2',
+ cheeks:'M4 5q-2 12 8 16Q22 17 20 5 M6 8l3 1m6 0 3-1 M5 11q6 0 4 4-3 1-4-4 M19 11q-6 0-4 4 3 1 4-4',
+ ears:'M6 9C6-1 20 1 19 10c0 4-4 5-4 8q-2 6-6 2 M9 11c-3-7 9-7 6-1q-1 2-3 2l1 3-2 2-2-1',
+ lips:'M2 12L8 8q2-2 4 0 2-2 4 0l6 4q-10 13-20 0Z M2 12q5 1 10 0t10 0',
+ jaw:'M5 4v9l5 7h4l5-7V4 M6 11l5 6h2l5-6 M2 11v4l4 4 M22 11v4l-4 4',
+ chin:'M4 6q0 7 6 14h4q6-7 6-14 M8 11q4 2 8 0 M9 16q3-2 6 0 M11 7h2',
+ neck:'M6 3q2 3 6 4 4-1 6-4 M8 6v6q0 3-6 5 M16 6v6q0 3 6 5 M8 13l4 6 4-6 M3 20h4m10 0h4',
+ shoulders:'M9 3v4L4 9q-2 1-2 7 M15 3v4l5 2q2 1 2 7 M6 9q2 3 5 3m2 0q3 0 5-3 M6 13v7m12-7v7 M2 14q1-3 4-3m16 3q-1-3-4-3',
+ chest:'M9 3l-5 3v6l3 9m8-18 5 3v6l-3 9 M4 12q2 4 8 1 6 3 8-1 M12 8v5 M7 7l4 1m2 0 4-1',
+ back:'M9 3L3 6l4 15m8-18 6 3-4 15 M12 5v15 M6 8l3 4V8 M18 8l-3 4V8 M7 15l3 2m7-2-3 2',
+ abdomen:'M5 3q3 9 0 17m14-17q-3 9 0 17 M8 5l4 1 4-1 M12 6v7 M9 10l3 1 3-1 M11.8 15v1 M6 17l6 4 6-4',
+ waist:'M6 3q4 10-2 18m14-18q-4 10 2 18 M7 17l5 2 5-2 M1 12h5l-2-2m2 2-2 2 M23 12h-5l2-2m-2 2 2 2',
+ hips:'M7 3C8 8 2 11 4 21 M17 3c-1 5 5 8 3 18 M12 11v10 M4 13q1 7 8 3 7 4 8-3 M8 6l4 2 4-2',
+ arms:'M4 4q6-2 9 2t3 8l6 6-4 2-7-6q-6-2-7-7z M7 11q5 1 6-4 M12 16l4-2',
+ hands:'M6 13V6q1-2 3 0v5-7q1-3 3 0v7-8q2-2 3 0v8-5q2-2 3 0v9l-2 6H9l-6-9q0-3 3 1Z',
+ thighs:'M4 3q-2 7 2 18h4l2-14 2 14h4q4-11 2-18 M5 4l7 3 7-3 M7 8l1 8m9-8-1 8',
+ calves:'M8 3q0 3-2 6t3 12h5l1-6q3-6 0-9l1-3 M8 4q3 3 7 0 M11 9q4 1 1 7',
+ feet:'M8 3L6 13l-2 3v4h16q3-3-2-4l-5-4 1-9 M6 13q4 3 7-1 M12 17q3 2 7 0',
+ select:'M5 3l15 10-7 1-3 7z M15 16l4 5',
+ grab:'M12 2v20M2 12h20M8 6l4-4 4 4 M8 18l4 4 4-4M6 8l-4 4 4 4m12-8 4 4-4 4',
+ draw:'M10 15l-1-4L19 2l3 3-9 10z M10 15q-5-2-6 3l-2 3q8 1 8-6 M16 5l3 3',
+ smooth:'M2 7q3-4 6 0t6 0 8 0 M2 13q4-3 9 0t11 0 M2 19h20',
+ inflate:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M3 7V3h4 M17 3h4v4 M3 17v4h4 M17 21h4v-4 M3 3l4 4m14-4-4 4M3 21l4-4m14 4-4-4',
+ pinch:'M2 12h7l-3-3m3 3-3 3m16-3h-7l3-3m-3 3 3 3 M9 3q6 9 0 18 M15 3q-6 9 0 18',
+ crease:'M2 7h5l5 13 5-13h5 M12 2v10m-3-3 3 3 3-3',
+ flatten:'M2 15h20 M2 20h20 M12 2v9m-4-4 4 4 4-4',
+ both:'M12 2v3m0 3v8m0 3v3 M8 6L2 16h6z M16 6l6 10h-6z',
+ neg:'M12 3v18 M8 6L2 16h6z M16 12h5',
+ pos:'M12 3v18 M16 6l6 10h-6z M8 12H3',
+ undo:'M8 5l-6 6 6 6 M3 11h11q7 0 7 8',
+ redo:'M16 5l6 6-6 6 M21 11H10q-7 0-7 8',
+ reset:'M4 6v5h5 M4 11a8 8 0 1 1 1 6'
+};
+export function glyph(name){
+ return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(outlines[name]||outlines.select)+'"/></svg>';
+}
