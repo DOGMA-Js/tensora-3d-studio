@@ -92,13 +92,27 @@ class GlutealFoldTests(unittest.TestCase):
             np.testing.assert_array_equal(base,untouched)
             self.assertAlmostEqual(glute.depth(fitted*1000),glute.default_depth(base*1000),places=3)
             self.assertIs(glute.automatic(fitted,tri),fitted)
+            # The continuous midline turns inward and vanishes below the abdomen.
+            moved=(fitted-base)*1000
+            self.assertTrue(np.all(moved[glute.UNDER[:,0],1]>0.))
+            self.assertGreater(moved[19313,2],0.)
+            self.assertLess(moved[19319,2],0.)
+            self.assertLess(np.linalg.norm(moved[19322]),.5)
+            self.assertTrue(np.all(moved[19320]==0.))
             deep,step=glute.adjust(fitted,tri,40.)
             self.assertEqual(step,1.)
             self.assertAlmostEqual(glute.depth(deep*1000),glute.capacity(base*1000),places=3)
             flat,step=glute.adjust(deep,tri,-40.)
             self.assertEqual(step,1.)
             self.assertAlmostEqual(glute.depth(flat*1000),0.,places=3)
-            fixed=(abs(base[:,0])>.15)|(base[:,1]>.99)|(base[:,1]<.69)|(base[:,2]>0)
+            # Only these eight three-vertex cross sections continue anteriorly.
+            anterior=np.flatnonzero((base[:,2]>0)&np.any(deep!=base,axis=1))
+            expected=[3988,3990,3992,3994,3996,13593,13595,13597,13599,13601,
+                      19306,19307,19308,19315,19316,19317,19318,19319,19322,
+                      19325,19326,19327,19328,19329]
+            np.testing.assert_array_equal(anterior,expected)
+            fixed=(abs(base[:,0])>.15)|(base[:,1]>.99)|(base[:,1]<.69)
+            fixed|=(base[:,2]>0)&~np.isin(np.arange(len(base)),expected)
             np.testing.assert_array_equal(deep[fixed],base[fixed])
             normals=mesh_edit.normals(base,tri)
             moved=(base!=deep).any(axis=1)[tri].any(axis=1)
