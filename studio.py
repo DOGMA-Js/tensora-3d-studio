@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import pipeline as pipe
 import review
 import local_session
+from launcher_app import startup
 
 BASE=pipe.ROOT
 STATIC=BASE/'static'
@@ -861,11 +862,68 @@ def open_window(url):
     import webbrowser
     return webbrowser.open(url)
 
-def launch(port):
+def _launcher_master():
+    capability=BASE/'tmp'/'launcher-session.bin'
+    if not pipe.plain_local(capability):raise startup.LaunchError('session')
+    try:return local_session.read_master(capability)
+    except (OSError,ValueError):raise startup.LaunchError('session') from None
+
+def _restart_previous(marker,port,confirm):
+    # A running.json file is not authorization. Bind a normal launcher ticket
+    # to this exact instance, then use the same cooperative Stop as the UI.
+    instance=marker.get('instance')
+    if (marker.get('port')!=port or not isinstance(instance,str)
+            or not re.fullmatch('[0-9a-f]{32}',instance)
+            or not _health_matches(port,instance)):
+        raise startup.LaunchError('other')
+    master=_launcher_master()
+    if not confirm(port):return False
+    origin=f'http://127.0.0.1:{port}'
+    def post(path,body,headers):
+        if _read_running_marker()!=marker or not _health_matches(port,instance):
+            raise startup.LaunchError('changed')
+        conn=HTTPConnection('127.0.0.1',port,timeout=5)
+        try:
+            conn.request('POST',path,body,{'Origin':origin,**headers})
+            response=conn.getresponse()
+            if response.status==409:raise startup.LaunchError('busy')
+            if response.status!=200:raise startup.LaunchError('session')
+            return json.loads(response.read(2048)),response.getheader('Set-Cookie','')
+        except (OSError,HTTPException,ValueError):
+            raise startup.LaunchError('stop') from None
+        finally:conn.close()
+    data,cookie=post('/connect/',local_session.make_ticket(master,instance),{'Content-Type':'text/plain'})
+    token=data.get('requestKey') if isinstance(data,dict) else None
+    cookie=cookie.split(';',1)[0]
+    if (not isinstance(token,str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}',token)
+            or not re.fullmatch('gnm_'+str(port)+r'=[A-Za-z0-9_-]{43}',cookie)):
+        raise startup.LaunchError('session')
+    result,_=post('/api/exit',b'',{'Cookie':cookie,'X-Studio-Key':token})
+    if not isinstance(result,dict) or result.get('ok') is not True:raise startup.LaunchError('stop')
+    deadline=time.monotonic()+12
+    while time.monotonic()<deadline:
+        current=_read_running_marker()
+        if current and current!=marker:raise startup.LaunchError('changed')
+        if not current and not _health_matches(port,instance):
+            try:
+                with installation_owner():return True
+            except SystemExit:pass
+        time.sleep(.12)
+    raise startup.LaunchError('stop')
+
+def _occupied(port):
+    try:
+        with socket.create_connection(('127.0.0.1',port),timeout=.5):return True
+    except OSError:return False
+
+def launch(port,*,confirm_restart=None):
     if not ready(port):
         marker=_read_running_marker()
         if marker and _health_matches(marker.get('port'),marker.get('instance'),exact=False):
-            raise SystemExit('An existing Studio is still running. Finish work, then use Stop server in that window before restarting. No process was killed.')
+            if confirm_restart is None:
+                raise SystemExit('An existing Studio is still running. Finish work, then use Stop server in that window before restarting. No process was killed.')
+            if not _restart_previous(marker,port,confirm_restart):return False
+        if _occupied(port):raise startup.LaunchError('port')
         log_path=BASE/'logs/server.log'
         if os.path.lexists(log_path) and not pipe.plain_local(log_path):
             raise SystemExit('Invalid log path.')
@@ -879,20 +937,30 @@ def launch(port):
             if ready(port):break
             if proc.poll() is not None:break
             time.sleep(.25)
-        if not ready(port):raise SystemExit('Local port unavailable. See logs/server.log')
+        if not ready(port):
+            if proc.poll() is None:raise startup.LaunchError('timeout')
+            raise startup.LaunchError('port' if _occupied(port) else 'server')
     marker=_read_running_marker()
-    capability=BASE/'tmp'/'launcher-session.bin'
-    if not marker or not pipe.plain_local(capability):
-        raise SystemExit('Cannot confirm the local launcher session. Reopen Studio using the same OS account.')
-    try:master=local_session.read_master(capability)
-    except (OSError,ValueError):
-        raise SystemExit('Cannot open this Studio from a different OS account. Use the account that started it.') from None
+    if not marker or marker.get('port')!=port:raise startup.LaunchError('changed')
+    master=_launcher_master()
     ticket=local_session.make_ticket(master,marker['instance'])
     # A fragment travels only to the browser and is removed before the
     # one-use ticket exchange. Never print it or write it to a log.
     url='http://127.0.0.1:'+str(port)+'/connect/#'+ticket
-    if not open_window(url):
-        raise SystemExit('Could not open a browser. Configure a WebGL 2 default browser and run the launcher again.')
+    if not open_window(url):raise startup.LaunchError('browser')
+    return True
+
+def open_studio(port):
+    try:
+        prepare_local_dirs()
+        return 0 if launch(port,confirm_restart=startup.confirm_restart) else 75
+    except startup.LaunchError as exc:
+        reason=exc.reason
+    except (OSError,SystemExit):
+        reason='files'
+    except Exception:
+        reason='server'
+    return startup.report(BASE,port,reason,pipe.plain_local)
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
@@ -901,6 +969,6 @@ if __name__=='__main__':
     args=parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('Use a port between 1 and 65535.')
+    if args.open:raise SystemExit(open_studio(args.port))
     prepare_local_dirs()
-    if args.open:launch(args.port)
-    else:serve(args.port)
+    serve(args.port)

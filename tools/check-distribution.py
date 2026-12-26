@@ -55,7 +55,7 @@ for folder, names in {
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py surface_detail.py toe_caps.py t_face.py""",
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
-    "launcher_app": "__init__.py README.md updater.py",
+    "launcher_app": "__init__.py README.md updater.py startup.py startup-errors.json",
     "src/viewport": "ambient.js finish.js model.js rig.js sculpt.js viewer.js photo-hull.js",
     "static": """app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js workbench.css workbench.js""",

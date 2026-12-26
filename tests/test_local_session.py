@@ -15,6 +15,70 @@ import pipeline as pipe
 
 
 class TicketTests(unittest.TestCase):
+    def test_startup_error_dialog_and_log_omit_exceptions(self):
+        with tempfile.TemporaryDirectory() as d, \
+             mock.patch.object(studio,'prepare_local_dirs'), \
+             mock.patch.object(studio,'BASE',Path(d)), \
+             mock.patch.object(pipe,'ROOT',Path(d)), \
+             mock.patch.object(studio,'launch',side_effect=OSError('private-token-example')), \
+             mock.patch.object(studio.startup,'_dialog',return_value=1) as dialog:
+            (Path(d)/'logs').mkdir()
+            self.assertEqual(studio.open_studio(18584),74)
+            dialog.assert_called_once()
+            message=dialog.call_args.args[0]
+            log=(Path(d)/'logs'/'launcher-error.log').read_text('utf8')
+            for text in (message,log):
+                self.assertIn('18584',text)
+                self.assertIn('files',text)
+                self.assertNotIn('private-token-example',text)
+
+    def test_restart_denial_keeps_the_server_running(self):
+        marker={'port':18584,'instance':'a'*32,'build':'old','pid':42}
+        with mock.patch.object(studio,'prepare_local_dirs'), \
+             mock.patch.object(studio,'ready',return_value=False), \
+             mock.patch.object(studio,'_read_running_marker',return_value=marker), \
+             mock.patch.object(studio,'_health_matches',return_value=True), \
+             mock.patch.object(studio,'_launcher_master',return_value=b'test'), \
+             mock.patch.object(studio.startup,'_dialog',return_value=7) as box, \
+             mock.patch.object(studio,'HTTPConnection') as conn, \
+             mock.patch.object(studio.subprocess,'Popen') as spawn:
+            self.assertEqual(studio.open_studio(18584),75)
+            box.assert_called_once()
+            self.assertTrue(box.call_args.args[1]&0x100)
+            conn.assert_not_called()
+            spawn.assert_not_called()
+
+    def test_restart_refuses_another_instance_or_port(self):
+        marker={'port':18584,'instance':'a'*32,'build':'old','pid':42}
+        with mock.patch.object(studio,'_read_running_marker',return_value=dict(marker,instance='b'*32)), \
+             mock.patch.object(studio,'_health_matches',return_value=True), \
+             mock.patch.object(studio,'_launcher_master',return_value=b'test'), \
+             mock.patch.object(studio,'HTTPConnection') as conn:
+            for port,reason in ((18583,'other'),(18584,'changed')):
+                with self.assertRaises(studio.startup.LaunchError) as exc:
+                    studio._restart_previous(marker,port,lambda _:True)
+                self.assertEqual(exc.exception.reason,reason)
+            conn.assert_not_called()
+
+    def test_exit_needs_a_valid_session_and_an_idle_server(self):
+        with studio.LocalApp(0) as app:
+            worker=threading.Thread(target=app.serve_forever,args=(.02,),daemon=True)
+            worker.start()
+            marker=dict(port=app.server_port,instance=app.instance,pid=os.getpid(),build='old')
+            try:
+                with mock.patch.object(studio,'_read_running_marker',return_value=marker):
+                    for master,reason in ((os.urandom(32),'session'),(app.tickets.master,'busy')):
+                        with mock.patch.object(studio,'_launcher_master',return_value=master), \
+                             mock.patch.object(pipe,'active','active-job'), \
+                             self.assertRaises(studio.startup.LaunchError) as err:
+                            studio._restart_previous(marker,app.server_port,lambda _:True)
+                        self.assertEqual(err.exception.reason,reason)
+                        self.assertFalse(app._closing)
+                        self.assertTrue(worker.is_alive())
+            finally:
+                app.shutdown()
+                worker.join(2)
+
     def test_single_use_instance_bound_and_expiry(self):
         master=bytes(range(32))
         now=[1000]

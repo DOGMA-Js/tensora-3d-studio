@@ -1,6 +1,9 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-cd /d "%~dp0" || exit /b 1
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+set "TS_MESSAGES=%~dp0launcher_app\startup-errors.json"
+set "TS_STAGE=folder"
+cd /d "%~dp0" || goto fail
 title TENSORA 3D Studio 1.0.1 by CHIEFLEE
 if not exist "studio.py" goto extract
 if not exist "engine\runtime.py" goto extract
@@ -12,11 +15,11 @@ set "PYTHONPATH="
 set "PYTHONHOME="
 set "PORT=18462"
 set "TS_SETUP="
+set "TS_STAGE=temp"
 if not exist "tmp" mkdir "tmp"
 if not exist "tmp\" goto fail
 set "TEMP=%CD%\tmp"
 set "TMP=%TEMP%"
-set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "TS_BASE=%CD%"
 set "TS_VENV=%CD%\.venv"
 set "PY_CHECK=import sys,sysconfig,venv,ensurepip;sys.exit(0 if sys.implementation.name=='cpython' and sys.version_info[:2]==(3,12) and sysconfig.get_platform()=='win-amd64' else 1)"
@@ -96,6 +99,7 @@ choice /c YN /n /m "Start installation [Y/N]? "
 if errorlevel 2 exit /b 1
 if not errorlevel 1 exit /b 1
 set "TS_SETUP=1"
+set "TS_STAGE=python"
 echo [1/5] Preparing Python 3.12 x64...
 if not exist "%PS%" goto powershell
 set "TEMP=%TS_BASE%\tmp"
@@ -156,13 +160,16 @@ if not exist "%TS_VENV%\Scripts\python.exe" goto fail
 echo setup>"%TS_VENV%\.tensora-setup-incomplete"
 if errorlevel 1 goto fail
 set "HF_HOME=%TEMP%\hf"
+set "TS_STAGE=packages"
 echo [2/5] Downloading and installing Python packages...
 echo Large packages can take several minutes. Keep this window open.
 echo New package records are checked every 5 seconds. Quiet steps show elapsed time.
 "%GNM_PYTHON%" -I -B tools\install-packages.py || goto fail
+set "TS_STAGE=models"
 echo [3/5] Setting up eight model files...
 "%GNM_PYTHON%" -B setup_models.py || goto fail
 :verify
+set "TS_STAGE=verify"
 if defined TS_SETUP echo [4/5] Verifying local model files...
 if not defined TS_SETUP echo Checking local model files...
 "%GNM_PYTHON%" -B setup_models.py --verify-only || goto fail
@@ -175,7 +182,12 @@ if not defined TENSORA_SKIP_UPDATE_CHECK if exist "%CD%\launcher_app\updater.py"
 )
 if defined TS_SETUP echo [5/5] Starting TENSORA 3D Studio...
 if not defined TS_SETUP echo Starting TENSORA 3D Studio...
-"%GNM_PYTHON%" -B studio.py --port %PORT% --open || goto fail
+set "TS_STAGE=launch"
+"%GNM_PYTHON%" -B studio.py --port %PORT% --open
+rem The launcher already reported 74. A declined restart returns 75.
+if "%errorlevel%"=="74" exit /b 74
+if "%errorlevel%"=="75" exit /b 75
+if not "%errorlevel%"=="0" goto fail
 echo Studio is ready. Local address: http://127.0.0.1:%PORT%/welcome/
 if defined TS_SETUP "%PS%" -NoLogo -NoProfile -NonInteractive -Command "Start-Sleep -Seconds 4"
 exit /b 0
@@ -220,24 +232,42 @@ echo done>"%CD%\tmp\.shortcut-prompted"
 exit /b 0
 
 :extract
+set "TS_STAGE=extract"
 echo Extract the entire ZIP before opening Studio.
 goto fail
 :short_path
+set "TS_STAGE=short_path"
 echo Windows cannot provide a short Python folder. Extract a fresh ZIP to a short
 echo private ASCII path such as C:\TS and run the launcher there. Keep the old folder.
 goto fail
 :powershell
+set "TS_STAGE=powershell"
 echo Windows PowerShell 5.1 is needed for automatic setup. See README.md for manual setup.
 goto fail
 :architecture
+set "TS_STAGE=architecture"
 echo This version requires Windows x64.
 goto fail
 :incompatible
+set "TS_STAGE=incompatible"
 echo The existing .venv is incompatible. Extract to a new folder and try again.
 goto fail
 :existing
+set "TS_STAGE=existing"
 echo Check GNM_PYTHON and GNM_HOME or the local preview setting. See README.md.
 :fail
-echo Could not start TENSORA 3D Studio. Review the message above.
+echo TENSORA 3D Studio could not start [%TS_STAGE%]. Review the message above.
+if not exist "%PS%" goto console_error
+rem The popup receives only a fixed stage code. No arguments or traces are copied.
+"%PS%" -NoLogo -NoProfile -NonInteractive -Command ^
+  "$ErrorActionPreference='Stop'; $stage=$env:TS_STAGE;" ^
+  "$msg='Studio could not start. Check the installation and try again.';" ^
+  "try { $map=Get-Content -LiteralPath $env:TS_MESSAGES -Encoding UTF8 -Raw | ConvertFrom-Json; if ($map.$stage) { $msg=$map.$stage } } catch {};" ^
+  "$box=New-Object -ComObject WScript.Shell;" ^
+  "[void]$box.Popup($msg,0,('TENSORA 3D Studio ['+$stage+']'),65552)" 2>nul
+if not "%errorlevel%"=="0" goto console_error
+exit /b 1
+
+:console_error
 pause
 exit /b 1
