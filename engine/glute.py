@@ -77,6 +77,19 @@ def offset(v, amount):
     share=.12+narrow*np.array([0.,0.,.05,.22,.36,.10,0.,0.,0.,0.,0.])
     delta[positive,1:]+=share[:,None]*path
     delta[negative,1:]+=share[:,None]*path
+    # Roll the turn onto three successive rings. The same anterior shift
+    # on the centre and first ring preserves the measured peak depth.
+    roll=d*np.array([0.,.12,.57,.91,1.,1.,1.,.82,.18,0.])
+    delta[c,2]+=.226*roll
+    for sign,inner,outer,third in (
+        (1,a,l,[3537,3541,3544,3547,3550,3553]),
+        (-1,b,r,[13152,13156,13159,13162,13165,13168]),
+    ):
+        delta[inner,0]+=sign*.036*roll
+        delta[inner,2]+=.226*roll
+        delta[outer,0]-=sign*.14*roll
+        delta[outer,2]+=.223*roll
+        delta[third,2]+=.091*roll[2:8]
     return delta
 
 def supported(v,tri):

@@ -105,6 +105,12 @@ class GlutealFoldTests(unittest.TestCase):
             flat,step=glute.adjust(deep,tri,-40.)
             self.assertEqual(step,1.)
             self.assertAlmostEqual(glute.depth(flat*1000),0.,places=3)
+            # The rear rim rolls across three loops without losing peak depth.
+            for ids in ([3380,3381,3549,3550,3551],[3380,13030,13164,13165,13166]):
+                dx,dz=np.diff(fitted[ids][:,[0,2]],axis=0).T
+                angle=np.degrees(np.arctan2(-dz,abs(dx)))
+                self.assertLess(abs(angle[0]-angle[1]),55.)
+                self.assertTrue(np.all(np.diff(angle)<0.))
             # Only these eight three-vertex cross sections continue anteriorly.
             anterior=np.flatnonzero((base[:,2]>0)&np.any(deep!=base,axis=1))
             expected=[3988,3990,3992,3994,3996,13593,13595,13597,13599,13601,

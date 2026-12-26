@@ -63,3 +63,35 @@ test('printable guides match all current core prompts and link the head protocol
   assert.deepEqual(copied.slice(0,14),expected);
  }
 });
+
+test('resolution fallback is per file for every generation path, never for ZIP-only',()=>{
+ const sizes=['4K (4096 × 4096)','2K (2048 × 2048)','1K (1024 × 1024)'];
+ for(const v of [null,'detail','hands','feet',...views]){
+  const text=promptFor(v,'test adult');
+  assert.ok(text.includes('test adult'));
+  assert.ok(text.includes('16 MB per file'));
+  assert.match(text,/each view as its own square PNG/);
+  assert.match(text,/Never split a grid.*upscale/);
+  assert.match(text,/If 4K is unavailable.*use 2K/);
+  assert.match(text,/If 2K is also unavailable.*generate at 1K/);
+  assert.ok(sizes.every(s=>text.split(s).length===2));
+  assert.ok(text.indexOf(sizes[0])<text.indexOf(sizes[1])&&text.indexOf(sizes[1])<text.indexOf(sizes[2]));
+ }
+ assert.doesNotMatch(promptFor('zip',''),/4K|2K|1K/);
+ assert.match(promptFor('zip',''),/Do not generate, edit or resize/);
+ for(const tip of Object.values(labels)){
+  assert.match(tip.framing,/4K.*4096 × 4096.*2K.*2048 × 2048.*1K.*1024 × 1024/);
+ }
+ const original=readFileSync(new URL('../docs/head-prompt.ko.md',import.meta.url),'utf8');
+ assert.match(original,/4K\(4096 × 4096\)[\s\S]+2K\(2048 × 2048\)[\s\S]+1K\(1024 × 1024\)/);
+ assert.ok(original.includes('16 MB')&&original.includes('한 장씩')&&original.includes('확대해'));
+ for(const name of ['photo-guide.ko.md','photo-guide.md']){
+  const guide=readFileSync(new URL('../docs/'+name,import.meta.url),'utf8');
+  const extra=Array.from(guide.replaceAll('\r\n','\n').matchAll(/```text\n([\s\S]*?)\n```/g),m=>m[1]).slice(14);
+  assert.equal(extra.length,2);
+  for(const [i,kind] of ['hands','feet'].entries()){
+   assert.ok(promptFor(kind,'').includes(extra[i]));
+   assert.ok(sizes.every(size=>extra[i].includes(size)));
+  }
+ }
+});

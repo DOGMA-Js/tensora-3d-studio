@@ -8,6 +8,8 @@ Use **eight full-body T-poses and four head close-ups of the same adult**. Each 
 
 ## Copy the prompts in Studio
 
+**Generation size**　Generate one square PNG per view. Use the highest native size available for the whole set within 16 MB per file. Start at 4K (4096 × 4096). If unsupported or too large, use 2K (2048 × 2048), then 1K (1024 × 1024). Request one image at a time if necessary. Do not split a grid or upscale smaller images.
+
 1. Choose **Open photo guide** on your first visit. You can reopen **Photo guide** beside Help. Describe the face and build, for example “an adult woman with brown eyes and an oval face.” Leave the field empty to use the example. The prompts already specify a bald scalp and underwear. You can change the interface language in Settings. The prompt instructions remain in English, and Studio inserts your description as typed.
 2. Choose **Copy 12 views + ZIP prompt** and paste it into your image generator. The prompt requests all 12 images in one downloadable `TENSORA-12-Inputs.zip` file if the tool supports attachments. For a collage or inconsistent faces, use the single-view workflow below.
 3. For single images, choose **Copy front reference** and make `Body/00.png`. Check the face, posture, fingers and feet. Keep this exact file for every later request.
@@ -50,7 +52,7 @@ Keep the subject still and upright, chin level, eyes naturally open and looking 
 | `Head/04.png` | Back 180° | Level with the midpoint between the ear centers | Level 0° |
 | `Head/06.png` | Nose toward screen right, 85° | About 7.7 cm below the nearer eye | Up 2° |
 
-Set the square framing on the front shot. Leave about 5% above the crown and use about 80% of the frame height from crown to chin. Widen this first framing to include the neck and shoulder tops if needed. Lock focal length, field of view, zoom, crop size, lighting, exposure and white balance, then recenter only. Use the same resolution throughout, ideally 4096 × 4096 with a maximum of 16 MB per image.
+Set the square framing on the front shot. Leave about 5% above the crown and use about 80% of the frame height from crown to chin. Widen this first framing to include the neck and shoulder tops if needed. Lock focal length, field of view, zoom, crop size, lighting, exposure and white balance, then recenter only.
 
 Keep the crown, ears, nose tip, chin and back of the head in frame. Preserve the ear folds and natural asymmetry of the jaw. Capture the right view independently without mirroring the left.
 
@@ -73,6 +75,8 @@ The example uses one fictional adult. Edit the face and build in the Appearance 
 ```text
 Create 12 separate square PNG files, one view per file. No collage, grid or contact sheet. Use the filenames below only when saving.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
 Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
@@ -92,7 +96,7 @@ Body/05.png — Rear three-quarter view, 135 degrees toward screen right. Show m
 Body/06.png — Exact profile, 90 degrees. Nose points to screen right.
 Body/07.png — Front three-quarter view, 45 degrees toward screen right.
 
-For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
 Head/00.png — Front, 0 degrees. Place the camera about 7.7 cm above the midpoint between the eyes and aim 2 degrees down. Keep the eyes level and the facial midline vertical.
 Head/02.png — Left, 85 degrees from the front. Nose points to screen left. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Show the near ear rim and folds, nostril, lips and jaw-to-neck contour.
@@ -113,6 +117,8 @@ If you cannot create or attach a ZIP, say so and provide the individual PNGs wit
 
 ```text
 Create one square PNG. Save as Body/00.png. Do not print the filename on the image.
+
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
 
 Create the master front reference for this character.
 
@@ -135,6 +141,8 @@ Straight front, 0 degrees. Nose and torso face the camera squarely.
 ```text
 Create one square PNG. Save as Body/01.png. Do not print the filename on the image.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
@@ -155,6 +163,8 @@ Front three-quarter view, 45 degrees toward screen left.
 
 ```text
 Create one square PNG. Save as Body/02.png. Do not print the filename on the image.
+
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
 
 Match the attached Body/00.png front reference exactly in identity.
 
@@ -177,6 +187,8 @@ Exact profile, 90 degrees. Nose points to screen left.
 ```text
 Create one square PNG. Save as Body/03.png. Do not print the filename on the image.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
@@ -197,6 +209,8 @@ Rear three-quarter view, 135 degrees toward screen left. Show mostly the back.
 
 ```text
 Create one square PNG. Save as Body/04.png. Do not print the filename on the image.
+
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
 
 Match the attached Body/00.png front reference exactly in identity.
 
@@ -219,6 +233,8 @@ Straight back, 180 degrees. Face completely hidden.
 ```text
 Create one square PNG. Save as Body/05.png. Do not print the filename on the image.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
@@ -239,6 +255,8 @@ Rear three-quarter view, 135 degrees toward screen right. Show mostly the back.
 
 ```text
 Create one square PNG. Save as Body/06.png. Do not print the filename on the image.
+
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
 
 Match the attached Body/00.png front reference exactly in identity.
 
@@ -261,6 +279,8 @@ Exact profile, 90 degrees. Nose points to screen right.
 ```text
 Create one square PNG. Save as Body/07.png. Do not print the filename on the image.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
@@ -282,13 +302,15 @@ Front three-quarter view, 45 degrees toward screen right.
 ```text
 Create one square PNG. Save as Head/00.png. Do not print the filename on the image.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
 Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
-For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
 Front, 0 degrees. Place the camera about 7.7 cm above the midpoint between the eyes and aim 2 degrees down. Keep the eyes level and the facial midline vertical.
 ```
@@ -301,13 +323,15 @@ Front, 0 degrees. Place the camera about 7.7 cm above the midpoint between the e
 ```text
 Create one square PNG. Save as Head/02.png. Do not print the filename on the image.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Match the attached Body/00.png and Head/00.png front references exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
 Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
-For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
 Left, 85 degrees from the front. Nose points to screen left. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Show the near ear rim and folds, nostril, lips and jaw-to-neck contour.
 ```
@@ -320,13 +344,15 @@ Left, 85 degrees from the front. Nose points to screen left. Place the camera ab
 ```text
 Create one square PNG. Save as Head/04.png. Do not print the filename on the image.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Match the attached Body/00.png and Head/00.png front references exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
 Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
-For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
 Back, 180 degrees. Place the camera at the height of the midpoint between the ear centers and aim horizontally, 0 degrees. Include the back of the head, backs of both ears and nape.
 ```
@@ -339,13 +365,15 @@ Back, 180 degrees. Place the camera at the height of the midpoint between the ea
 ```text
 Create one square PNG. Save as Head/06.png. Do not print the filename on the image.
 
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Match the attached Body/00.png and Head/00.png front references exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
 Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
-For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
 Right, 85 degrees from the front. Nose points to screen right. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Preserve this side’s ear, nose, lips, jaw and skin details. Never mirror Head/02.png.
 ```
@@ -385,9 +413,13 @@ If you cannot create or attach a ZIP, say so and provide the individual PNGs wit
 The guide can request 12 inputs and four extra references together. Studio reads only the 12 input images. Keep close-ups separate from the ZIP. Attach the same Body/00.png when using the following prompts individually.
 
 ```text
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Create two separate high-resolution PNG reference photos of the same adult's hands from Body/00.png. Hands-Back.png shows the backs of both hands. Hands-Palm.png shows both palms. Use the same subject, skin tone, nail details, lighting and scale. Place the subject's right hand on screen left and left hand on screen right in each image. Show the appropriate anatomical thumb orientation for each view. Include both wrists and a short part of the forearms. Point fingertips upward. Keep all ten digits relaxed, straight, separated, fully visible and in focus. Each hand should span at least 768 pixels from wrist to fingertip. Use a perpendicular camera and even diffuse light on plain white. No labels, accessories, mirrored duplicates, crops or collages.
 ```
 
 ```text
+Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file. Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024). Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.
+
 Create two separate high-resolution PNG reference photos of both bare feet of the same adult from Body/00.png. Feet-Top.png is a perpendicular view from above. Feet-Front.png is a low frontal view at toe height. Keep the feet flat, parallel, slightly apart and pointing forward, with the same resting toe spread in both views. Preserve the inner big toe, four smaller toes in their natural length order, nail beds, toe gaps, ankles and heel outline as visible from each angle. Include the entire feet and both ankles in frame. Keep scale, skin tone and lighting consistent. Use a neutral white background with soft diffuse light. No labels, mirrored duplicates, stretched toes, props or collages.
 ```

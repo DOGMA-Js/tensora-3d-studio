@@ -24,6 +24,11 @@ const views = ['Body', 'Head'].flatMap(group =>
   })
 )
 
+const resolution = [
+  'Generate each view as its own square PNG. Choose the highest native size supported for every image in the set, up to 16 MB per file.',
+  'Use 4K (4096 × 4096) if available. If 4K is unavailable or exceeds the file limit, use 2K (2048 × 2048). If 2K is also unavailable or too large, generate at 1K (1024 × 1024).',
+  'Use one size throughout. If the tool can only create one image at a time, generate the views separately. Never split a grid into individual views or upscale a smaller image.'
+].join(' ')
 const defaultLook = 'Adult woman with brown eyes, an oval face and natural skin texture.'
 const common = 'Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.'
 const outfit = 'Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.'
@@ -32,7 +37,7 @@ const handRef = "Create two separate high-resolution PNG reference photos of the
 const footRef = "Create two separate high-resolution PNG reference photos of both bare feet of the same adult from Body/00.png. Feet-Top.png is a perpendicular view from above. Feet-Front.png is a low frontal view at toe height. Keep the feet flat, parallel, slightly apart and pointing forward, with the same resting toe spread in both views. Preserve the inner big toe, four smaller toes in their natural length order, nail beds, toe gaps, ankles and heel outline as visible from each angle. Include the entire feet and both ankles in frame. Keep scale, skin tone and lighting consistent. Use a neutral white background with soft diffuse light. No labels, mirrored duplicates, stretched toes, props or collages."
 const head = [
   'For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile.',
-  'Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only.',
+  'Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only.',
   'Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.'
 ].join(' ')
 const master = 'First make Body/00.png and lock it as the reference for identity, bald scalp, underwear and pose. Use it for the other seven full-body views and Head/00.png. Use both front images as references for the other three head views.'
@@ -54,7 +59,7 @@ function promptFor(view, look) {
   if (view === 'zip') return archiveOnly
   const subject = 'Appearance: ' + (look.trim() || defaultLook)
   if (view === 'hands' || view === 'feet') {
-    return [subject, view === 'hands' ? handRef : footRef,
+    return [subject, resolution, view === 'hands' ? handRef : footRef,
       'Use the attached master reference. Deliver these two files separately, outside TENSORA-12-Inputs.zip.'].join('\n\n')
   }
   if (view === 'detail') {
@@ -63,7 +68,7 @@ function promptFor(view, look) {
   if (!view) {
     return [
       'Create 12 separate square PNG files, one view per file. No collage, grid or contact sheet. Use the filenames below only when saving.',
-      subject, common, outfit, master, body, views.slice(0, 8).map(naming).join('\n'),
+      resolution, subject, common, outfit, master, body, views.slice(0, 8).map(naming).join('\n'),
       head, views.slice(8).map(naming).join('\n'), archiveRequest
     ].join('\n\n')
   }
@@ -74,7 +79,7 @@ function promptFor(view, look) {
       : 'Match the attached Body/00.png and Head/00.png front references exactly in identity.'
   return [
     'Create one square PNG. Save as ' + view.file + '. Do not print the filename on the image.',
-    reference, subject, common, view.group === 'Body' ? outfit + '\n\n' + body : head, view.direction
+    resolution, reference, subject, common, view.group === 'Body' ? outfit + '\n\n' + body : head, view.direction
   ].join('\n\n')
 }
 
@@ -99,7 +104,7 @@ const labels = {
     tpose: 'Use the same opaque briefs in every view. For women, add a matching strapless, backless bra. Keep feet bare and slightly apart, arms straight at shoulder height and palms down. Leave space around the crown, fingertips and toes.',
     portrait: "Keep the subject still for head views. Use a long lens at 2.20 m from the target and 0° roll. Measure each angle from the front. The two side views are 85°, not full profile.",
     heights: "00 is about 7.7 cm above the eye midpoint. 02 and 06 are about 7.7 cm below the near eye. For 04, use the height halfway between ear centers.",
-    framing: "Frame 00 with about 5% above the crown and 80% from crown to chin. Include the neck and shoulder tops. Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Use the same resolution, ideally 4096 × 4096, up to 16 MB each.",
+    framing: "Frame 00 with about 5% above the crown and 80% from crown to chin. Include the neck and shoulder tops. Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Use the same native size for every image, up to 16 MB each. Start at 4K (4096 × 4096). If unavailable, use 2K (2048 × 2048), then 1K (1024 × 1024). Generate each view separately without splitting a grid or upscaling.",
     aim: ["Down 2°", "Up 2°", "Level 0°", "Up 2°"],
     sourceTitle: 'Head prompt · Korean original (.md)', copySource: 'Copy original',
     attachment: "Download head prompt (Korean .md)",
@@ -128,7 +133,7 @@ const labels = {
     tpose: '모든 방향에서 같은 불투명한 팬티를 입고, 여성 모델은 어깨끈과 등 밴드가 없는 불투명한 접착식 브라를 함께 착용하세요. 맨발로 두 발을 살짝 벌리고 양팔을 어깨 높이로 펴세요. 손바닥은 아래로 향하고 정수리와 손끝, 발끝에 여백을 두세요.',
     portrait: "두상은 모델을 고정하고 카메라만 옮기세요. 망원 렌즈를 쓰고 기준점까지 2.20 m, 좌우 기울기 0°를 유지하세요. 양쪽 측면은 정면에서 각각 85°입니다.",
     heights: "00은 두 눈 사이 중심보다 약 7.7 cm 높게, 02와 06은 가까운 눈보다 약 7.7 cm 낮게 두세요. 04는 양쪽 귀 중심을 이은 선의 중점 높이에 맞추세요.",
-    framing: "00에서 정수리 위 여백은 약 5%, 정수리부터 턱끝까지는 화면 높이의 약 80%로 맞추세요. 목과 어깨 윗부분이 잘리면 첫 구도를 넓히세요. 이후 초점거리, 화각, 배율, 크롭 크기, 노출과 화이트밸런스를 고정하고 화면 중심만 옮기세요. 네 장 모두 같은 해상도로 준비하세요. 권장 4096 × 4096, 장당 16 MB 이내입니다.",
+    framing: "00에서 정수리 위 여백은 약 5%, 정수리부터 턱끝까지는 화면 높이의 약 80%로 맞추세요. 목과 어깨 윗부분이 잘리면 첫 구도를 넓히세요. 이후 초점거리, 화각, 배율, 크롭 크기, 노출과 화이트밸런스를 고정하고 화면 중심만 옮기세요. 한 장당 16 MB 이내에서 모든 사진을 같은 크기로 생성하세요. 4K(4096 × 4096)를 지원하지 않으면 2K(2048 × 2048), 2K도 지원하지 않으면 1K(1024 × 1024)로 생성하세요. 한 장씩 따로 생성하고, 분할하거나 확대하지 마세요.",
     aim: ["아래로 2°", "위로 2°", "수평 0°", "위로 2°"],
     sourceTitle: '머리프롬프트.md 원문 보기', copySource: '원문 복사',
     attachment: "머리프롬프트.md 다운로드",
@@ -157,7 +162,7 @@ const labels = {
     tpose: '全方向で同じ透けない無地のショーツを着用し、女性は肩ひもと背中のバンドのない接着式ブラも着用します。裸足で足を少し開き、腕を肩の高さで水平に伸ばし、手のひらは下に向けます。頭頂、指先、つま先の周りに余白を残します。',
     portrait: "頭部はモデルを固定し、カメラだけを動かします。望遠レンズで基準点まで2.20 m、ロール0°を保ちます。左右の側面は正面からそれぞれ85°です。",
     heights: "00は両目の中点より約7.7 cm上、02と06は手前の目より約7.7 cm下、04は両耳の中心を結ぶ線の中点と同じ高さです。",
-    framing: "00で頭頂の上に約5%の余白を取り、頭頂から顎先までを画面の高さの約80%にします。首と肩の上部を収め、焦点距離・画角・倍率・切り抜きサイズ・露出・ホワイトバランスを固定し、中心だけを調整します。全画像を同じ解像度にします。推奨4096 × 4096、各16 MB以内。",
+    framing: "00で頭頂の上に約5%の余白を取り、頭頂から顎先までを画面の高さの約80%にします。首と肩の上部を収め、焦点距離・画角・倍率・切り抜きサイズ・露出・ホワイトバランスを固定し、中心だけを調整します。各画像を16 MB以内で同じ解像度にそろえてください。4K（4096 × 4096）が使えない場合は2K（2048 × 2048）、2Kも使えない場合は1K（1024 × 1024）で生成します。各方向を個別に生成し、一覧画像の切り出しや拡大は避けてください。",
     aim: ["下向き2°", "上向き2°", "水平0°", "上向き2°"],
     sourceTitle: '頭部プロンプトの原文を見る（韓国語 .md）', copySource: '原文をコピー',
     attachment: "頭部プロンプトを保存（韓国語 .md）",
@@ -186,7 +191,7 @@ const labels = {
     tpose: '所有角度都穿同一条不透光的纯色内裤，女性另穿无肩带、无背带的贴合式隐形文胸。赤脚，双脚略微分开，双臂在肩高水平伸直，掌心朝下。头顶、指尖和脚尖四周留白。',
     portrait: "拍摄头部时人物保持不动，只移动相机。使用长焦镜头，相机到基准点的距离为2.20 m，横滚角为0°。左右侧面均从正面量起，各为85°。",
     heights: "00比双眼中点高约7.7 cm，02和06比靠近镜头的眼睛低约7.7 cm，04与两耳中心连线的中点同高。",
-    framing: "先用00确定构图，头顶上方留白约5%，头顶至下巴约占画面高度的80%。保留颈部和肩部上缘。固定焦距、视角、倍率、裁切大小、曝光和白平衡，只调整画面中心。四张分辨率一致，推荐4096 × 4096，每张不超过16 MB。",
+    framing: "先用00确定构图，头顶上方留白约5%，头顶至下巴约占画面高度的80%。保留颈部和肩部上缘。固定焦距、视角、倍率、裁切大小、曝光和白平衡，只调整画面中心。每张不超过 16 MB，所有图片使用相同的原生分辨率。若不支持 4K（4096 × 4096），请使用 2K（2048 × 2048）。若也不支持 2K，请使用 1K（1024 × 1024）。每个视角单独生成，切勿拆分拼图或放大低分辨率图片。",
     aim: ["俯拍2°", "仰拍2°", "水平0°", "仰拍2°"],
     sourceTitle: '查看头部提示词原文（韩语 .md）', copySource: '复制原文',
     attachment: "下载头部提示词（韩语 .md）",
