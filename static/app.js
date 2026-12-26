@@ -175,6 +175,7 @@ function restoreShape(nextMode,record,reset=false){
  $('#identityRange').value=shape?(record.identity??0):100;
  earWanted=!shape||(record.portrait&&![2,6].every(i=>record.views?.includes(i)))||record.earDetail===true;
  $('#profileSide').value=shape?(record.profileSide??'auto'):'auto';
+ $('#distanceInput').value=shape?(record.distance??200):200;
 }
 $('#earCheck').addEventListener('change',()=>{earWanted=$('#earCheck').checked});
 function shapeInputs(face){
@@ -185,7 +186,7 @@ function shapeInputs(face){
  profile.disabled=!!busy||(!available(2)&&!available(6));
  const both=available(2)&&available(6);
  ear.checked=both&&earWanted;ear.disabled=!!busy||!both;
- $('#identityRange').disabled=!!busy;
+ $('#identityRange').disabled=$('#distanceInput').disabled=!!busy;
  $('#identityHint').textContent=t(face?'0%는 T자 기본 얼굴입니다. 100%는 추적점 729개로 사진에 최대한 맞추며, 가려진 점은 적게 반영합니다.':defaultIdentityHint);
  $('#earHint').textContent=t(both?defaultEarHint:'좌측 02와 우측 06을 모두 넣으면 귀 굴곡과 양쪽 귀 텍스처를 보정할 수 있습니다.');
 }
@@ -618,7 +619,8 @@ on('create',async()=>{
   'X-Front-Size':hasReuse&&reuseList[0]?'0':String(files[0].size),
   'X-Studio-Mode':dual?'combined':'portrait','X-Studio-Auto':$('#autoCheck').checked?'1':'0',
   'X-Studio-Identity':$('#identityRange').value,'X-Studio-Ears':$('#earCheck').checked?'1':'0',
-  'X-Studio-Profile':$('#profileSide').value
+  'X-Studio-Profile':$('#profileSide').value,
+  'X-Studio-Distance':String(Math.min(1000,Math.max(20,Math.round(+$('#distanceInput').value)||200)))
  };
  if(hasReuse){
   headers['X-Studio-Source-Job']=sourceJob;
