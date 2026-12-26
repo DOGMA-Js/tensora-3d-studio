@@ -1,4 +1,4 @@
-// One browser-local preference per surface. Number transitions run only on changes.
+// One browser-local preference per surface. The dust loop runs only while the progress display is visible.
 export const storageKey='tensora.ui-motion.v1';
 const effects=['fade','rise','slide','zoom','spring','none'];
 const labels=['페이드','떠오르기','슬라이드','확대','탄성','없음'];
@@ -112,81 +112,166 @@ export function initMotion(){
  window.addEventListener('gnm:language',()=>{if(by('motionPrefs'))refreshSettings()});
 }
 
-// Tile each strip twice so the grains travel without a jump at the loop seam.
-// Only the two strips move. We never allocate particles in the frame loop.
-function goldStrip(id,count,seed){
- const noise=()=>((seed=seed*16807%2147483647)/2147483647);
- let dust='';
- for(let i=0;i<count;i++){
-  const x=(noise()*340).toFixed(1),y=(noise()*8).toFixed(1);
-  const radius=(.35+noise()**3*.94).toFixed(2);
-  dust+='<circle cx="'+x+'" cy="'+y+'" r="'+radius+'" opacity="'+(.32+.68*noise()).toFixed(2)+'"/>';
- }
- return `<svg class="meshDust" viewBox="0 0 680 8" preserveAspectRatio="none">
-  <defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="340" height="8">${dust}</pattern></defs>
-  <rect width="680" height="8" fill="url(#${id})"/>
- </svg>`;
+// Two interleaved streams of grains. The progress front changes the density
+// and brightness without needing a track, mask or painted background.
+function goldCurrent(canvas){
+ const ctx=canvas.getContext('2d');
+ if(!ctx)return ()=>{};
+ let seed=1729;
+ const random=()=>((seed=seed*16807%2147483647)/2147483647);
+ const grains=Array.from({length:920},(_,i)=>({
+  u:random(),speed:.055+random()*.126,phase:random()*Math.PI*2,
+  offset:(random()+random()+random()-1.5)*(i%4?7:19),
+  radius:.34+random()**3*1.04,brightness:.36+random()*.64,lane:i%3
+ }));
+ const palette={dark:['#d29745','#ffd17a','#fff0bd'],light:['#97632b','#c18526','#b5791b']};
+ return (time,value)=>{
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
+   canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  const dark=document.documentElement.dataset.theme==='dark';
+  const colors=dark?palette.dark:palette.light;
+  const scale=Math.min(1,w/340),t=time/1000,front=value/100;
+  for(const g of grains){
+   const u=(g.u+t*g.speed)%1,x=u*w;
+   const edge=Math.min(1,u*10,(1-u)*10);
+   const space=Math.abs(x-w*.5);
+   const clear=Math.max(0,Math.min(1,(space-21)/27));
+   const wave=Math.sin(10*u-1.7*t+g.lane*2.1);
+   const y=h/2+(g.offset+wave*(3.2+3.6*Math.sin(Math.PI*u)**2)+
+      1.6*Math.sin(g.phase+t*2.3+u*15))*scale;
+   const active=Math.min(1,Math.max(0,(front-u)*24+.5));
+   const spark=Math.max(0,1-Math.abs(u-front)*21);
+   const flicker=.68+.32*Math.sin(g.phase+t*3.4);
+   const alpha=edge*clear*g.brightness*flicker*(.23+.85*active+.75*spark);
+   if(alpha<.045)continue;
+   const radius=g.radius*(.65+.35*scale)*(1+.44*spark);
+   ctx.fillStyle=colors[g.lane];
+   if(g.radius>1.07&&active>.1){
+    ctx.globalAlpha=alpha*.13;ctx.beginPath();ctx.arc(x,y,radius*2.6,0,Math.PI*2);ctx.fill();
+   }
+   ctx.globalAlpha=Math.min(1,alpha);ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+ };
 }
 
-// Reflect the existing job progress, including jobs restored after a reload.
-// Polls at the same percentage never restart the counter or invent more progress.
+// Each glyph folds around its own midpoint. Keep the accessible value on the
+// native progress element so intermediate glyphs are never announced.
+function flipText(host,text,motion,repeat=false){
+ const last=host.dataset.text||'';
+ if(last===text&&!repeat)return;
+ host.dataset.text=text;
+ if(!motion){host.textContent=text;return}
+ const old=Array.from(last),letters=Array.from(text);
+ const numeric=host.classList.contains('meshDigits');
+ const nodes=letters.map((ch,i)=>{
+  const glyph=document.createElement('span');
+  const prev=old[i+(numeric?old.length-letters.length:0)]||'';
+  glyph.className='meshFlap';glyph.dataset.next=ch;
+  if((repeat||ch!==prev)&&ch!==' '){
+   glyph.classList.add('flip');
+   glyph.style.setProperty('--lag',(numeric?0:Math.min(i*23,320))+'ms');
+   const outgoing=document.createElement('span');
+   outgoing.dataset.prev=prev;
+   glyph.append(outgoing);
+  }
+  return glyph;
+ });
+ host.replaceChildren(...nodes);
+}
+
 function installMeshMeter(){
  const empty=by('empty'),panel=by('progress'),label=by('progressLabel'),conn=by('conn');
  const bar=panel?.querySelector('progress');
  if(!empty||!bar||!label)return;
  const meter=document.createElement('div');
- meter.id='meshMeter';meter.hidden=true;
- meter.innerHTML=`<div class="meshStage"></div>
- <div class="meshReadout" aria-hidden="true"><span>0</span><small>%</small></div>
- <div class="meshTrack" aria-hidden="true">
-  <div class="meshFill">${goldStrip('meshGold',210,37)}${goldStrip('meshSpark',78,79)}<div class="meshGlint"></div></div>
- </div>`;
+ meter.id='meshMeter';meter.hidden=true;meter.setAttribute('aria-hidden','true');
+ meter.innerHTML=`<div class="meshStream"><canvas class="meshDust"></canvas>
+  <div class="meshReadout"><span class="meshDigits"></span><small>%</small></div>
+ </div><div class="meshStage"></div>`;
  empty.prepend(meter);
- const number=meter.querySelector('.meshReadout span'),fill=meter.querySelector('.meshFill');
- const phase=meter.querySelector('.meshStage');
+ const readout=meter.querySelector('.meshReadout'),digits=meter.querySelector('.meshDigits');
+ const phase=meter.querySelector('.meshStage'),canvas=meter.querySelector('canvas');
+ const draw=goldCurrent(canvas);
  bar.setAttribute('aria-labelledby','progressLabel');
- let visible=true,frame=0,value=0,target=-1;
- function paint(next){
-  value=next;
-  number.textContent=String(Math.floor(next));
-  fill.style.width=next+'%';
+ let visible=true,frame=0,value=0,target=-1,from=0,start=0,duration=0;
+ let lastDraw=0,lastFlap=0,lastPhase=0,caption='',alternate=false;
+ function number(n,motion){
+  const text=String(n);
+  readout.dataset.value=text;
+  flipText(digits,text,motion);
  }
- function cancel(){if(frame)cancelAnimationFrame(frame);frame=0}
- function refresh(){
-  const running=!panel.hidden&&!empty.hidden;
-  if(!running){
-   if(!meter.hidden){
-    cancel();meter.hidden=true;empty.classList.remove('buildingMesh');target=-1;paint(0);
+ function status(motion,repeat){
+  const generating=t('메시 생성 중');
+  const text=alternate||!caption||caption.length>42?generating:caption;
+  flipText(phase,text,motion,repeat);
+ }
+ function stop(){
+  if(frame)cancelAnimationFrame(frame);
+  frame=0;meter.classList.remove('moving');
+ }
+ function tick(now){
+  if(!meter.classList.contains('moving'))return;
+  if(now-lastDraw>=1000/32){
+   lastDraw=now;
+   const t=duration?Math.min(1,Math.max(0,(now-start)/duration)):1;
+   value=from+(target-from)*(1-(1-t)**2);
+   if(t===1||now-lastFlap>=86){
+    const amount=t===1?target:Math.floor(value);
+    if(Number(readout.dataset.value)!==amount){number(amount,true);lastFlap=now}
    }
-   return;
-  }
-  meter.hidden=false;empty.classList.add('buildingMesh');
-  const offline=conn?.classList.contains('down');
-  const text=offline?by('connected').textContent:label.textContent;
-  if(phase.textContent!==text)phase.textContent=text;
-  const next=Math.max(0,Math.min(100,Math.floor(bar.value)));
-  const animate=visible&&!document.hidden&&!offline&&enabled()&&profile('generate').effect!=='none';
-  meter.classList.toggle('moving',animate&&next<100);
-  if(!animate){cancel();target=next;paint(next);return}
-  if(next===target)return;
-  cancel();target=next;
-  if(target<=value){paint(target);return}
-  const from=value,start=performance.now(),duration=Math.min(540,220+12*(target-from));
-  function tick(now){
-   const t=Math.max(0,Math.min(1,(now-start)/duration));
-   paint(t===1?target:from+(target-from)*(1-(1-t)**2));
-   frame=t<1?requestAnimationFrame(tick):0;
+   if(now-lastPhase>=1850){lastPhase=now;alternate=!alternate;status(true,true)}
+   draw(now,value);
   }
   frame=requestAnimationFrame(tick);
  }
- // These nodes and their observers live for the lifetime of the Studio page.
+ function refresh(){
+  if(panel.hidden||empty.hidden){
+   if(!meter.hidden){
+    stop();meter.hidden=true;empty.classList.remove('buildingMesh');
+    canvas.width=1;canvas.height=1;
+    value=0;target=-1;caption='';alternate=false;number(0,false);
+   }
+   return;
+  }
+  const fresh=meter.hidden,now=performance.now();
+  meter.hidden=false;empty.classList.add('buildingMesh');
+  const offline=conn?.classList.contains('down');
+  const next=Math.max(0,Math.min(100,Math.floor(bar.value)));
+  const animate=visible&&!document.hidden&&!offline&&enabled()&&profile('generate').effect!=='none'&&next<100;
+  const text=offline?by('connected').textContent:label.textContent;
+  if(fresh||text!==caption||!animate){
+   lastPhase=now;alternate=false;caption=text;status(animate,false);
+  }
+  if(!animate){
+   stop();value=target=next;duration=0;number(next,false);
+   if(visible&&!document.hidden)draw(0,next);
+   return;
+  }
+  if(fresh){number(0,false);lastFlap=0}
+  if(next!==target){
+   from=value;target=next;start=now;
+   duration=next>from?Math.min(740,180+(next-from)*18):0;
+  }
+  if(!frame){
+   lastDraw=0;lastPhase=now;meter.classList.add('moving');
+   frame=requestAnimationFrame(tick);
+  }
+ }
  const changes=new MutationObserver(refresh);
  changes.observe(panel,{attributes:true,attributeFilter:['hidden','value'],childList:true,subtree:true});
  changes.observe(empty,{attributes:true,attributeFilter:['hidden']});
+ changes.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','lang']});
  if(conn)changes.observe(conn,{attributes:true,attributeFilter:['class'],childList:true,subtree:true});
  if('IntersectionObserver' in window){
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;refresh()}).observe(empty);
  }
+ if('ResizeObserver' in window)new ResizeObserver(refresh).observe(meter);
  refresh();
  return refresh;
 }

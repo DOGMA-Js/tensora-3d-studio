@@ -4,6 +4,7 @@
  const preferences='gnm-studio.language.v1';
  const locales=new Map([['ko',-1],['en',0],['ja',1],['zh-CN',2]]);
  const strings={
+  "메시 생성 중":["Generating mesh","メッシュを生成中","正在生成网格"],
   "피부 그라데이션":["Skin gradient", "肌のグラデーション", "肤色渐变"],
   "선택한 부위와 손발 기본형에 자연스러운 색 차이를 더합니다. 0%는 기존 색을 유지합니다.":["Adds subtle color variation to selected areas and hand and foot presets. Set to 0% for the original colors.", "選択した部位と手足のプリセットに自然な色の変化を加えます。0% で元の色を保ちます。", "让所选部位和手脚预设的肤色自然过渡。设为 0% 保留原有颜色。"],
   "프리셋 텍스처 입히기":["Apply preset textures", "プリセットテクスチャを適用", "应用预设纹理"],

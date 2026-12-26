@@ -96,29 +96,33 @@ body>main{position:relative;display:grid;grid-template-columns:var(--rail) minma
 #scene .axis{bottom:16px;right:12px;width:70px}
 #scene #empty{padding:0 38px}
 #empty.buildingMesh>:is(i,h2,.loadActions,#emptyHint){display:none}
-#meshMeter{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:13px 22px;width:min(352px,100%);color:var(--fg)}
+#meshMeter{width:min(420px,100%);display:grid;justify-items:center;row-gap:3px;--ink:#5f492a}
 #meshMeter[hidden]{display:none}
-.meshStage{text-align:left;font-size:14px;font-weight:540;line-height:1.5;letter-spacing:-.02em;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
-.meshReadout{display:flex;align-items:baseline;gap:3px;font:560 23px/1 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.05em;color:var(--hi)}
-.meshReadout small{font-size:12px;font-weight:550;letter-spacing:0}
-.meshTrack{grid-column:1/-1;height:7px;border-radius:3.5px;background:#5035101a}
-.meshFill{height:100%;width:0;overflow:hidden;position:relative;border-radius:inherit;background:linear-gradient(95deg,#96682a,#cd9e48 68%,#f4c86d);box-shadow:0 1px 8px #bb8a3926}
-.meshDust,.meshGlint{position:absolute;inset:0 auto 0 0;height:100%;width:680px;pointer-events:none}
-.meshDust{fill:#ffe3a2}
-.meshDust+.meshDust{fill:#fffbe6}
-.meshGlint{width:45%;background:linear-gradient(100deg,transparent,#fff0ba87,transparent);transform:translateX(-110%)}
-.meshFill:after{content:"";position:absolute;inset:0 0 0 auto;width:13px;background:linear-gradient(90deg,transparent,#fff0b9ae)}
-@media(prefers-reduced-motion:no-preference){
- #meshMeter.moving .meshDust{animation:meshDrift 5.2s linear infinite}
- #meshMeter.moving .meshDust+.meshDust{animation-duration:2.8s}
- #meshMeter.moving .meshGlint{animation:meshGlint 2.6s ease-in-out infinite}
-}
-@keyframes meshDrift{from{transform:translateX(-50%)}to{transform:translateX(0)}}
-@keyframes meshGlint{0%{transform:translateX(-110%)}85%,100%{transform:translateX(230%)}}
-:root[data-theme=dark] .meshTrack{background:#ffffff1b}
-:root[data-theme=dark] .meshFill{background:linear-gradient(95deg,#926229,#cf993d 60%,#f2c464);box-shadow:0 0 11px #efb04438}
-:root[data-theme=dark] .meshReadout{color:#ebcd93}
-@media(max-width:670px){#scene #empty.buildingMesh{padding-inline:55px}#meshMeter{gap:10px 14px}.meshStage{font-size:13px}.meshReadout{font-size:20px}.meshReadout small{font-size:11px}}
+.meshStream{display:grid;place-items:center;position:relative;width:100%;height:78px}
+.meshDust{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.meshReadout{display:flex;align-items:baseline;gap:2px;position:relative;color:var(--ink);font:620 23px/1.25 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.045em;--turn:84ms}
+.meshReadout small{font-size:12px;letter-spacing:0;font-weight:520;color:var(--hi)}
+.meshStage{font-weight:540;font-size:14px;letter-spacing:.025em;line-height:1.45;color:var(--fg);min-height:1.45em;--turn:156ms}
+.meshFlap{position:relative;display:inline-grid;vertical-align:top;white-space:pre;perspective:90px}
+.meshFlap:before,.meshFlap:after,.meshFlap>span:before,.meshFlap>span:after{grid-area:1/1;content:attr(data-next);transform-origin:center;backface-visibility:hidden}
+.meshFlap:before,.meshFlap>span:before{clip-path:inset(0 0 50% 0)}
+.meshFlap:after,.meshFlap>span:after{clip-path:inset(50% 0 0 0)}
+.meshFlap>span{position:absolute;inset:0;display:none;perspective:90px}
+.meshFlap>span:before,.meshFlap>span:after{content:attr(data-prev);opacity:0}
+.meshDigits .meshFlap{width:.64em;text-align:center;justify-content:center}
+#meshMeter.moving .meshFlap.flip>span{display:grid}
+#meshMeter.moving .meshFlap.flip:before{animation:meshTopIn var(--turn) linear var(--lag) both}
+#meshMeter.moving .meshFlap.flip:after{animation:meshUnfold var(--turn) ease-out var(--lag) both}
+#meshMeter.moving .meshFlap.flip>span:before{animation:meshFold var(--turn) ease-in var(--lag) both}
+#meshMeter.moving .meshFlap.flip>span:after{animation:meshBottomOut var(--turn) linear var(--lag) both}
+@keyframes meshTopIn{0%,17%{opacity:0}47%,100%{opacity:1}}
+@keyframes meshUnfold{0%,49%{opacity:0;transform:rotateX(90deg)}50%{opacity:.45;transform:rotateX(89deg)}100%{opacity:1;transform:rotateX(0)}}
+@keyframes meshFold{0%{opacity:1;transform:rotateX(0)}49%{opacity:.5;transform:rotateX(-88deg)}50%,100%{opacity:0;transform:rotateX(-90deg)}}
+@keyframes meshBottomOut{0%,52%{opacity:1}82%,100%{opacity:0}}
+:root[data-theme=dark] #meshMeter{--ink:#ffe3a6}
+:root[data-theme=dark] .meshReadout small{color:#d9b879}
+:root[data-theme=dark] .meshStage{color:#dfd9ce}
+@media(max-width:670px){#scene #empty.buildingMesh{padding-inline:50px}.meshStream{height:65px}.meshStage{font-size:13px}.meshReadout{font-size:20px}.meshReadout small{font-size:11px}}
 #wbInspector{grid-column:3;grid-row:1;border-left:1px solid var(--line);border-right:0;border-top:0;box-shadow:none;display:flex;flex-direction:column;background:var(--paper);min-width:0;min-height:0;overflow:hidden}
 .wb-inspector-head{height:39px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 15px;border-bottom:1px solid var(--line);background:var(--wb-inset)}
 .wb-inspector-head>span{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700}
