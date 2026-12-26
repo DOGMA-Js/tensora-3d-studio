@@ -201,6 +201,21 @@ function installMeshMeter(){
  bar.setAttribute('aria-labelledby','progressLabel');
  let visible=true,frame=0,value=0,target=-1,from=0,start=0,duration=0;
  let lastDraw=0,lastFlap=0,lastPhase=0,caption='',alternate=false;
+ const symbols=Array.from('◇#∑+×∆≡∗@∴/∞');
+ let letters=[],lit=null,pass=0,step=96;
+ // Keep the original glyph in its layout cell. Only one symbol can be
+ // visible, and its lifetime is tied to the current caption and frame loop.
+ function sweep(elapsed){
+  const index=Math.floor((elapsed-430)/step);
+  const next=letters[index]||null;
+  if(next===lit)return;
+  if(lit)lit.removeAttribute('data-symbol');
+  lit=next;
+  if(lit){
+   lit.classList.remove('flip');
+   lit.dataset.symbol=symbols[(index+pass*5)%symbols.length];
+  }
+ }
  function number(n,motion){
   const text=String(n);
   readout.dataset.value=text;
@@ -209,10 +224,15 @@ function installMeshMeter(){
  function status(motion,repeat){
   const generating=t('메시 생성 중');
   const text=alternate||!caption||caption.length>42?generating:caption;
-  flipText(phase,text,motion,repeat);
+  sweep(-1);
+  flipText(phase,text,motion,repeat||motion&&!phase.childElementCount);
+  letters=motion?Array.from(phase.children).filter(g=>/[^\s\p{P}]/u.test(g.dataset.next)):[];
+  step=Math.min(96,Math.max(52,Math.floor(1080/Math.max(1,letters.length))));
+  if(motion)pass++;
  }
  function stop(){
   if(frame)cancelAnimationFrame(frame);
+  sweep(-1);
   frame=0;meter.classList.remove('moving');
  }
  function tick(now){
@@ -225,7 +245,10 @@ function installMeshMeter(){
     const amount=t===1?target:Math.floor(value);
     if(Number(readout.dataset.value)!==amount){number(amount,true);lastFlap=now}
    }
-   if(now-lastPhase>=1850){lastPhase=now;alternate=!alternate;status(true,true)}
+   if(now-lastPhase>=Math.max(1850,850+letters.length*step)){
+    lastPhase=now;alternate=!alternate;status(true,true);
+   }
+   sweep(now-lastPhase);
    draw(now,value);
   }
   frame=requestAnimationFrame(tick);
@@ -245,7 +268,7 @@ function installMeshMeter(){
   const next=Math.max(0,Math.min(100,Math.floor(bar.value)));
   const animate=visible&&!document.hidden&&!offline&&enabled()&&profile('generate').effect!=='none'&&next<100;
   const text=offline?by('connected').textContent:label.textContent;
-  if(fresh||text!==caption||!animate){
+  if(fresh||text!==caption||!animate||!frame){
    lastPhase=now;alternate=false;caption=text;status(animate,false);
   }
   if(!animate){
