@@ -112,6 +112,22 @@ export function initMotion(){
  window.addEventListener('gnm:language',()=>{if(by('motionPrefs'))refreshSettings()});
 }
 
+// Tile each strip twice so the grains travel without a jump at the loop seam.
+// Only the two strips move. We never allocate particles in the frame loop.
+function goldStrip(id,count,seed){
+ const noise=()=>((seed=seed*16807%2147483647)/2147483647);
+ let dust='';
+ for(let i=0;i<count;i++){
+  const x=(noise()*340).toFixed(1),y=(noise()*8).toFixed(1);
+  const radius=(.35+noise()**3*.94).toFixed(2);
+  dust+='<circle cx="'+x+'" cy="'+y+'" r="'+radius+'" opacity="'+(.32+.68*noise()).toFixed(2)+'"/>';
+ }
+ return `<svg class="meshDust" viewBox="0 0 680 8" preserveAspectRatio="none">
+  <defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="340" height="8">${dust}</pattern></defs>
+  <rect width="680" height="8" fill="url(#${id})"/>
+ </svg>`;
+}
+
 // Reflect the existing job progress, including jobs restored after a reload.
 // Polls at the same percentage never restart the counter or invent more progress.
 function installMeshMeter(){
@@ -120,24 +136,20 @@ function installMeshMeter(){
  if(!empty||!bar||!label)return;
  const meter=document.createElement('div');
  meter.id='meshMeter';meter.hidden=true;
- meter.innerHTML=`<div class="meshDial" aria-hidden="true">
-  <svg viewBox="0 0 132 132" fill="none">
-   <circle cx="66" cy="66" r="54" class="meshTicks" pathLength="120"/>
-   <circle cx="66" cy="66" r="48" class="meshTrack"/>
-   <circle cx="66" cy="66" r="48" class="meshValue" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 66 66)"/>
-  </svg>
-  <div class="meshSweep"></div>
-  <div class="meshReadout"><span>0</span><small>%</small></div>
- </div><div class="meshStage"></div>`;
+ meter.innerHTML=`<div class="meshStage"></div>
+ <div class="meshReadout" aria-hidden="true"><span>0</span><small>%</small></div>
+ <div class="meshTrack" aria-hidden="true">
+  <div class="meshFill">${goldStrip('meshGold',210,37)}${goldStrip('meshSpark',78,79)}<div class="meshGlint"></div></div>
+ </div>`;
  empty.prepend(meter);
- const number=meter.querySelector('.meshReadout span'),arc=meter.querySelector('.meshValue');
+ const number=meter.querySelector('.meshReadout span'),fill=meter.querySelector('.meshFill');
  const phase=meter.querySelector('.meshStage');
  bar.setAttribute('aria-labelledby','progressLabel');
  let visible=true,frame=0,value=0,target=-1;
  function paint(next){
   value=next;
   number.textContent=String(Math.floor(next));
-  arc.setAttribute('stroke-dashoffset',String(100-next));
+  fill.style.width=next+'%';
  }
  function cancel(){if(frame)cancelAnimationFrame(frame);frame=0}
  function refresh(){
