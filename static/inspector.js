@@ -10,7 +10,7 @@ function describe(r){
 
 export function installReview({req,modal,closeModal,toast,createViewport,current,reviewTarget,epoch,busy,showRevision}){
  const auto=$('#autoCheck'),launch=$('#reviewOpen'),alert=$('#reviewAlert'),info=$('#autoInfo');
- const identity=$('#identityRange'),ear=$('#earCheck'),profile=$('#profileSide'),chest=$('#chestRange');
+ const identity=$('#identityRange'),ear=$('#earCheck'),profile=$('#profileSide'),chest=$('#chestRange'),distance=$('#distanceInput');
  let state={pending:[],active:null,serial:0},last='',locked=false,spinning=false,serial=0,first=true;
  const ask=async(action,data)=>(await req('review/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();
  const read=async suffix=>(await req('review/'+suffix)).json();
@@ -54,7 +54,7 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    }
    result.textContent=skipNotes.length?baseProfile+' ('+skipNotes.join(' · ')+')':baseProfile;
    const shapeChanged=hasShape&&((r.identity??0)!==identity.valueAsNumber||Boolean(r.earDetail)!==ear.checked||
-      legacy||(r.profileSide??'auto')!==profile.value);
+      legacy||(r.profileSide??'auto')!==profile.value||r.distance!==distance.valueAsNumber);
    auto.disabled=busy();info.firstChild.nodeValue=R(r?.autoReport?'result':'criteria');
    info.classList.toggle('hasMetrics',!!r?.autoReport);
    $('#create span').textContent=ready(r)&&((r.auto!==undefined&&Boolean(r.auto)!==auto.checked)||
@@ -63,7 +63,7 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
  auto.onchange=update;
  $('#skinCheck').onchange=update;
  chest.oninput=chest.onchange=update;
- identity.oninput=identity.onchange=ear.onchange=profile.onchange=update;
+ identity.oninput=identity.onchange=ear.onchange=profile.onchange=distance.oninput=distance.onchange=update;
  function metricName(label){
    const names={
      '정면 몸통 윤곽 오차':['Torso outline · front','胴体輪郭の誤差','正面躯干轮廓误差'],

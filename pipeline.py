@@ -7,7 +7,7 @@ import os, io, json, time, re, uuid, sys, subprocess, threading, struct, signal,
 from pathlib import Path
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from engine.runtime import ROOT, GNM_HOME, MODELS, BODY, HEAD, GLR, GMR
+from engine.runtime import ROOT, GNM_HOME, MODELS, BODY, HEAD, GLR, GMR, CAMERA_CM, CAMERA_RANGE
 JOBS = ROOT / "jobs"
 SAMPLES = ROOT / "samples"
 LOCK = threading.RLock()
@@ -195,13 +195,15 @@ def file_for(key,name):
         else:return
         if _local(path):return path
 
-def _reuse_fit(source,head,signature):
+def _reuse_fit(source,head,signature,distance=CAMERA_CM):
     # An older job may have been moved or replaced since restore().
     names=("fit.json","manifest.json","geometry.npz","source.png")
     try:
         if not all(_local(source/"fit"/k) for k in names):return False
         front=_checked_file(source/"front.png")
         if hashlib.sha256(front.read_bytes()).digest()!=signature:return False
+        # A fit made for another camera distance has another shape.
+        if json.loads(_checked_file(source/"fit"/"manifest.json").read_bytes()).get("distance")!=distance:return False
         dest=head/"fit"
         dest.mkdir(exist_ok=True)
         if not _local(dest,directory=True):return False
@@ -234,7 +236,7 @@ def load_reused_png(job_id, slot_name):
     except (OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError, OverflowError, UnidentifiedImageError) as e:
         raise InputError("기존 작업 사진을 읽을 수 없습니다. 사진을 다시 선택해 주세요.") from e
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None):
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,distance=None,reuse_job=None,reuse_slots=None):
     global active
     reuse_slots = dict(reuse_slots) if reuse_slots else {}
     if reuse_slots:
@@ -257,6 +259,10 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             return load_reused_png(reuse_job, reuse_slots[slot_key])
         return normalize(blob)
     portrait=mode=='portrait'
+    if distance is None:distance=CAMERA_CM
+    elif (mode not in ('portrait','combined') or type(distance) is not int
+            or not CAMERA_RANGE[0]<=distance<=CAMERA_RANGE[1]):
+        raise InputError('촬영 거리는 20~1000cm 사이로 설정해 주세요.')
     if identity is None:identity=100 if portrait else 0
     if type(skin_fill) is not bool or (skin_fill and mode in ('face','portrait')):raise InputError('전신 피부 채우기 설정을 확인해 주세요.')
     combined=mode=="combined"
@@ -341,7 +347,7 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
                 frame.save(folder/'head'/('front.png' if i==0 else f'view{i}.png'),compress_level=2)
             r.update(combined=True,headViews=list(HEAD_SLOTS))
         if combined or portrait:
-            options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side)
+            options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side,distance=distance)
             if portrait:r['portrait']=True
             r.update(options)
             (folder/'portrait.json').write_text(json.dumps(options),encoding='utf-8')
@@ -354,7 +360,7 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
                         or prev['status']!='done' or not VALID_ID.fullmatch(prev['id'])):continue
                 old=JOBS/prev['id']
                 if prev.get('combined'):old=old/'head'
-                if _reuse_fit(old,head,signature):
+                if _reuse_fit(old,head,signature,distance):
                     if portrait:r['reused']=True
                     break
         if mode=='body':
