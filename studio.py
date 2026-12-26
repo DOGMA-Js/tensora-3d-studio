@@ -296,13 +296,25 @@ class Handler(BaseHTTPRequestHandler):
             if action=='catalog':
                 from engine.sculpt_detail import catalog
                 return self.reply(200,catalog(source,record['mode']))
+            from engine import photo_hull
+            if action=='guide':
+                if changes!={}:return self.error(422)
+                guide=photo_hull.get(source,record['mode'])
+                if not guide.views:return self.error(422,'사진에서 외곽을 찾지 못했습니다.')
+                return self.reply(200,guide.payload())
             try:mesh_edit.validate_manual(changes,record['mode'])
             except ValueError:return self.error(422,'이 모델의 조형 항목과 범위를 확인해 주세요.')
             digest=review.digest(source)
+            guided=bool(mesh_edit.split_guided(changes)[1])
+            def version():
+                if not guided:return digest
+                stamp=photo_hull.fingerprint(source.parent,record['mode'])
+                return hashlib.sha256((digest+stamp).encode()).hexdigest()
+            expected=version()
             if action=='preview':
                 data=mesh_edit.manual_preview(source,record['mode'],changes)
-                return self.reply(200,data,'application/octet-stream',{'X-Studio-Source':digest})
-            if self.headers.get_all('X-Studio-Source')!=[digest]:
+                return self.reply(200,data,'application/octet-stream',{'X-Studio-Source':expected})
+            if self.headers.get_all('X-Studio-Source')!=[expected]:
                 return self.error(409,'원본이 변경되었습니다. 작업 기록에서 다시 열어 주세요.')
             if not pipe._local(pipe.JOBS,directory=True):return self.error(409)
             if shutil.disk_usage(pipe.JOBS).free<512*1024**2:
@@ -312,6 +324,8 @@ class Handler(BaseHTTPRequestHandler):
             with tempfile.TemporaryDirectory(dir=pipe.JOBS,prefix='.sculpt-') as tmp:
                 folder=Path(tmp)/'copy'
                 new,_=pipe.stage_revision(folder,record,changes,revision,digest,manual=True)
+                if guided and (expected!=version() or photo_hull.fingerprint(folder,record['mode'])!=photo_hull.fingerprint(source.parent,record['mode'])):
+                    raise pipe.Busy('원본 사진이 변경되었습니다. 작업 기록에서 다시 열어 주세요.')
                 with pipe.LOCK:
                     current=pipe.file_for(key,'model.glb')
                     if pipe.active or not current or review.digest(current)!=digest:
@@ -479,7 +493,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,photo_preset=int(preset),skin_gradient=int(gradient),
                                                     reuse_job=source_job,reuse_slots=reuse_map or None))
                 finally:s.slots.release()
-            sculpt=re.fullmatch(r'/api/sculpt/(face|body|[a-f0-9]{32})/(preview|save)',u)
+            sculpt=re.fullmatch(r'/api/sculpt/(face|body|[a-f0-9]{32})/(guide|preview|save)',u)
             if sculpt:return self.sculpt(sculpt[1],sculpt[2],n)
             rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal|blend)',u)
             if rig:

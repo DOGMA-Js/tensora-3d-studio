@@ -3,6 +3,7 @@ import {attachRig} from './rig.js';
 import {decode,release,framing,angles,applySculpt} from './model.js';
 import {display} from './finish.js';
 import {sculptGestures} from './sculpt.js';
+import {photoHullOverlay} from './photo-hull.js';
 
 const limit = (v,a,b)=>Math.min(b,Math.max(a,v));
 const angleDistance = d=>Math.atan2(Math.sin(d),Math.cos(d));
@@ -40,6 +41,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   let model=null,mode='clay',spin=false,travel=null,disposed=false,lost=false,generation=0;
   let yaw=0,pitch=0,magnify=1,moveX=0,moveY=0,width=0,height=0;
   let raf=0,previous=0,inFrame=true;
+  const hull=photoHullOverlay(canvas,camera,schedule,cancel);
   function active(){return !disposed && !lost && !document.hidden && inFrame && width>0 && height>0}
   function schedule(){if(!raf && active() && model) raf=requestAnimationFrame(draw)}
   // Reserve the controls' margins when framing, but render to every pixel when zoomed.
@@ -74,6 +76,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     shadow.scale.set(body?.49:.82,body?.036:.069,1);
     shadow.position.set(0,body?-.502:-.513,-.8);
     shadow.material.uniforms.strength.value=(body?.18:.126)*Math.max(0,1-Math.abs(pitch)/.38);
+    hull.orient(yaw,pitch);
     renderer.render(scene,camera);
     gestures?.showRing();
     if(travel || spin) schedule();
@@ -168,6 +171,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   listen(canvas,'contextmenu',e=>{e.preventDefault();gestures?.menu(e)});
   listen(canvas,'pointerdown',e=>{
     if(!model || points.size>=2 || e.button>2) return;
+    if(!points.size&&hull.down(e))return;
     e.preventDefault();cancel();
     if(gestures?.down(e,points))return;
     canvas.setPointerCapture(e.pointerId);
@@ -175,7 +179,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     points.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button!==0 || e.shiftKey || e.ctrlKey});
   });
   listen(canvas,'pointermove',e=>{
-    if(gestures?.move(e))return;
+    if(hull.move(e)||gestures?.move(e))return;
     const p=points.get(e.pointerId);
     if(!p || !model)return;
     const dx=e.clientX-p.x,dy=e.clientY-p.y, distance=projected();
@@ -193,7 +197,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     schedule();
   });
   function untrack(e){
-    if(gestures?.release(e))return;
+    if(hull.up(e)||gestures?.release(e))return;
     points.delete(e.pointerId);
     if(!points.size){
       if(gestures)gestures.cursor();
@@ -224,6 +228,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     if(id!==generation||disposed||!isCurrent()){release(candidate);return false}
     if(lost){release(candidate);throw new Error(failGPU)}
     sculptInteraction(null);closeRig();
+    hull.clear();
     if(model){scene.remove(model.root);release(model)}
     model=candidate;
     points.clear();canvas.style.cursor='grab';
@@ -243,7 +248,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     listeners.abort();points.clear();
     if(raf) cancelAnimationFrame(raf);
     resize.disconnect();visible.disconnect();
-    sculptInteraction(null);closeRig();release(model);model=null;
+    hull.clear();sculptInteraction(null);closeRig();release(model);model=null;
     shadow.geometry.dispose();shadow.material.dispose();
     renderer.dispose();canvas.remove();
   }
@@ -317,5 +322,5 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     });
     return rig;
   }
-  return {load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig,sculpt,frameSculpt,sculptInteraction};
+  return {photoHull:data=>hull.set(model,data),load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig,sculpt,frameSculpt,sculptInteraction};
 }

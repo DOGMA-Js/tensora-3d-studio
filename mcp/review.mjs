@@ -43,6 +43,11 @@ const changes = z.strictObject({
   chinProjection:mm(5,'Move chin forward'), jawWidth:mm(5,'Widen lower face'),
   cheekWidth:mm(4,'Widen cheeks'), browHeight:mm(3,'Raise brow ridge'),
   earSpread:mm(5,'Move ears outward'),
+  // Percent of the measured photo envelope. The server recomputes the
+  // targets and requires an active edit grant with source preview consent.
+  guideEarL:amount(100),guideEarR:amount(100),guideNose:amount(100),
+  guideBack:amount(100),guideCrown:amount(100),guideWaist:amount(100),
+  guideHip:amount(100),guideChest:amount(100),guideArms:amount(100),guideThigh:amount(100),
   shoulderWidth:mm(12,'Body only, widen shoulders'), waistWidth:mm(12,'Body only, widen waist'),
   hipWidth:mm(10,'Body only, widen hips'), chestDepth:mm(10,'Body only, increase chest depth'),
   upperArmRadius:mm(5,'Body only, thicken upper arms'), thighRadius:mm(7,'Body only, thicken thighs'),
@@ -148,7 +153,7 @@ export function makeReviewServer(post = openBridge()) {
   register('status', 'Check review status',
     'Read reviewId, canEdit and available views. After an edit the ID changes. Wait for preparing=false before inspecting the result.', noArgs);
   register('edit','Edit a new copy of the approved mesh',
-    'After viewing the mesh, make 1–10 bounded changes. Positive dimensions increase the named feature in approximate mm, negative values reduce it. Smooth fields are strengths 0–100. Brightness and shadow lift adjust the primary texture in percent. Only apply requested changes. Each call saves a separate History entry. Check status again and inspect the new render alongside before.',
+    'After viewing the mesh, make 1–10 bounded changes. With source preview consent, guide* controls use 1–100 percent toward a measured photo boundary, not mm. View source first and only request a guide when photos support it. Use guideEarL and guideEarR for the subject’s left and right, guideNose for nose depth, guideBack for the rear skull and guideCrown for height. Positive dimensions increase the named feature in approximate mm, negative values reduce it. Smooth fields are strengths 0–100. Brightness and shadow lift adjust the primary texture in percent. Only apply requested changes. Each call saves a separate History entry. Check status again and inspect the new render alongside before.',
     z.strictObject({reviewId,changes}));
   register('view', 'View one approved sheet',
     'Fetch one approved sheet by kind. Source thumbnails require additional consent.',

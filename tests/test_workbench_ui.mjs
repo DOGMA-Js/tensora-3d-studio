@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {faceDirs} from '../static/combined.js';
 import vm from 'node:vm';
 
 // Minimal DOM doubles intentionally exercise only the controller contract,
@@ -166,4 +167,63 @@ test('global menu labels use Main menu / 전체 메뉴 and an accessible return 
  assert.match(i18n,/"전체 메뉴":\["Main menu", "メインメニュー", "主菜单"\]/);
  assert.match(i18n,/"전체 메뉴로 돌아가기":\["Back to main menu", "メインメニューに戻る", "返回主菜单"\]/);
  assert.doesNotMatch(i18n,/"대메뉴로 돌아가기"|"작업실 메뉴"/);
+});
+
+// Drive the same two mode-button handlers as the workbench, without saving images to disk.
+function photoEditor(files, mode='combined') {
+ const source=readFileSync(new URL('../static/app.js',import.meta.url),'utf8');
+ const buttons=['combined','face'].map(mode=>({dataset:{mode}}));
+ const nodes={'#skinCheck':{checked:false},'#autoCheck':{},'.fields':{}};
+ const ctx=vm.createContext({
+  files,mode,faceDirs,parkedBody:null,busy:'',demo:false,accept:true,
+  $:id=>nodes[id],all:()=>buttons,safe:fn=>fn,enter(){},dirty(){},
+  restoreShape(m){ctx.mode=m},confirmUnsavedEdit:async()=>ctx.accept
+ });
+ vm.runInContext(source.slice(source.indexOf('function blank('),source.indexOf('async function saveRigState(')),ctx);
+ vm.runInContext(source.slice(source.indexOf("all('[data-mode]').forEach(b=>b.onclick"),source.indexOf('function validate(f)')),ctx);
+ return {ctx,go:m=>buttons.find(b=>b.dataset.mode===m).onclick(),nodes};
+}
+test('switching modes projects only head slots and preserves the original upload references',async()=>{
+ const originals=Array.from({length:12},(_,i)=>({_reuse:{job:'history',slot:i}}));
+ const {ctx,go,nodes}=photoEditor(originals);
+ await go('face');
+ assert.deepEqual(faceDirs.map(d=>ctx.files[d]),originals.slice(8));
+ assert.equal(ctx.files.filter(Boolean).length,4);
+ const replacement={name:'new-left.png'};
+ ctx.files[2]=replacement;
+ ctx.files[4]=null;
+ await go('combined');
+ for(let i=0;i<12;i++)assert.equal(ctx.files[i],i===9?replacement:i===10?undefined:originals[i]);
+ assert.equal(nodes['#skinCheck'].checked,false);
+ await go('face');
+ assert.equal(ctx.files[2],replacement);
+ assert.equal(ctx.files[4],undefined);
+ ctx.blank('face',true);
+ await go('combined');
+ assert.deepEqual(Array.from(ctx.files),originals.slice(0,8));
+});
+test('sparse photos retain camera direction without filling missing head slots from body photos',async()=>{
+ const {ctx,go}=photoEditor(['body-front',,'body-side']);
+ await go('face');
+ assert.equal(ctx.files.filter(Boolean).length,0);
+ ctx.files[6]='right';
+ await go('combined');
+ assert.equal(ctx.files[0],'body-front');
+ assert.equal(ctx.files[2],'body-side');
+ assert.equal(ctx.files[8],undefined);
+ assert.equal(ctx.files[11],'right');
+ ctx.blank('combined',true);
+ await go('face');await go('combined');
+ assert.equal(ctx.files.filter(Boolean).length,0);
+});
+test('cancelled edits and in-progress generation leave the current input set untouched',async()=>{
+ const originals=['front',,'left'];
+ const {ctx,go}=photoEditor(originals,'face');
+ ctx.accept=false;await go('combined');
+ assert.equal(ctx.mode,'face');assert.equal(ctx.files,originals);
+ ctx.accept=true;ctx.busy='fitting';await go('combined');
+ assert.equal(ctx.mode,'face');assert.equal(ctx.files,originals);
+ ctx.busy='';await go('combined');
+ assert.deepEqual([ctx.files[8],ctx.files[9]],['front','left']);
+ assert.equal(ctx.files[0],undefined);
 });

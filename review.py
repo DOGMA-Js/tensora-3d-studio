@@ -192,6 +192,9 @@ class Review:
             r=record(a['record']['id'])
             require(not pipe.active and pipe._local(pipe.JOBS,directory=True), "Studio is busy.")
             require(shutil.disk_usage(pipe.JOBS).free>=512*1024**2, "Free 512 MiB for an edit.")
+            guided=isinstance(d['changes'],dict) and bool(mesh_edit.GUIDED.keys() & d['changes'].keys())
+            if guided:
+                require(a['sources'] and 'source' in a['read'], 'Review the approved photo references first.')
             try:mesh_edit.validate_edits(d['changes'],r['mode'])
             except ValueError as exc:raise pipe.InputError('Check the controls and ranges for this mesh.') from exc
             src=pipe.file_for(r['id'],'model.glb')
@@ -202,6 +205,10 @@ class Review:
                 folder=Path(tmp)/'copy'
                 revision=a['revision']+1
                 new,info=pipe.stage_revision(folder,r,d['changes'],revision,a['model'])
+                if guided:
+                    from engine.photo_hull import fingerprint
+                    require(fingerprint(folder,r['mode'])==a.get('photoStamp')==fingerprint(src.parent,r['mode']),
+                            'Source photos changed. Request a new review.')
                 key=new['id']
                 model_hash=digest(folder/'model.glb')
                 with self.lock,pipe.LOCK:
@@ -269,13 +276,21 @@ class Review:
             require(type(d['images'])==dict and set(d['images'])==set(names))
         try:
             images={n:decode_image(d['images'][n],rec['mode']) for n in names}
-            if d['sources']:images['source']=source_sheet(rec)
+            stamp=None
+            if d['sources']:
+                if d.get('edit'):
+                    from engine.photo_hull import fingerprint
+                    source=pipe.file_for(key,'model.glb')
+                    require(source is not None)
+                    stamp=fingerprint(source.parent,rec['mode'])
+                images['source']=source_sheet(rec)
+                if stamp is not None:require(stamp==fingerprint(source.parent,rec['mode']))
         except (ValueError,TypeError,OSError,binascii.Error,Image.DecompressionBombError) as e:
             raise pipe.InputError('검수 이미지를 읽지 못했습니다. 다시 시도해 주세요.') from e
         with self.lock:
             self.expire()
             require(not self.grant and who in self.pending and self.pending[who][0]==d['code'] and (not d.get('edit') or self.pending[who][2]) and model_hash==digest(pipe.file_for(key,'model.glb')))
-            self.grant=dict(who=who,code=d['code'],until=self.clock()+900,record=rec,images=images,sources=d['sources'],
+            self.grant=dict(who=who,code=d['code'],until=self.clock()+900,record=rec,images=images,sources=d['sources'],photoStamp=stamp,
                             reviewId=secrets.token_hex(16),model=model_hash,read=set(),edit=d.get('edit',False),revision=0,refresh=False,working=False)
             self.pending.clear()
             return {'ok':True,'expiresIn':900}

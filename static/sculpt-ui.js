@@ -1,4 +1,5 @@
 import {glyph} from './sculpt-icons.js';
+import {mountHull} from './photo-hull.js';
 
 const tools={
  select:['부위 조절','Adjust'],grab:['잡아당기기','Grab'],draw:['쌓기','Draw'],smooth:['다듬기','Smooth'],
@@ -20,6 +21,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  const pane=byId('sculptPane'),tab=byId('sculptTab'),aside=pane.closest('aside');
  const menu=document.createElement('div');
  menu.id='sculptMenu';menu.hidden=true;menu.setAttribute('role','dialog');document.body.append(menu);
+ let hull=null,priorLook=null;
  let record=null,catalog=null,area='face',part=null,activeKey='',pin=false,detail=false;
  let tool='select',side='both',radius=25,strength=45;
  let state=fresh(),undo=[],redo=[],drag=null,brush=null;
@@ -42,6 +44,8 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  function status(){
   if(!record||!save)return;
+  hull?.refresh(original);
+  byId('hullTab').disabled=!editable()||!!drag||!!brush;
   const n=Object.keys(state.values).length,m=state.strokes.length;
   const pending=!!(drag||brush);
   byId('sculptUndo').disabled=!undo.length||saving||pending;
@@ -62,12 +66,17 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    words('조절 '+n+'개  ·  브러시 지점 '+m+' / 128','Adjustments '+n+'  ·  Brush points '+m+' / 128');
  }
  function fill(){
+  hull?.dispose();hull=null;
   pane.innerHTML=`
   <div class="sc-head">
    <div class="sc-heading"><h1>${t('조형')}</h1>
    ${button('sculptUndo','undo',words('실행 취소','Undo')+' · Ctrl+Z')}
    ${button('sculptRedo','redo',words('다시 실행','Redo')+' · Ctrl+Y')}
    <button id="sculptReset">${glyph('reset')}${t('전체 초기화')}</button>
+   </div>
+   <div class="hullSwitch">
+    <button id="sculptManual" aria-pressed="true">${words('직접 조형','Sculpt')}</button>
+    <button id="hullTab" aria-pressed="false" aria-controls="hullPanel" disabled></button>
    </div>
    <div class="sc-tools">
     <button id="sculptTools" aria-haspopup="dialog" aria-expanded="false" aria-controls="sculptMenu"></button>
@@ -83,6 +92,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    </div>
    <div id="sculptRanges"></div>
   </div>
+  <div id="hullPanel" hidden></div>
   <div class="sc-foot">
    <div id="sculptStatus" role="status"></div>
    <div><button id="sculptBefore"><i>${icon('Eye')}</i><span></span></button>
@@ -90,6 +100,29 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   </div>`;
   controls=byId('sculptRanges');parts=byId('sculptParts');buttons=byId('sculptAreas');main=byId('sculptMain');
   notice=byId('sculptStatus');compare=byId('sculptBefore');save=byId('sculptSave');
+  hull=mountHull({
+   req,viewport,current:()=>record,get:()=>state.values,lock:()=>!editable(),
+   set:patch=>change(()=>{for(const [k,v] of Object.entries(patch)){if(v)state.values[k]=v;else delete state.values[k]}}),
+   frame:which=>{
+    if(record.mode==='body')viewport().frameSculpt(which==='head');else viewport().view('front');
+    onFrame();
+   },
+   enter:()=>{
+    hideMenu();viewport().sculptInteraction(null);
+    pressed(byId('sculptManual'),false);pane.classList.add('matching');
+    priorLook=document.querySelector('[data-look].selected')?.dataset.look;
+    document.querySelector('[data-look="clay"]')?.click();
+    if(original){original=false;if(preview)viewport().sculpt(preview.buffer)}
+    status();
+   },
+   restore:()=>{
+    pane.classList.remove('matching');pressed(byId('sculptManual'),true);
+    if(priorLook)document.querySelector('[data-look="'+priorLook+'"]')?.click();
+    priorLook=null;
+    interaction();
+   }
+  });
+  byId('sculptManual').onclick=()=>{if(editable()){hull.hide();updateTool();renderGroups();interaction()}};
   byId('sculptReset').onclick=()=>{session++;change(()=>state=fresh());renderRows();showMarks()};
   byId('sculptUndo').onclick=()=>restore(undo,redo);
   byId('sculptRedo').onclick=()=>restore(redo,undo);
@@ -174,6 +207,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   }
  }
  function selectArea(next){
+  hull?.hide();
   const last=area;
   area=next==='body'&&record.mode!=='body'?'face':next;
   if(!catalog)return;
@@ -315,7 +349,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   tool=next;updateTool();interaction();
  }
  function interaction(){
-  if(!editable())return;
+  if(!editable()||hull?.showing())return;
   viewport().sculptInteraction({tool,radius,onPick:pick,onDrag:dragControl,
    onStroke:stroke,onMenu:showMenu,onShortcut:shortcut});
  }
@@ -423,7 +457,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   try{
    const res=await req('sculpt/'+record.id+'/preview',{method:'POST',body,headers:{'Content-Type':'application/json'}});
    const buffer=await res.arrayBuffer();
-   if(epoch!==session)return;
+   if(epoch!==session||stamp!==version)return;
    scale=viewport().sculpt(buffer);
    if(stamp===version)preview={buffer,body,source:res.headers.get('X-Studio-Source')};
   }catch(e){
@@ -451,6 +485,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  function close(){
   if(!record)return;
+  hull?.dispose();hull=null;
   session++;version++;clearTimeout(timer);timer=0;
   hideMenu();viewport().sculptInteraction(null);viewport().sculpt(null);
   record=null;catalog=null;part=null;activeKey='';pin=false;state=fresh();undo=[];redo=[];drag=null;brush=null;

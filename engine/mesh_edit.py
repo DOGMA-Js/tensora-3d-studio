@@ -7,7 +7,7 @@ from PIL import Image
 from scipy.sparse import coo_matrix
 from .rig import Pack, correspondence, require
 from .runtime import BODY, HEAD
-from . import sculpt_detail
+from . import sculpt_detail, photo_hull
 
 FACE = {'noseProjection':5, 'noseWidth':4, 'lipProjection':3, 'lipWidth':4,
         'lipFullness':2, 'chinLength':6, 'chinProjection':5, 'jawWidth':5,
@@ -15,20 +15,37 @@ FACE = {'noseProjection':5, 'noseWidth':4, 'lipProjection':3, 'lipWidth':4,
 TORSO = {'shoulderWidth':12,'waistWidth':12,'hipWidth':10,'chestDepth':10,
          'upperArmRadius':5,'thighRadius':7,'calfRadius':5}
 FINISH = {'smoothFace':100,'smoothBody':100,'shadowLift':25,'brightness':15}
-LIMITS = {**FACE, **TORSO, **FINISH}
+GUIDED = dict.fromkeys(photo_hull.KEYS,100)
+LIMITS = {**FACE, **TORSO, **FINISH, **GUIDED}
 HEAD_SHAPE = {'headWidth':8, 'crownHeight':10, 'backDepth':10, 'foreheadProjection':5}
 MANUAL = sculpt_detail.LIMITS
 
+def split_guided(payload):
+    require(type(payload) is dict)
+    wrapped='values' in payload or 'strokes' in payload
+    if wrapped:
+        require(set(payload)=={'values','strokes'} and type(payload['strokes']) is list)
+    values=payload['values'] if wrapped else payload
+    require(type(values) is dict)
+    controls={k:v for k,v in values.items() if k not in GUIDED}
+    guided={k:v for k,v in values.items() if k in GUIDED}
+    if wrapped:controls=dict(values=controls,strokes=payload['strokes']) if controls or payload['strokes'] else {}
+    return controls,guided
+
+
 def validate_manual(values,mode):
     """Local, geometry-only controls. Keep the AI edit protocol independent."""
-    sculpt_detail.validate(values,mode)
+    plain,guided=split_guided(values)
+    if plain or not guided:sculpt_detail.validate(plain,mode)
+    for k,v in guided.items():
+        require(type(v) in (float,int) and 0<v<=100 and (mode=='body' or k not in photo_hull.BODY_KEYS))
 
 def validate_edits(values, mode):
     require(type(values) is dict and 0<len(values)<=10, 'Choose 1–10 adjustments.')
     for key,value in values.items():
-        require(key in LIMITS and (mode=='body' or key not in TORSO and key!='smoothBody'),
+        require(key in LIMITS and (mode=='body' or key not in TORSO and key not in photo_hull.BODY_KEYS and key!='smoothBody'),
                 'Unsupported control for this mesh.')
-        minimum=0 if key in ('smoothFace','smoothBody','shadowLift') else -LIMITS[key]
+        minimum=0 if key in ('smoothFace','smoothBody','shadowLift') or key in GUIDED else -LIMITS[key]
         require(type(value) in (float,int) and minimum<=value<=LIMITS[key],
                 'Adjustment outside the supported range.')
     require(any(values.values()),'Choose a non-zero adjustment.')
@@ -185,11 +202,21 @@ def tone(pack,values):
         if block.get('byteOffset',0)>=end:block['byteOffset']+=diff+pad
     return True
 
-def _geometry(pack,ref,mode,values,*,manual=False):
+def _geometry(pack,ref,mode,values,source,*,manual=False):
     groups=dict(zip(ref['vertex_group_names'].tolist(),ref['vertex_groups']>.5))
     tri=ref['triangles']
     v,maps=correspondence(pack,mode,ref,groups)
-    changed,info=sculpt(v,tri,groups,mode,values,manual_ref=ref if manual else None)
+    plain,guided=split_guided(values)
+    if plain:
+        changed,info=sculpt(v,tri,groups,mode,plain,manual_ref=ref if manual else None)
+    else:
+        changed,info=v,dict(scale=1.,moved=0,maxShiftMm=0.)
+    if guided:
+        guide=photo_hull.get(source,mode)
+        changed,step=guide.deform(changed,guided)
+        dist=np.linalg.norm((changed-v)*1000,axis=1)
+        info.update(moved=int((dist>.0001).sum()),maxShiftMm=round(float(dist.max()),4),
+                    scale=min(step,info['scale']))
     n=vertex_normals(changed,tri,normals(changed,tri)) if info['moved'] else None
     return groups,tri,maps,changed,n,info
 
@@ -198,7 +225,7 @@ def manual_preview(source,mode,values):
     validate_manual(values,mode)
     pack=Pack(source)
     with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
-        _,_,maps,changed,n,info=_geometry(pack,ref,mode,values,manual=True)
+        _,_,maps,changed,n,info=_geometry(pack,ref,mode,values,source,manual=True)
     require(info['moved'],'No visible change.')
     chunks=[struct.pack('<4sf',b'SCP1',info['scale'])]
     for key,indices in maps.items():
@@ -212,7 +239,7 @@ def write_copy(src,dest,mode,values,*,manual=False):
     else:validate_edits(values,mode)
     pack=Pack(src)
     with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
-        groups,tri,maps,changed,n,info=_geometry(pack,ref,mode,values,manual=manual)
+        groups,tri,maps,changed,n,info=_geometry(pack,ref,mode,values,src,manual=manual)
         if info['moved']:
             written=set()
             for mesh in pack.doc['meshes']:
@@ -229,7 +256,12 @@ def write_copy(src,dest,mode,values,*,manual=False):
                         if field=='POSITION':
                             a.update(min=remapped.min(0).tolist(),max=remapped.max(0).tolist())
                         written.add(idx)
-        info['textureChanged']=False if manual else tone(pack,values)
+        _,guided=split_guided(values)
+        projected=False
+        if guided:
+            from .photo_reproject import reproject
+            projected=reproject(pack,maps,photo_hull.get(src,mode),changed,guided)
+        info['textureChanged']=projected if manual else tone(pack,values) or projected
         require(info['moved'] or info['textureChanged'],'No visible change.')
         pack.save(dest/'model.glb')
         with (dest/'model.obj').open('x',encoding='ascii',newline='\n') as stream:
@@ -240,4 +272,3 @@ def write_copy(src,dest,mode,values,*,manual=False):
         verified,_=correspondence(reread,mode,ref,groups)
         require(np.array_equal(verified,changed))
     return info
-

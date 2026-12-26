@@ -88,3 +88,14 @@ Positive projection moves a feature forward. Positive chin length lowers the chi
 The tools work on native Studio meshes. They cannot execute scripts, edit arbitrary files or replace a job in place. Each new revision stores its mesh, a comparison mesh and local copies of the normalized inputs. Share input thumbnails only when you intend to send them to the client. Even rendered views can reveal identity.
 
 Approval is bound to one client and one revision chain for up to 15 minutes. Disconnecting, revoking in Studio, expiry or a submitted report ends future access. If you revoke while an edit is being computed, Studio rechecks permission before saving. Data already received by the client may remain with its provider.
+
+
+## Photo fit in the sculpting workspace
+
+1. Open a completed face or combined body job with its original images. Choose **Sculpt → Photo fit**. The amber line follows the photographed silhouette and the teal sections show the approximate 3D envelope. Switch between the head and body where available. Select front, left, right or back to inspect the outline from that camera.
+2. Click a handle to fit it to its measured limit. Click again to return that adjustment to zero, or drag along the guide. The percentage is the fraction of travel toward the target. The distance next to a feature is the estimated full travel, including depth, in model millimetres.
+3. **Fit to photos** applies the available targets in the selected group. Use the previous value or reset controls to undo the fit. Back in **Sculpt**, existing sliders and brush strokes still apply. The overlay guides these photo controls. It does not hard-clip arbitrary freehand brush strokes.
+4. Compare the original and clay preview before saving. Saving creates a new History entry. It projects visible camera detail onto the adjusted areas and interpolates hidden scalp color behind extended ears. The original images and mesh stay intact.
+5. The optional AI editing bridge accepts the same photo-based adjustments as percentages up to 100. This requires the normal edit grant, explicit source-preview sharing and inspection of the current mesh and source views. Use only supported features. Original full-resolution images stay local.
+
+The envelope uses registered silhouettes and approximately orthographic cameras. It estimates shape from visible outlines, so it cannot establish exact hidden depth, concave anatomy or missing features. Without a side view, only the frontal contour is available. This workflow starts from a valid GNM mesh. It cannot recover a completely failed initial fit or create new topology. Verify extreme adjustments in profile before export.

@@ -20,6 +20,8 @@ installGuide(() => req('head-prompt.md'));
 let mode='combined', files=[], item=null, demo=false, earWanted=true, legacyFace=false, selected='model', look='clay', busy='', polling, token=0, spin=false, focused=false;
 let savingLook=false;
 let checkingZip=false, exampleRead=null;
+// Keep the eight body inputs in this tab while the portrait editor uses camera IDs 0/2/4/6.
+let parkedBody=null;
 const exampleKey='tensora.example-c.dismissed.v1';
 function dismissExample(){
  try{localStorage.setItem(exampleKey,'1')}catch{}
@@ -467,6 +469,7 @@ async function loadRecord(record,example=false){
   note('');throw err;
  }
  if(seq!==token)return;
+ parkedBody=null; // A newly loaded record starts a separate set of photos.
  note('');restoreShape(m,example&&!record.portrait?null:record);files=photos;demo=example;
  $('#autoCheck').checked=record.auto??true;$('#skinCheck').checked=m==='combined'&&record.skinFill===true;
 
@@ -476,14 +479,34 @@ async function loadRecord(record,example=false){
 }
 function blank(m,reset=false){
  if(busy)return;
+ if(m!=='face'||parkedBody?.example)parkedBody=null;
  files=[];demo=false;$('#autoCheck').checked=true;$('#skinCheck').checked=m==='combined';
  restoreShape(m,null,reset);$('.fields').scrollTop=0;dirty()
 }
-async function sample(m){
- if(busy)return;
- if(m==='face'&&samples.face)await loadRecord(samples.face,true);
- else blank(m)
- enter($(m==='face'?'#portrait':'#combined'),m==='face'?'face':'combined');
+function switchPhotoMode(next){
+ if(busy||mode===next)return;
+ if(mode==='body'){
+  // Archived body-only views are not portrait photos.
+  blank(next);
+ }else{
+  if(next==='face'){
+   parkedBody={files:files.slice(0,8),skin:$('#skinCheck').checked,example:demo};
+   const portrait=[];
+   for(const [j,d] of faceDirs.entries())if(files[8+j])portrait[d]=files[8+j];
+   files=portrait;
+  }else{
+   const combined=parkedBody?.files??[];
+   for(const [j,d] of faceDirs.entries())if(files[d])combined[8+j]=files[d];
+   files=combined;
+   $('#skinCheck').checked=parkedBody?.skin??true;
+   demo=demo&&!!parkedBody?.example;
+   parkedBody=null;
+  }
+  mode=next;
+  $('.fields').scrollTop=0;
+  dirty();
+ }
+ enter($(next==='face'?'#portrait':'#combined'),next);
 }
 async function saveRigState(jobId,variant){
  if(!/^[a-f0-9]{32}$/.test(jobId)||!desk.attached)return;
@@ -538,8 +561,16 @@ on('reset',async()=>{
 on('createExample',()=>{if(demo&&mode==='combined')$('#create').click()});
 on('addZip',()=>{if(!busy&&!checkingZip&&mode==='combined')$('#zipInput').click()});
 on('addPhotos',()=>{if(!busy){if(mode==='combined')$('#folderPick')?.click();else choose(0)}});
-on('demo',async()=>{if(await confirmUnsavedEdit())return sample('face')});
-all('[data-mode]').forEach(b=>b.onclick=safe(async()=>{if(mode!==b.dataset.mode&&await confirmUnsavedEdit())return sample(b.dataset.mode)}));
+on('demo',async()=>{
+ if(!busy&&samples.face&&await confirmUnsavedEdit()){
+  await loadRecord(samples.face,true);
+  if(mode==='face')enter($('#portrait'),'face');
+ }
+});
+all('[data-mode]').forEach(b=>b.onclick=safe(async()=>{
+ const next=b.dataset.mode;
+ if(!busy&&mode!==next&&await confirmUnsavedEdit())switchPhotoMode(next);
+}));
 function validate(f){
  if(!f||!['image/jpeg','image/png','image/webp'].includes(f.type))throw Error('JPG, PNG 또는 WebP 사진을 선택해 주세요.');
  if(f.size>16*1024*1024)throw Error('사진 한 장은 최대 16MB까지 가능합니다.');
@@ -631,7 +662,9 @@ $('#zipInput').onchange=safe(e=>{
 });
 async function putFiles(i,list){
  if(busy||!list.length||mode==='body')return;
- if(i!==-1&&Array.from(list).some(isZip)){
+ // File inputs and dropped files may be cleared while the edit prompt is open.
+ list=Array.from(list);
+ if(i!==-1&&list.some(isZip)){
   if(mode!=='combined')throw Error('사진 ZIP은 전신+얼굴에서 불러오세요.');
   if(list.length!==1)throw Error('사진 ZIP 한 개만 선택하세요.');
   return importZip(list[0]);
@@ -639,6 +672,7 @@ async function putFiles(i,list){
  if(!await confirmUnsavedEdit())return;
  const next=mode==='combined'?assign(demo?[]:files,list,i,validate,i===-1):assignPortrait(demo?[]:files,list,i,validate);
  if(mode==='combined'&&demo)restoreShape('combined',null,true);
+ if(mode==='face'&&demo)parkedBody=null;
  files=next;
  demo=false;dirty()
 }
