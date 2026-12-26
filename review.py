@@ -44,7 +44,34 @@ def decode_image(data,mode):
         require(image.size==((1792,896) if mode=='face' else (1024,1024)),"검수 시트 크기가 맞지 않습니다.")
         return jpeg(image)
 
+def combined_source_sheet(r):
+    """One bounded, clearly labelled sheet; only the 12 approved input photos."""
+    size=448
+    labels=('Front','L 45','L 90','L 135','Back','R 135','R 90','R 45')
+    inputs=[('front.png' if i==0 else f'view{i}.png',f'Body - {labels[i]}') for i in range(8)]
+    inputs += [(f'head{i}.png',f'Head - {labels[i]}') for i in pipe.HEAD_SLOTS]
+    require(len(inputs)==12)
+    im=Image.new('RGB',(size*4,size*3),'#f0f1f2')
+    drawer=ImageDraw.Draw(im)
+    for index,(name,label) in enumerate(inputs):
+        path=pipe.file_for(r['id'],name);require(path)
+        x,y=index%4*size,index//4*size
+        with Image.open(path,formats=['PNG']) as orig:
+            require(max(orig.size)<=4096)
+            thumb=ImageOps.contain(orig.convert('RGB'),(size-8,size-38))
+            im.paste(thumb,(x+(size-thumb.width)//2,y+(size-30-thumb.height)//2))
+        drawer.text((x+14,y+size-25),label,fill='#20262b',font_size=16)
+    # Leave room for the MCP bridge's 8 MiB JSON response cap (including base64).
+    for quality in (92,80,65,50):
+        out=io.BytesIO()
+        im.save(out,format='JPEG',quality=quality,subsampling=0)
+        data=base64.b64encode(out.getvalue()).decode('ascii')
+        if len(data)<=6*1024*1024:return data
+    require(False,'검수 입력 사진 축소본이 너무 큽니다.')
+
+
 def source_sheet(r):
+    if r.get('combined'):return combined_source_sheet(r)
     grid=r['mode']=='face' or bool(r.get('views'))
     size=448 if grid else 512
     im=Image.new("RGB",(size*4,size*2) if grid else (size*(1+int(r['side'])),size),'#f0f1f2')
@@ -310,6 +337,7 @@ class Review:
             if action=='view':
                 name=d.get('kind');require(set(d)=={'reviewId','kind'} and type(name)==str and name in a['images'])
                 label={'clay':'현재 메시 · 클레이','texture':'현재 메시 · 색상','wire':'삼각형 구조','before':'보정 전 · 클레이','source':'허용된 입력 사진 축소본'}[name]
+                if name=='source' and rec.get('combined'):label+=' · Body 8 + Head 4'
                 a['read'].add(name)
                 return dict(mimeType='image/jpeg',data=a['images'][name],label=label)
             require(action=='submit' and bool(a['read']&{'clay','wire','texture'}),"현재 메시의 검수 이미지를 먼저 확인하세요.")

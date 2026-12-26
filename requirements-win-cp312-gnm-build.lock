@@ -1,0 +1,8 @@
+# Candidate GNM source-build inventory; not enabled automatically.
+# Pinned GNM pyproject requires setuptools>=77.0.3.
+# Candidate build backend version only; verify isolated build constraints on Windows before release.
+# Never install this file as a complete runtime; actual Windows build remains unverified.
+# setuptools-80.9.0-py3-none-any.whl | 1201486 bytes
+setuptools==80.9.0 --hash=sha256:062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922
+# GNM source SHA-256 from the existing audited requirement.
+google-gnm[predict] @ https://codeload.github.com/google/GNM/zip/69a73d4e70c0daacdb2af9e71cc8e52260868781#sha256=42b7f149c191358ca7953a3942091f83320c54cc85c29f465bae8da7a242b5ea --hash=sha256:42b7f149c191358ca7953a3942091f83320c54cc85c29f465bae8da7a242b5ea

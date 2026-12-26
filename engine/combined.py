@@ -24,7 +24,8 @@ def portrait(job, *, standalone=False):
         raise face.InputError("얼굴 기준점 저장 결과를 확인할 수 없습니다.")
     config=job/'portrait.json'
     opts=json.loads(config.read_text('utf8')) if config.is_file() else {}
-    return Portrait(folder,fit,opts.get('identity',0),opts.get('earDetail',False),opts.get('profileSide','auto'), standalone=standalone)
+    return Portrait(folder,fit,opts.get('identity',0),opts.get('earDetail',False),opts.get('profileSide','auto'), standalone=standalone,
+                    photo_preset=opts.get('photoPreset',0),skin_gradient=opts.get('skinGradient',0))
 
 def restrict_ear(slot,photo,points,weight,template,ears):
     """A profile's visible ear must not also be projected on the skull behind it."""
@@ -55,11 +56,16 @@ def restrict_ear(slot,photo,points,weight,template,ears):
             points[ear]+=np.clip(shift,[-.42,-.16],[.42,.16])*extent
 
 class Portrait:
-    def __init__(self,folder,fit,percent=0,detail=False,profile_side='auto', *, standalone=False):
+    def __init__(self,folder,fit,percent=0,detail=False,profile_side='auto', *, standalone=False,photo_preset=0,skin_gradient=0):
         if type(percent) is not int or not 0<=percent<=100 or type(detail) is not bool:
             raise face.InputError('얼굴 형상 반영률과 귀 설정을 확인해 주세요.')
         if profile_side not in ('auto','2','6'):
             raise face.InputError('얼굴 형상 기준 측면을 확인해 주세요.')
+        if (type(photo_preset) is not int or not 0<=photo_preset<=7 or
+                type(skin_gradient) is not int or not 0<=skin_gradient<=100 or (skin_gradient and not photo_preset)):
+            raise face.InputError('프리셋 텍스처 설정을 확인해 주세요.')
+        self.photo_preset=photo_preset
+        self.skin_gradient=skin_gradient
         self.standalone=standalone
         self.profile_side=profile_side
         self.percent=percent
@@ -259,6 +265,12 @@ class Portrait:
         return weights,neck,colors*fill[:,None]
 
 
+    def crown(self,weights,index=None):
+        if self.photo_preset & 4:
+            from photo_skin import CrownProjection
+            template,groups,_,_=self.surface
+            return CrownProjection(template,groups,weights.sum(1),index,self.skin_gradient)
+
     def apply(self,model,src,uv,faces,texture):
         progress(86,"전신 비율을 유지하며 얼굴 4방향 텍스처 합성")
         reverse=np.full(len(model.template),-1,int)
@@ -278,7 +290,9 @@ class Portrait:
         for (image,pt,_),weight in zip(self.cameras,weights.T):
             images.append(image)
             attrs.append(np.column_stack((pt[ids],weight[ids])).astype('f'))
-        face_atlas=body_views.bake((xy[tris]*2-.5).astype('f'),tris,attrs,images,fill[ids].astype("f"))
+        crown=self.crown(weights,ids)
+        face_atlas=body_views.bake((xy[tris]*2-.5).astype('f'),tris,attrs,images,fill[ids].astype("f"),underlay=crown,
+                                   measure=crown.adapt if crown and crown.gradient else None)
         xy[head]=xy[head]*2+[2048,0]
         # Use a dedicated native-resolution patch only for inner eye and mouth UVs.
         pts=self.pt[ids[tile]]
@@ -293,7 +307,8 @@ class Portrait:
         atlas[2048:2048+len(patch),2048:2048+patch.shape[1]]=patch
         xy[tile]=pts-lo+[2048.5,2048.5]
         return xy/atlas.shape[1::-1],atlas,dict(slots=[0,2,4,6],scores=self.scores,coverage=self.coverage,
-            weightSum=weights.sum(0).round(2).tolist(),headSize=2048,atlas=list(atlas.shape[1::-1]))
+            weightSum=weights.sum(0).round(2).tolist(),crownVertices=crown.count if crown else 0,crownTransfer=crown.report if crown and crown.gradient else None,
+            headSize=2048,atlas=list(atlas.shape[1::-1]))
 
 if __name__=='__main__':
     sys.addaudithook(face.offline)

@@ -48,7 +48,9 @@ def texture(head, uv, skin):
         image, points, _ = head.cameras[index]
         attrs.append(np.column_stack((points, weights[:, index])).astype('f'))
         images.append(image)
-    atlas = body_views.bake(coords * body_views.SIZE - .5, surface, attrs, images, fill.astype('f'))
+    crown = head.crown(weights)
+    atlas = body_views.bake(coords * body_views.SIZE - .5, surface, attrs, images, fill.astype('f'), underlay=crown,
+                          measure=crown.adapt if crown and crown.gradient else None)
     tiles = []
     if head.detail:
         # Keep distinct UVs at the seam. There is one photographic source per
@@ -62,8 +64,8 @@ def texture(head, uv, skin):
             raise ValueError('귀 텍스처 정점 대응을 확인해 주세요.')
         uv[skin] = packed[remap]
         uv[skin, :, 1] = 1 - uv[skin, :, 1]
-    info = dict(slots=head.slots, scores=head.scores, coverage=head.coverage,
-                weightSum=weights.sum(0).round(2).tolist(), earTiles=tiles,
+    info = dict(slots=head.slots, scores=head.scores, coverage=head.coverage, crownVertices=crown.count if crown else 0,
+                weightSum=weights.sum(0).round(2).tolist(), earTiles=tiles,crownTransfer=crown.report if crown and crown.gradient else None,
                 headSize=body_views.SIZE, atlas=list(atlas.shape[1::-1]))
     return Image.fromarray(cv2.cvtColor(atlas, cv2.COLOR_BGR2RGB)), info
 

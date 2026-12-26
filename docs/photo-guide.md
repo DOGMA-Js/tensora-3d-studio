@@ -19,25 +19,40 @@ Studio prepares the text locally. It does not send reference images or contact a
 
 ## Name each view
 
-Left and right are measured **on the screen**. In 02 the nose points left. In 06 it points right. Keep the head and torso aligned as the subject turns.
+Left and right refer to the screen. The nose points left in 02 and right in 06. Body and head files share slot numbers but have different side angles.
 
 | Body | Head | Direction seen by the camera |
 | --- | --- | --- |
 | `Body/00.png` | `Head/00.png` | Straight front, 0° |
 | `Body/01.png` | — | Front three-quarter, 45° toward screen left |
-| `Body/02.png` | `Head/02.png` | Left profile, 90° |
+| `Body/02.png` | `Head/02.png` | Nose toward screen left. Body 90°, head 85° |
 | `Body/03.png` | — | Back three-quarter, 135° toward screen left |
 | `Body/04.png` | `Head/04.png` | Straight back, 180° |
 | `Body/05.png` | — | Back three-quarter, 135° toward screen right |
-| `Body/06.png` | `Head/06.png` | Right profile, 90° |
+| `Body/06.png` | `Head/06.png` | Nose toward screen right. Body 90°, head 85° |
 | `Body/07.png` | — | Front three-quarter, 45° toward screen right |
 
 ## Shoot with a camera
 
 - **Prepare the space.** Use a pure white floor and seamless white background. Light the person evenly from both sides so no shadow falls across the backdrop. Remove props, glasses and jewelry. Wear only plain, opaque charcoal briefs and, for women, a matching opaque strapless, backless adhesive bra. Keep the same underwear in every view. Leave feet bare.
-- **Lock the camera.** Use a level tripod, avoid a wide-angle lens and disable mirroring, filters and portrait blur. Keep distance, zoom, exposure and white balance constant within each set. Mark a center point on the floor. Turn the whole person on that point, 45° per body view and 90° per head view.
+- **Body camera.** Use a level tripod, avoid wide-angle lenses, and disable mirroring, filters and background blur. Lock distance, zoom, exposure and white balance. Turn the whole person in 45° steps on one marked spot.
 - **Full body.** Set the camera near the midpoint of the standing person. Extend both arms horizontally at shoulder height with elbows straight and palms down. Point the feet forward and keep them slightly apart. Leave white space around the crown, fingertips, heels and toes. In profile, the far hand and leg may be hidden by the near ones. Keep the pose unchanged.
-- **Head.** Reframe once at eye level, from just above the crown to the base of the neck and tops of the shoulders. Keep the chin level, eyes open, lips closed and expression neutral. Keep the scalp completely bald from crown to nape and leave the ears unobstructed. Check both ear outlines and the shape of the nose in the profiles. The rear view should show the back of the head.
+### Four head views
+
+The [original Korean head prompt](head-prompt.ko.md) is also available under **Head · 4** in the Studio photo guide. For a combined character, use `Body/00.png` to make `Head/00.png` first. Use both front images as references for the other three views.
+
+Keep the subject still and upright, chin level, eyes naturally open and looking forward relative to the body, and lips gently closed. Move the camera only. Use a long lens and keep **2.20 m from the camera to each target**, with 0° roll. Measure each horizontal angle independently from the front. Both sides are 5° toward the front from a full profile.
+
+| File | Horizontal angle | Camera height relative to target | Aim |
+| --- | --- | --- | --- |
+| `Head/00.png` | Front 0° | About 7.7 cm above the midpoint between the eyes | Down 2° |
+| `Head/02.png` | Nose toward screen left, 85° | About 7.7 cm below the nearer eye | Up 2° |
+| `Head/04.png` | Back 180° | Level with the midpoint between the ear centers | Level 0° |
+| `Head/06.png` | Nose toward screen right, 85° | About 7.7 cm below the nearer eye | Up 2° |
+
+Set the square framing on the front shot. Leave about 5% above the crown and use about 80% of the frame height from crown to chin. Widen this first framing to include the neck and shoulder tops if needed. Lock focal length, field of view, zoom, crop size, lighting, exposure and white balance, then recenter only. Use the same resolution throughout, ideally 4096 × 4096 with a maximum of 16 MB per image.
+
+Keep the crown, ears, nose tip, chin and back of the head in frame. Preserve the ear folds and natural asymmetry of the jaw. Capture the right view independently without mirroring the left.
 
 ## Check and import
 
@@ -60,13 +75,13 @@ Create 12 separate square PNG files, one view per file. No collage, grid or cont
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
 First make Body/00.png and lock it as the reference for identity, bald scalp, underwear and pose. Use it for the other seven full-body views and Head/00.png. Use both front images as references for the other three head views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Body/00.png — Straight front, 0 degrees. Nose and torso face the camera squarely.
 Body/01.png — Front three-quarter view, 45 degrees toward screen left.
@@ -77,12 +92,12 @@ Body/05.png — Rear three-quarter view, 135 degrees toward screen right. Show m
 Body/06.png — Exact profile, 90 degrees. Nose points to screen right.
 Body/07.png — Front three-quarter view, 45 degrees toward screen right.
 
-Close-up of the same head, from just above the crown to the base of the neck and tops of shoulders. Use a fixed eye-level camera, distance and scale for all four views. Keep a neutral expression, lips closed and eyes naturally open and aligned. Show the completely bald scalp, bare neck and shoulder tops. Keep the frame tight around the head. No collars, straps or jewelry. Preserve each ear’s shape, position and folds. Show only the features actually visible at this angle.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
-Head/00.png — Straight front, 0 degrees. Nose and torso face the camera squarely.
-Head/02.png — Exact profile, 90 degrees. Nose points to screen left.
-Head/04.png — Straight back, 180 degrees. Face completely hidden.
-Head/06.png — Exact profile, 90 degrees. Nose points to screen right.
+Head/00.png — Front, 0 degrees. Place the camera about 7.7 cm above the midpoint between the eyes and aim 2 degrees down. Keep the eyes level and the facial midline vertical.
+Head/02.png — Left, 85 degrees from the front. Nose points to screen left. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Show the near ear rim and folds, nostril, lips and jaw-to-neck contour.
+Head/04.png — Back, 180 degrees. Place the camera at the height of the midpoint between the ear centers and aim horizontally, 0 degrees. Include the back of the head, backs of both ears and nape.
+Head/06.png — Right, 85 degrees from the front. Nose points to screen right. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Preserve this side’s ear, nose, lips, jaw and skin details. Never mirror Head/02.png.
 
 When all 12 views are ready, create and attach one downloadable TENSORA-12-Inputs.zip. Keep the original PNGs at full resolution. Put Body/ and Head/ directly at the root of the ZIP with exactly the 12 file paths listed above. Include no other files.
 
@@ -103,11 +118,11 @@ Create the master front reference for this character.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Straight front, 0 degrees. Nose and torso face the camera squarely.
 ```
@@ -124,11 +139,11 @@ Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Front three-quarter view, 45 degrees toward screen left.
 ```
@@ -145,11 +160,11 @@ Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Exact profile, 90 degrees. Nose points to screen left.
 ```
@@ -166,11 +181,11 @@ Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Rear three-quarter view, 135 degrees toward screen left. Show mostly the back.
 ```
@@ -187,11 +202,11 @@ Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Straight back, 180 degrees. Face completely hidden.
 ```
@@ -208,11 +223,11 @@ Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Rear three-quarter view, 135 degrees toward screen right. Show mostly the back.
 ```
@@ -229,11 +244,11 @@ Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Exact profile, 90 degrees. Nose points to screen right.
 ```
@@ -250,11 +265,11 @@ Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
 Underwear only. Plain, opaque, matte charcoal briefs. For a woman, add a matching opaque strapless, backless adhesive bra with full coverage. No other clothing or accessories. Bare feet, bare legs, bare arms, bare shoulders and uncovered back. Keep this exact underwear identical in all eight body views.
 
-Full body in a strict T-pose. Straight arms extend sideways at shoulder height, palms down, fingers extended, legs straight and feet slightly apart, pointing forward. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile.
+For the eight body views, keep the camera level and turn the whole person as one unit. Full body in a strict T-pose, straight arms at shoulder height. Palms face down. Keep wrists neutral, thumbs pointing forward, fingers straight with small natural gaps. Keep the same finger lengths, nails and joint positions in every view. Stand barefoot with both feet flat, slightly apart and parallel, toes forward. Preserve five anatomically distinct toes per foot, natural toe spacing and length, and the same ankle, heel and arch shape. Do not force hidden fingers or toes into view. Include the crown, both hands, fingertips, heels and toes with a small white margin on all sides. Keep camera height, distance, zoom and framing fixed across all body views. Allow natural limb overlap in profile. Preserve the exact garment cut, leg openings and waistband height relative to the hips when rotating.
 
 Front three-quarter view, 45 degrees toward screen right.
 ```
@@ -271,11 +286,11 @@ Match the attached Body/00.png front reference exactly in identity.
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
-Close-up of the same head, from just above the crown to the base of the neck and tops of shoulders. Use a fixed eye-level camera, distance and scale for all four views. Keep a neutral expression, lips closed and eyes naturally open and aligned. Show the completely bald scalp, bare neck and shoulder tops. Keep the frame tight around the head. No collars, straps or jewelry. Preserve each ear’s shape, position and folds. Show only the features actually visible at this angle.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
-Straight front, 0 degrees. Nose and torso face the camera squarely.
+Front, 0 degrees. Place the camera about 7.7 cm above the midpoint between the eyes and aim 2 degrees down. Keep the eyes level and the facial midline vertical.
 ```
 
 </details>
@@ -290,11 +305,11 @@ Match the attached Body/00.png and Head/00.png front references exactly in ident
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
-Close-up of the same head, from just above the crown to the base of the neck and tops of shoulders. Use a fixed eye-level camera, distance and scale for all four views. Keep a neutral expression, lips closed and eyes naturally open and aligned. Show the completely bald scalp, bare neck and shoulder tops. Keep the frame tight around the head. No collars, straps or jewelry. Preserve each ear’s shape, position and folds. Show only the features actually visible at this angle.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
-Exact profile, 90 degrees. Nose points to screen left.
+Left, 85 degrees from the front. Nose points to screen left. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Show the near ear rim and folds, nostril, lips and jaw-to-neck contour.
 ```
 
 </details>
@@ -309,11 +324,11 @@ Match the attached Body/00.png and Head/00.png front references exactly in ident
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
-Close-up of the same head, from just above the crown to the base of the neck and tops of shoulders. Use a fixed eye-level camera, distance and scale for all four views. Keep a neutral expression, lips closed and eyes naturally open and aligned. Show the completely bald scalp, bare neck and shoulder tops. Keep the frame tight around the head. No collars, straps or jewelry. Preserve each ear’s shape, position and folds. Show only the features actually visible at this angle.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
-Straight back, 180 degrees. Face completely hidden.
+Back, 180 degrees. Place the camera at the height of the midpoint between the ear centers and aim horizontally, 0 degrees. Include the back of the head, backs of both ears and nape.
 ```
 
 </details>
@@ -328,11 +343,11 @@ Match the attached Body/00.png and Head/00.png front references exactly in ident
 
 Appearance: Adult woman with brown eyes, an oval face and natural skin texture.
 
-Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a level, long-lens camera with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Turn the whole person as one unit. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
+Neutral 3D modeling reference of one adult. The scalp is completely bald in every view, with smooth skin from forehead to nape. No scalp hair, stubble, hairline, wig or cap. Keep natural eyebrows and eyelashes. Leave the ears unobstructed. Use a solid pure white (#FFFFFF) background and floor with even diffuse light, no cast shadows, horizon, props, text, logo or watermark. Use a long lens with minimal perspective distortion. Keep the same face, proportions, bald scalp, skin tone and lighting in every image. Keep the chin level and gaze straight ahead relative to the face. Never mirror a view.
 
-Close-up of the same head, from just above the crown to the base of the neck and tops of shoulders. Use a fixed eye-level camera, distance and scale for all four views. Keep a neutral expression, lips closed and eyes naturally open and aligned. Show the completely bald scalp, bare neck and shoulder tops. Keep the frame tight around the head. No collars, straps or jewelry. Preserve each ear’s shape, position and folds. Show only the features actually visible at this angle.
+For the four head close-ups, keep the subject still, upright, chin level and gaze forward relative to the body. Move only the camera. Keep its distance to the specified target at 2.20 m, with 0 degrees of roll. Measure each angle from Head/00.png. The side views are 5 degrees toward the front from true profile. Frame Head/00.png once with about 5% space above the crown and about 80% of the square height from crown to chin. Widen this first framing if needed to include the neck and shoulder tops. Match resolution across the set (4096 × 4096 recommended, at most 16 MB each). Lock focal length, field of view, zoom, crop size, exposure and white balance. Recenter only. Keep the same bald scalp, natural skin detail, neck and ear shape. Lips closed, eyes naturally open. No makeup, collars, straps or jewelry. Keep the crown, ears, nose, chin and back of the head in frame. Preserve natural occlusion and asymmetry.
 
-Exact profile, 90 degrees. Nose points to screen right.
+Right, 85 degrees from the front. Nose points to screen right. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Preserve this side’s ear, nose, lips, jaw and skin details. Never mirror Head/02.png.
 ```
 
 </details>
@@ -351,10 +366,10 @@ Body/04.png — Straight back, 180 degrees. Face completely hidden.
 Body/05.png — Rear three-quarter view, 135 degrees toward screen right. Show mostly the back.
 Body/06.png — Exact profile, 90 degrees. Nose points to screen right.
 Body/07.png — Front three-quarter view, 45 degrees toward screen right.
-Head/00.png — Straight front, 0 degrees. Nose and torso face the camera squarely.
-Head/02.png — Exact profile, 90 degrees. Nose points to screen left.
-Head/04.png — Straight back, 180 degrees. Face completely hidden.
-Head/06.png — Exact profile, 90 degrees. Nose points to screen right.
+Head/00.png — Front, 0 degrees. Place the camera about 7.7 cm above the midpoint between the eyes and aim 2 degrees down. Keep the eyes level and the facial midline vertical.
+Head/02.png — Left, 85 degrees from the front. Nose points to screen left. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Show the near ear rim and folds, nostril, lips and jaw-to-neck contour.
+Head/04.png — Back, 180 degrees. Place the camera at the height of the midpoint between the ear centers and aim horizontally, 0 degrees. Include the back of the head, backs of both ears and nape.
+Head/06.png — Right, 85 degrees from the front. Nose points to screen right. Place the camera about 7.7 cm below the nearer eye and aim 2 degrees up. Preserve this side’s ear, nose, lips, jaw and skin details. Never mirror Head/02.png.
 
 When all 12 views are ready, create and attach one downloadable TENSORA-12-Inputs.zip. Keep the original PNGs at full resolution. Put Body/ and Head/ directly at the root of the ZIP with exactly the 12 file paths listed above. Include no other files.
 
@@ -364,3 +379,15 @@ If you cannot create or attach a ZIP, say so and provide the individual PNGs wit
 ```
 
 </details>
+
+## Optional hand and foot close-ups
+
+The guide can request 12 inputs and four extra references together. Studio reads only the 12 input images. Keep close-ups separate from the ZIP. Attach the same Body/00.png when using the following prompts individually.
+
+```text
+Create two separate high-resolution PNG reference photos of the same adult's hands from Body/00.png. Hands-Back.png shows the backs of both hands. Hands-Palm.png shows both palms. Use the same subject, skin tone, nail details, lighting and scale. Place the subject's right hand on screen left and left hand on screen right in each image. Show the appropriate anatomical thumb orientation for each view. Include both wrists and a short part of the forearms. Point fingertips upward. Keep all ten digits relaxed, straight, separated, fully visible and in focus. Each hand should span at least 768 pixels from wrist to fingertip. Use a perpendicular camera and even diffuse light on plain white. No labels, accessories, mirrored duplicates, crops or collages.
+```
+
+```text
+Create two separate high-resolution PNG reference photos of both bare feet of the same adult from Body/00.png. Feet-Top.png is a perpendicular view from above. Feet-Front.png is a low frontal view at toe height. Keep the feet flat, parallel, slightly apart and pointing forward, with the same resting toe spread in both views. Preserve the inner big toe, four smaller toes in their natural length order, nail beds, toe gaps, ankles and heel outline as visible from each angle. Include the entire feet and both ankles in frame. Keep scale, skin tone and lighting consistent. Use a neutral white background with soft diffuse light. No labels, mirrored duplicates, stretched toes, props or collages.
+```

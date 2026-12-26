@@ -1,0 +1,311 @@
+# Windows x64 CPython 3.12 inventory of 154 runtime wheels, including backports-strenum 1.2.8.
+# For artifact verification only. GNM and its source build requirements are separate.
+# Each line identifies a single official PyPI wheel SHA-256; no source builds in this file.
+# absl_py-2.5.1-py3-none-any.whl | 137673 bytes
+absl-py==2.5.1 --hash=sha256:721200f2f0e9960f2ca9dc3a2a706b201f5f75d812c158f059cbbe29eeafbdb8
+# ai_edge_litert-2.5.0-cp312-cp312-win_amd64.whl | 19434693 bytes
+ai-edge-litert==2.5.0 --hash=sha256:e60b8fbce0cd9b9fa2751500951d14ea0a3f845a4fec8ccaf250ffbc2b66c68c
+# anyio-4.16.0-py3-none-any.whl | 134521 bytes
+anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
+# argon2_cffi-25.1.0-py3-none-any.whl | 14657 bytes
+argon2-cffi==25.1.0 --hash=sha256:fdc8b074db390fccb6eb4a3604ae7231f219aa669a2652e0f20e16ba513d5741
+# argon2_cffi_bindings-26.2.0-cp310-abi3-win_amd64.whl | 25783 bytes
+argon2-cffi-bindings==26.2.0 --hash=sha256:d2d4ae065e7cce4b286d3eb7c59128bfd11f8e407863b88629e9d391b864a3df
+# arrow-1.4.0-py3-none-any.whl | 68797 bytes
+arrow==1.4.0 --hash=sha256:749f0769958ebdc79c173ff0b0670d59051a535fa26e8eba02953dc19eb43205
+# asttokens-3.0.2-py3-none-any.whl | 28702 bytes
+asttokens==3.0.2 --hash=sha256:9da13157f5b28becde0bd374fc677dcd3c290614264eff096f167c469cd9f933
+# astunparse-1.6.3-py2.py3-none-any.whl | 12732 bytes
+astunparse==1.6.3 --hash=sha256:c2652417f2c8b5bb325c885ae329bdf3f86424075c4fd1a128674bc6fba4b8e8
+# async_lru-2.5.0-py3-none-any.whl | 10188 bytes
+async-lru==2.5.0 --hash=sha256:2d14abccef499234ac89b36c2ef6e330c55ea0b923137c3d8181dd354116a9dc
+# attrs-26.1.0-py3-none-any.whl | 67548 bytes
+attrs==26.1.0 --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309
+# babel-2.19.0-py3-none-any.whl | 10983582 bytes
+babel==2.19.0 --hash=sha256:6d49734aed1d595b2c065d012174df8c83964692f26fc461702281634dd7555b
+# backports_strenum-1.2.8-py3-none-any.whl | 7862 bytes
+backports-strenum==1.2.8 --hash=sha256:fc297cb26971f7d5e15a478a06a78575197f81daea47975771b1aae996dcccf4
+# beautifulsoup4-4.15.0-py3-none-any.whl | 109924 bytes
+beautifulsoup4==4.15.0 --hash=sha256:d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9
+# certifi-2026.11.20-py3-none-any.whl | 127913 bytes
+certifi==2026.11.20 --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+# cffi-2.1.1-cp312-cp312-win_amd64.whl | 185919 bytes
+cffi==2.1.1 --hash=sha256:f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a
+# charset_normalizer-3.5.3-cp312-cp312-win_amd64.whl | 214472 bytes
+charset-normalizer==3.5.3 --hash=sha256:40b2ba91f0851aa864994b3c7022e4d96d09026717e6a72e44410d6fb3a74a13
+# chex-0.1.92-py3-none-any.whl | 102275 bytes
+chex==0.1.92 --hash=sha256:f34989d9bff7954edfab09fba7757e3d62404da34577bff0d253599ec5b4f93d
+# click-8.5.1-py3-none-any.whl | 126163 bytes
+click==8.5.1 --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37
+# colorama-0.4.6-py2.py3-none-any.whl | 25335 bytes
+colorama==0.4.6 --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
+# comm-0.2.3-py3-none-any.whl | 7294 bytes
+comm==0.2.3 --hash=sha256:c615d91d75f7f04f095b30d1c1711babd43bdc6419c1be9886a85f2f4e489417
+# contourpy-1.4.0-cp312-cp312-win_amd64.whl | 234083 bytes
+contourpy==1.4.0 --hash=sha256:6e697d94e69f499ff6bebb899cae97a58d5d14f0e1fe9568b43a0248d2f9af8c
+# cycler-0.12.1-py3-none-any.whl | 8321 bytes
+cycler==0.12.1 --hash=sha256:85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30
+# dataclasses_json-0.6.7-py3-none-any.whl | 28686 bytes
+dataclasses-json==0.6.7 --hash=sha256:0dbf33f26c8d5305befd61b39d2b3414e8a407bedc2834dea9b8d642666fb40a
+# debugpy-1.8.23-cp312-cp312-win_amd64.whl | 3381229 bytes
+debugpy==1.8.23 --hash=sha256:ba20a57ef646476b11e663e0bba077af7a2e18edb4009844a4bf2d84421bfdec
+# defusedxml-0.7.1-py2.py3-none-any.whl | 25604 bytes
+defusedxml==0.7.1 --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
+# deprecated-3.0.1-py3-none-any.whl | 22191 bytes
+deprecated==3.0.1 --hash=sha256:eda314c115e8bc0fe52b90a6869e19240ac3cedb7449adfdba5981cf9ef693e1
+# einops-0.8.2-py3-none-any.whl | 65638 bytes
+einops==0.8.2 --hash=sha256:54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193
+# etils-1.15.0-py3-none-any.whl | 177402 bytes
+etils==1.15.0 --hash=sha256:b9e7f3d7ab980c564245cd54e2b928e6abcb0521d6042ad3fdb13eea725309f0
+# executing-2.3.0-py3-none-any.whl | 29393 bytes
+executing==2.3.0 --hash=sha256:736e859c9f8701f11fcf516856f26f562e04776387824b43a35a1dfe21c84122
+# fastjsonschema-2.22.3-py3-none-any.whl | 28442 bytes
+fastjsonschema==2.22.3 --hash=sha256:f670b443830b75aca3f00b75949efa20f4b2a80302ec7a21505c28dd54cffd43
+# filelock-4.7.0-py3-none-any.whl | 250968 bytes
+filelock==4.7.0 --hash=sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b
+# flatbuffers-26.12.11-py3-none-any.whl | 30962 bytes
+flatbuffers==26.12.11 --hash=sha256:d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3
+# fonttools-4.69.1-cp312-cp312-win_amd64.whl | 2969315 bytes
+fonttools==4.69.1 --hash=sha256:fc373eed76df520e33cdc37709f0e86c2b519a54faa0e84e7d9f772ce88d063a
+# fqdn-1.6.0-py3-none-any.whl | 12569 bytes
+fqdn==1.6.0 --hash=sha256:6c793c312ccfa29981e1135b3ef5e1277ebe639731a6b0f7350d90e96e63f0b4
+# fsspec-2026.9.0-py3-none-any.whl | 221738 bytes
+fsspec==2026.9.0 --hash=sha256:8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f
+# gast-0.7.0-py3-none-any.whl | 22966 bytes
+gast==0.7.0 --hash=sha256:99cbf1365633a74099f69c59bd650476b96baa5ef196fec88032b00b31ba36f7
+# google_pasta-0.2.0-py3-none-any.whl | 57471 bytes
+google-pasta==0.2.0 --hash=sha256:b32482794a366b5366a32c92a9a9201b107821889935a02b3e51f6b432ea84ed
+# grpcio-1.86.1-cp312-cp312-win_amd64.whl | 5369342 bytes
+grpcio==1.86.1 --hash=sha256:0beb4cdc29da9593cb414a63426d0c56197e3b3565aecf814a4114aab1b94332
+# h11-0.16.0-py3-none-any.whl | 37515 bytes
+h11==0.16.0 --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
+# h5py-3.14.0-cp312-cp312-win_amd64.whl | 2862845 bytes
+h5py==3.14.0 --hash=sha256:bf4897d67e613ecf5bdfbdab39a1158a64df105827da70ea1d90243d796d367f
+# hf_xet-1.8.2-cp38-abi3-win_amd64.whl | 4147924 bytes
+hf-xet==1.8.2 --hash=sha256:314b8ad7f03acfa754cbe42f4e3776da9b5f5e53ee833a5de529ed098cceaaa2
+# httpcore2-2.18.1-py3-none-any.whl | 87299 bytes
+httpcore2==2.18.1 --hash=sha256:7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252
+# httpx2-2.18.1-py3-none-any.whl | 99428 bytes
+httpx2==2.18.1 --hash=sha256:72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372
+# huggingface_hub-2.8.0-py3-none-any.whl | 874943 bytes
+huggingface-hub==2.8.0 --hash=sha256:e70940e7dda7b2c49d5bfe521d380501322ba9b96c33745318ffd902793c5ad6
+# idna-3.22-py3-none-any.whl | 70668 bytes
+idna==3.22 --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
+# imageio-2.39.0-py3-none-any.whl | 328883 bytes
+imageio==2.39.0 --hash=sha256:e8590eccf59aea1e4667dbf83e700a037e38b8377daf2e7c88cca43c18b49267
+# immutabledict-4.3.1-py3-none-any.whl | 5000 bytes
+immutabledict==4.3.1 --hash=sha256:c9facdc0ff30fdb8e35bd16532026cac472a549e182c94fa201b51b25e4bf7bf
+# importlib_resources-7.1.0-py3-none-any.whl | 37232 bytes
+importlib-resources==7.1.0 --hash=sha256:1bd7b48b4088eddb2cd16382150bb515af0bd2c70128194392725f82ad2c96a1
+# ipykernel-7.4.0-py3-none-any.whl | 123184 bytes
+ipykernel==7.4.0 --hash=sha256:a6757f790ddc5a6006b813d82da1a9dbb65b3a00f2b6607df776418c6566ec1c
+# ipython-9.19.1-py3-none-any.whl | 649865 bytes
+ipython==9.19.1 --hash=sha256:06158707d8bb83f0bb0f03cc358de185dcf2fe99187bbce03e9971c22616a7c5
+# ipython_pygments_lexers-1.2.0-py3-none-any.whl | 8746 bytes
+ipython-pygments-lexers==1.2.0 --hash=sha256:6e3bff09c54a4f39050fcf99b4da5e07442831ba14cd1d1537728adf5222ad1f
+# ipywidgets-8.1.9-py3-none-any.whl | 140101 bytes
+ipywidgets==8.1.9 --hash=sha256:f2b8cbcaae10252b809fbe4d7470db75c09b769a32cbf816d20e5ca6d3c5a79d
+# isoduration-20.11.0-py3-none-any.whl | 11321 bytes
+isoduration==20.11.0 --hash=sha256:b2904c2a4228c3d44f409c8ae8e2370eb21a26f7ac2ec5446df141dde3452042
+# jax-0.12.2-py3-none-any.whl | 3739490 bytes
+jax==0.12.2 --hash=sha256:5c9eb73a69fc0a5df30f81fa9f1b53e8299148a2fb47ccb22447554097951d1f
+# jaxlib-0.12.2-cp312-cp312-win_amd64.whl | 69832885 bytes
+jaxlib==0.12.2 --hash=sha256:55cb7781ed582f27250e94a96a4271c6c91c8ccf1d63f67bc6cdec9b1f17077a
+# jaxtyping-0.3.11-py3-none-any.whl | 56593 bytes
+jaxtyping==0.3.11 --hash=sha256:8a4bedc4e3f963fa82df41bd13c7ebc2bad925601eb48614c65798f21329d4e3
+# jedi-0.20.2-py2.py3-none-any.whl | 4886924 bytes
+jedi==0.20.2 --hash=sha256:cd9f187fc3e25f7ebe0f512b436369db1f9d8b7c242a0b23159a7c0fd012fb1b
+# jinja2-3.1.6-py3-none-any.whl | 134899 bytes
+jinja2==3.1.6 --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
+# json5-0.17.3-py3-none-any.whl | 34809 bytes
+json5==0.17.3 --hash=sha256:2c8b22a893c35cd6a3c5ccbf1dd1c7d02c25dc1b5897fea658f9bf08c2e05f9a
+# jsonpointer-3.12-py3-none-any.whl | 10562 bytes
+jsonpointer==3.12 --hash=sha256:89f391335ee2719ae72149e1bf30a4d4c7c5d92f15a3f53faa8d20cc7c6c7f19
+# jsonschema-4.26.0-py3-none-any.whl | 90630 bytes
+jsonschema==4.26.0 --hash=sha256:d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce
+# jsonschema_specifications-2025.9.1-py3-none-any.whl | 18437 bytes
+jsonschema-specifications==2025.9.1 --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe
+# jupyter_builder-1.4.0-py3-none-any.whl | 955735 bytes
+jupyter-builder==1.4.0 --hash=sha256:ccf76aec76d30e3d70c959364a5827efeb027997caa24056f9746cae05d22d8a
+# jupyter_client-8.10.0-py3-none-any.whl | 110184 bytes
+jupyter-client==8.10.0 --hash=sha256:5f73f24f22fa25192cfff6b23c051932a2473a797b05734aff495b392103e14e
+# jupyter_core-5.9.1-py3-none-any.whl | 29032 bytes
+jupyter-core==5.9.1 --hash=sha256:ebf87fdc6073d142e114c72c9e29a9d7ca03fad818c5d300ce2adc1fb0743407
+# jupyter_events-0.12.1-py3-none-any.whl | 19512 bytes
+jupyter-events==0.12.1 --hash=sha256:c366585253f537a627da52fa7ca7410c5b5301fe893f511e7b077c2d93ec8bcf
+# jupyter_lsp-2.3.1-py3-none-any.whl | 77513 bytes
+jupyter-lsp==2.3.1 --hash=sha256:71b954d834e85ff3096400554f2eefaf7fe37053036f9a782b0f7c5e42dadb81
+# jupyter_server-2.21.3-py3-none-any.whl | 395698 bytes
+jupyter-server==2.21.3 --hash=sha256:17e617482e7fa17ca3ee3dd1604ba0643c89b2c7eb93a25927fbc3ee36b51e03
+# jupyter_server_terminals-0.5.4-py3-none-any.whl | 13704 bytes
+jupyter-server-terminals==0.5.4 --hash=sha256:55be353fc74a80bc7f3b20e6be50a55a61cd525626f578dcb66a5708e2007d14
+# jupyterlab-4.7.0-py3-none-any.whl | 17297141 bytes
+jupyterlab==4.7.0 --hash=sha256:90370f33a822029fb5729f40a392883088b416cad3ad4611f44893b87cd20f39
+# jupyterlab_pygments-0.3.0-py3-none-any.whl | 15884 bytes
+jupyterlab-pygments==0.3.0 --hash=sha256:841a89020971da1d8693f1a99997aefc5dc424bb1b251fd6322462a1b8842780
+# jupyterlab_server-2.29.0-py3-none-any.whl | 60248 bytes
+jupyterlab-server==2.29.0 --hash=sha256:d2d164e8bc14340afc1dfcc6bddfb31165800af41d94cbf6cae29d1ad96eb993
+# jupyterlab_widgets-3.0.17-py3-none-any.whl | 217292 bytes
+jupyterlab-widgets==3.0.17 --hash=sha256:40ac1e9955acf116c4d995d9bfa082d86ad9ec6d91c4f134827cf5e0a5eb75e0
+# keras-3.16.0-py3-none-any.whl | 1730660 bytes
+keras==3.16.0 --hash=sha256:f79877ec97dd8c654dd1ac35f8ed4fa28f0bd35997789ee34d16543457089f88
+# kiwisolver-1.5.1-cp312-cp312-win_amd64.whl | 70748 bytes
+kiwisolver==1.5.1 --hash=sha256:06a6917674de9e0fe3f66f5430787f59a9f2ddb64af9b714eaec547e29ef5c19
+# lark-1.3.1-py3-none-any.whl | 113151 bytes
+lark==1.3.1 --hash=sha256:c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12
+# libclang-18.1.1-py2.py3-none-win_amd64.whl | 26415083 bytes
+libclang==18.1.1 --hash=sha256:4dd2d3b82fab35e2bf9ca717d7b63ac990a3519c7e312f19fa8e86dcc712f7fb
+# markdown_it_py-4.4.0-py3-none-any.whl | 100181 bytes
+markdown-it-py==4.4.0 --hash=sha256:54aabf22be5c222fb6267aa11bed4c616658c7cee1ba0dc9bd87a1e3258395ad
+# markupsafe-3.0.4-cp312-cp312-win_amd64.whl | 14303 bytes
+markupsafe==3.0.4 --hash=sha256:11935df9bf455ed0c04eb87bcd720f02b1fe5e02128a9430f23aed6f93336fc7
+# marshmallow-3.26.2-py3-none-any.whl | 50964 bytes
+marshmallow==3.26.2 --hash=sha256:013fa8a3c4c276c24d26d84ce934dc964e2aa794345a0f8c7e5a7191482c8a73
+# matplotlib-3.11.2-cp312-cp312-win_amd64.whl | 9349409 bytes
+matplotlib==3.11.2 --hash=sha256:c5c1c68ee401fc98271263410f0e5ce88285abacf7627132914e8adf3d70ff43
+# matplotlib_inline-0.2.2-py3-none-any.whl | 9534 bytes
+matplotlib-inline==0.2.2 --hash=sha256:3c821cf1c209f59fb2d2d64abbf5b23b67bcb2210d663f9918dd851c6da1fcf6
+# mdurl-0.1.2-py3-none-any.whl | 9979 bytes
+mdurl==0.1.2 --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
+# mediapy-1.2.7-py3-none-any.whl | 28015 bytes
+mediapy==1.2.7 --hash=sha256:fc81a9190d9724b02286efac4e7a67f384024e078fda0a3cac9fdf25e2f8878f
+# mistune-3.4.0-py3-none-any.whl | 70398 bytes
+mistune==3.4.0 --hash=sha256:d03cec4c8620f21517a996d82d14f3b59c30d79bda2cc6c56bd32b839f18ce6b
+# ml_dtypes-0.7.0-cp312-cp312-win_amd64.whl | 463335 bytes
+ml-dtypes==0.7.0 --hash=sha256:0b1d09c91aaa6f38052521d5377cecb1523f50d4aee7783183a955a6544b8ad6
+# mypy_extensions-1.2.0-py3-none-any.whl | 5114 bytes
+mypy-extensions==1.2.0 --hash=sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768
+# namex-0.1.0-py3-none-any.whl | 5905 bytes
+namex==0.1.0 --hash=sha256:e2012a474502f1e2251267062aae3114611f07df4224b6e06334c57b0f2ce87c
+# nbclient-0.11.0-py3-none-any.whl | 25288 bytes
+nbclient==0.11.0 --hash=sha256:ef7fa0d59d6e1d41103933d8a445a18d5de860ca6b613b87b8574accdb3c2895
+# nbconvert-7.18.0-py3-none-any.whl | 266361 bytes
+nbconvert==7.18.0 --hash=sha256:c4162cfa558ac93d9db35accbb5cf0519ec535e68815330a0953223fea8ed46d
+# nbformat-5.11.1-py3-none-any.whl | 79849 bytes
+nbformat==5.11.1 --hash=sha256:cc6698fa75f4fab8755ead786317815f13a6fee3b53311c0abb1a8b51d52f7ec
+# nest_asyncio2-1.7.4-py3-none-any.whl | 8543 bytes
+nest-asyncio2==1.7.4 --hash=sha256:86e77b52c3d1496b294af3c944b44213b9b82a12a5ee590c0acc4ca4692ef6c7
+# notebook-7.7.0-py3-none-any.whl | 5676788 bytes
+notebook==7.7.0 --hash=sha256:57101923d0a2e5ab437b8debfecc4c9b5226e3b1b876c0fe7a35fc140e0043ef
+# notebook_shim-0.2.4-py3-none-any.whl | 13307 bytes
+notebook-shim==0.2.4 --hash=sha256:411a5be4e9dc882a074ccbcae671eda64cceb068767e9a3419096986560e1cef
+# numpy-2.5.5-cp312-cp312-win_amd64.whl | 12580189 bytes
+numpy==2.5.5 --hash=sha256:919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30
+# opencv_python-5.1.0.95-cp37-abi3-win_amd64.whl | 47965460 bytes
+opencv-python==5.1.0.95 --hash=sha256:ab505983b1c1e21e89b5c43bf59cccc805b8aa7981f4385a17812efa63ceccb9
+# opt_einsum-3.4.0-py3-none-any.whl | 71932 bytes
+opt-einsum==3.4.0 --hash=sha256:69bb92469f86a1565195ece4ac0323943e83477171b91d24c35afe028a90d7cd
+# optax-0.2.9-py3-none-any.whl | 416967 bytes
+optax==0.2.9 --hash=sha256:ec037b3975685e2550f9cc4994feda1492162ff9b812a0ea5face18c8fdf2948
+# optree-0.20.0-cp312-cp312-win_amd64.whl | 567012 bytes
+optree==0.20.0 --hash=sha256:ed117076eab16f8ce4510efffcc81b08f0f50cbbc14f3b8b550aa46e1ebc97b1
+# packaging-26.4-py3-none-any.whl | 140049 bytes
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+# pandocfilters-1.5.1-py2.py3-none-any.whl | 8663 bytes
+pandocfilters==1.5.1 --hash=sha256:93be382804a9cdb0a7267585f157e5d1731bbe5545a85b268d6f5fe6232de2bc
+# parso-0.8.8-py2.py3-none-any.whl | 107240 bytes
+parso==0.8.8 --hash=sha256:240c5454e1bd2bcde472260640c1bd2ca64ca208f9e774296275fe9ee231b98c
+# pillow-13.0.0-cp312-cp312-win_amd64.whl | 7272166 bytes
+pillow==13.0.0 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b
+# platformdirs-4.16.0-py3-none-any.whl | 95660 bytes
+platformdirs==4.16.0 --hash=sha256:b1e850499b77dd0c1d949a34c72f54efa964c59e66eb94bcc9ea05ceeb33dc18
+# prometheus_client-0.27.0-py3-none-any.whl | 68529 bytes
+prometheus-client==0.27.0 --hash=sha256:1698cdc725dec6256cc9e7080217907ac8dd6cc7fa580eefd11af72c9db10b78
+# prompt_toolkit-3.0.53-py3-none-any.whl | 392288 bytes
+prompt-toolkit==3.0.53 --hash=sha256:01c0891d7f9237d5e339f7d3e42cdae80b7534abb1c7c0e3352efba6231492f2
+# protobuf-7.37.1-cp310-abi3-win_amd64.whl | 473735 bytes
+protobuf==7.37.1 --hash=sha256:95e9203bdda228df098d4edee78602d00d31939189cddebd488e2c3990834cc8
+# psutil-7.2.2-cp37-abi3-win_amd64.whl | 137737 bytes
+psutil==7.2.2 --hash=sha256:eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988
+# pure_eval-0.2.4-py3-none-any.whl | 11893 bytes
+pure-eval==0.2.4 --hash=sha256:96cae060a313cfaad51bb761278bfb0e62dc0248d9315a81173752dc546cd37a
+# pycparser-3.12-py3-none-any.whl | 62600 bytes
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+# pygltflib-1.16.5-py3-none-any.whl | 27557 bytes
+pygltflib==1.16.5 --hash=sha256:41d3349c59dcf1586faeaee29c967be07ac2bf7cecdb8ae2b527da1f25afdaac
+# pygments-2.21.0-py3-none-any.whl | 1250147 bytes
+pygments==2.21.0 --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9
+# pyparsing-3.3.4-py3-none-any.whl | 124815 bytes
+pyparsing==3.3.4 --hash=sha256:908d480b884e4c8418067f47abf4c4a90ac920b2b4e9436d6ca18080337b2dac
+# python_dateutil-4.0.0-py3-none-any.whl | 92853 bytes
+python-dateutil==4.0.0 --hash=sha256:a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c
+# python_json_logger-4.2.0-py3-none-any.whl | 14988 bytes
+python-json-logger==4.2.0 --hash=sha256:158a52126fcd6869e09574d2b66272666f3dc8f468c62637ef9a1fa883719cb9
+# pywinpty-3.1.2-cp312-cp312-win_amd64.whl | 2107962 bytes
+pywinpty==3.1.2 --hash=sha256:220e30a8cccd7f0be3356d4e3e56fdcda2ae45edc1de526b440c4031fe9308da
+# pyyaml-6.0.5-cp312-cp312-win_amd64.whl | 154977 bytes
+pyyaml==6.0.5 --hash=sha256:f570b8a68c24563f835c398a63114daabc93edac6d96500018bf944ebe6b3e17
+# pyzmq-27.3.0-cp312-abi3-win_amd64.whl | 642389 bytes
+pyzmq==27.3.0 --hash=sha256:3ea8e8fa5c097e68fef91d70b150fda96f307758103868018fc4deeb9c214122
+# referencing-0.37.0-py3-none-any.whl | 26766 bytes
+referencing==0.37.0 --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231
+# requests-2.34.2-py3-none-any.whl | 73075 bytes
+requests==2.34.2 --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
+# rfc3339_validator-0.1.4-py2.py3-none-any.whl | 3490 bytes
+rfc3339-validator==0.1.4 --hash=sha256:24f6ec1eda14ef823da9e36ec7113124b39c04d50a4d3d3a3c2859577e7791fa
+# rfc3986_validator-0.1.1-py2.py3-none-any.whl | 4242 bytes
+rfc3986-validator==0.1.1 --hash=sha256:2f235c432ef459970b4306369336b9d5dbdda31b510ca1e327636e01f528bfa9
+# rfc3987_syntax-1.1.0-py3-none-any.whl | 8046 bytes
+rfc3987-syntax==1.1.0 --hash=sha256:6c3d97604e4c5ce9f714898e05401a0445a641cfa276432b0a648c80856f6a3f
+# rich-15.0.0-py3-none-any.whl | 310654 bytes
+rich==15.0.0 --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb
+# rpds_py-2026.9.1-cp312-cp312-win_amd64.whl | 222923 bytes
+rpds-py==2026.9.1 --hash=sha256:5ce8943f79c2210f7abcc28e86367b03b28d95027fd01c46d2472373ae70c86f
+# rtree-1.4.1-py3-none-win_amd64.whl | 389358 bytes
+rtree==1.4.1 --hash=sha256:efe125f416fd27150197ab8521158662943a40f87acab8028a1aac4ad667a489
+# scipy-1.18.1-cp312-cp312-win_amd64.whl | 36658278 bytes
+scipy==1.18.1 --hash=sha256:5e4d44984abc0020154ea81b247adeddcc3ac5527b975ff798bd1ba0adc513c2
+# send2trash-2.2.0-py3-none-any.whl | 17436 bytes
+send2trash==2.2.0 --hash=sha256:7f540296d59744fbf2f88b0d6f3a484af78c94d3c20e0875a4d5eed61aef037c
+# six-1.17.0-py2.py3-none-any.whl | 11050 bytes
+six==1.17.0 --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274
+# soupsieve-4.1.6-py3-none-any.whl | 66010 bytes
+soupsieve==4.1.6 --hash=sha256:85558f511c7d71e6695637939f3ff5997d54100abeca44df0d02903fe9368808
+# stack_data-0.6.3-py3-none-any.whl | 24521 bytes
+stack-data==0.6.3 --hash=sha256:d5558e0c25a4cb0853cddad3d77da9891a08cb85dd9f9f91b9f8cd66e511e695
+# tensorflow-2.22.0-cp312-cp312-win_amd64.whl | 375016412 bytes
+tensorflow==2.22.0 --hash=sha256:80ac2e5d46afc33169f28a8a3529aff95e013ca6d122cd4b340c41a643ba3906
+# termcolor-3.4.0-py3-none-any.whl | 11620 bytes
+termcolor==3.4.0 --hash=sha256:eacb73868bc126e423bce347b91a8bbe437851dd2ac6adaf917bfcb087b44d76
+# terminado-0.19.0-py3-none-any.whl | 21570 bytes
+terminado==0.19.0 --hash=sha256:ffaf84487b91737eb0a5e761786b6fdfba1d8f24f7b659c9a1d56bd31050882a
+# toolz-1.2.0-py3-none-any.whl | 60789 bytes
+toolz==1.2.0 --hash=sha256:890f820b1cb8152785aaf9386d8707770110809035800985ca65cb24ce1120ef
+# tornado-6.6.2-cp311-abi3-win_amd64.whl | 543928 bytes
+tornado==6.6.2 --hash=sha256:a45c671e60d7332b5ee722f49b6ae30d343ffb371902b8b56f544676bf2fcaf5
+# tqdm-4.70.2-py3-none-any.whl | 80326 bytes
+tqdm==4.70.2 --hash=sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e
+# traitlets-5.16.1-py3-none-any.whl | 86211 bytes
+traitlets==5.16.1 --hash=sha256:f775618166caa0396c8e337099240f2bd3e5e917d203b2e6fbe21a58d3cb1f6b
+# trimesh-5.2.6-py3-none-any.whl | 761788 bytes
+trimesh==5.2.6 --hash=sha256:157a7a72b69928e3664e308635e9ab70cd494fa49d6dbaab8882b6d1e65a7ae4
+# truststore-0.10.5-py3-none-any.whl | 19017 bytes
+truststore==0.10.5 --hash=sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c
+# turbohtml-1.17.5-cp312-cp312-win_amd64.whl | 1946374 bytes
+turbohtml==1.17.5 --hash=sha256:e03296d5222630815c3fb1ee0af4b9b2658ac248f189ce97a513b818af6e60bb
+# typeguard-2.13.3-py3-none-any.whl | 17605 bytes
+typeguard==2.13.3 --hash=sha256:5e3e3be01e887e7eafae5af63d1f36c849aaa94e3a0112097312aabfa16284f1
+# typing_extensions-4.16.0-py3-none-any.whl | 45571 bytes
+typing-extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+# typing_inspect-0.9.0-py3-none-any.whl | 8827 bytes
+typing-inspect==0.9.0 --hash=sha256:9ee6fc59062311ef8547596ab6b955e1b8aa46242d854bfc78f4f6b0eff35f9f
+# tzdata-2026.6-py2.py3-none-any.whl | 348210 bytes
+tzdata==2026.6 --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec
+# uri_template-1.3.0-py3-none-any.whl | 11140 bytes
+uri-template==1.3.0 --hash=sha256:a44a133ea12d44a0c0f06d7d42a52d71282e77e2f937d8abd5655b8d56fc1363
+# urllib3-2.8.1-py3-none-any.whl | 137362 bytes
+urllib3==2.8.1 --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435
+# wadler_lindig-0.1.8-py3-none-any.whl | 20840 bytes
+wadler-lindig==0.1.8 --hash=sha256:8671e8c98449ae3f4e4ba720eccd63a502b3983042f8d112b49a9c6be49e8d92
+# wcwidth-0.9.6-cp310-abi3-win_amd64.whl | 620547 bytes
+wcwidth==0.9.6 --hash=sha256:b5ed974aa361ba250d70d00aa03d6d5ba3badfb3c966c9243cc10c3ef7e0621d
+# webcolors-25.10.0-py3-none-any.whl | 14905 bytes
+webcolors==25.10.0 --hash=sha256:032c727334856fc0b968f63daa252a1ac93d33db2f5267756623c210e57a4f1d
+# websocket_client-1.9.2-py3-none-any.whl | 95786 bytes
+websocket-client==1.9.2 --hash=sha256:e1a673830a9c7bfa47b1cd3d5e4178f4c9651d80a4eab02c9c23a1c3ec6250ce
+# wheel-0.48.0-py3-none-any.whl | 33320 bytes
+wheel==0.48.0 --hash=sha256:3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab
+# widgetsnbextension-4.0.16-py3-none-any.whl | 2225148 bytes
+widgetsnbextension==4.0.16 --hash=sha256:a31a8774885b96fe825462f5d6496166f0c7cae111195b6465c801d230eb5a4e
+# wrapt-2.5.2-cp312-cp312-win_amd64.whl | 106220 bytes
+wrapt==2.5.2 --hash=sha256:36021ef761856bdbc10d5f3da9a95af93ef60d6acf9c72c8f849937ba2b902aa

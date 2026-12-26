@@ -35,7 +35,7 @@ const copy = {
  pending:['Review request','검수 연결 요청','接続リクエスト','检查请求'],
  match:['Match the code shown by your MCP client before approving.','MCP 클라이언트가 알려 준 번호와 일치하는지 확인하세요.','MCPクライアントの番号と一致することを確認してください。','请先核对 MCP 客户端显示的号码。'],
  decline:['Decline','거절','拒否','拒绝'],grant:['Review only','검수만 허용','確認のみ許可','仅允许检查'],
- sources:['Also share source thumbnails','입력 사진의 축소본도 공유','元写真の縮小版も共有','同时共享输入照片缩略图'],
+ sources:['Also share source thumbnails (8 body + 4 face close-ups for Body + Head)','입력 사진 축소본도 공유(전신+얼굴은 전신 8장과 얼굴 근접 4장)','元写真の縮小版も共有（全身＋顔は全身8枚と顔4枚）','同时共享原始照片缩略图（全身＋面部：全身8张、面部特写4张）'],
  consent:['The agent receives rendered views, including available before views, mesh statistics and correction settings. Faces may be identifiable. An external AI service may receive these images. Access to this job ends after one report, on revocation or after 15 minutes, whichever comes first.','기본으로 렌더 이미지·메시 수치·보정 설정을 공유합니다. 축소본을 제외해도 얼굴을 알아볼 수 있으며 외부 AI 서비스에 전송될 수 있습니다. 선택한 작업만 최대 15분 동안 허용되고, 보고서 접수나 직접 해제 시 바로 종료됩니다.','レンダー画像、利用可能な補正前の画像、メッシュ統計と補正設定を共有します。顔を識別できる場合があり、外部AIに送信されることがあります。許可は1回、最長15分です。','共享渲染图、可用的校正前图像、网格统计和校正设置。图像可能包含可识别面孔，并可能发送给外部 AI 服务。仅限一次报告，最长 15 分钟。'],
  ask:['Request a review','검수 요청하기','レビューを依頼','请求检查'],
  how:['Set up the optional MCP server below. Paste this request into your client, then verify the code in TENSORA 3D Studio.','아래 안내에 따라 MCP 서버를 설정하세요. 클라이언트에 요청문을 붙여넣고 TENSORA 3D Studio에서 번호를 확인하세요.','下の手順でMCPサーバーを設定し、依頼文をクライアントに貼り付けてTENSORA 3D Studioで番号を確認します。','按下方说明配置 MCP 服务。将请求粘贴到客户端，然后在 TENSORA 3D Studio 核对号码。'],

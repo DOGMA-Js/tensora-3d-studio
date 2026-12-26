@@ -448,6 +448,11 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         v,shape=multi.head.shape(model,v)
         multi.info['portraitShape']=shape
         if multi.head.percent or multi.head.detail:n=normals(v,tri)
+    if multi is not None:
+        detailed=multi.refine_limbs(model,points,v)
+        if detailed is not v:
+            v=detailed
+            n=normals(v,tri)
     v[:,1] -= v[:,1].min()
     with (job/"model.obj").open("w",encoding="ascii",newline="\n") as f:
         f.write("# TENSORA 3D Studio by CHIEFLEE - body, Y up, metres\n")
@@ -582,6 +587,11 @@ def main(job, head=None):
         multi=BodyViews(photos,MODEL)
         multi.head=head
         multi.skin_fill=fill
+        presets=job/'limb-texture.json'
+        if presets.is_file() and head is not None:
+            texture=json.loads(presets.read_text('utf-8'))
+            from limb_texture import LimbPresets
+            multi.limbs=LimbPresets(texture['hands'],texture['feet'],texture.get('sculpt',False))
         side=photos.get(2) or photos.get(6) or side
         progress(15,f"{len(photos)}방향 전신 윤곽 추출")
     else:

@@ -8,7 +8,7 @@ const angleDistance = d=>Math.atan2(Math.sin(d),Math.cos(d));
 const failLoad = '3D 모델을 열 수 없습니다. 결과 파일을 확인해 주세요.';
 const failGPU = 'WebGL 2를 시작할 수 없습니다. 브라우저에서 하드웨어 가속을 확인해 주세요.';
 
-export function createViewport(container,{onChange=()=>{},onError=()=>{}}={}){
+export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMotion=()=>({duration:350})}={}){
   const canvas=document.createElement('canvas');
   canvas.style.width='100%'; canvas.style.height='100%'; canvas.style.display='block';
   canvas.style.touchAction='none'; canvas.style.cursor='grab'; canvas.style.userSelect='none';
@@ -33,7 +33,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{}}={}){
     }`
   }));
   shadow.visible=false;scene.add(shadow);
-  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const points=new Map(), listeners=new AbortController();
   let rig=null;
   let model=null,mode='clay',spin=false,travel=null,disposed=false,lost=false,generation=0;
@@ -51,7 +51,10 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{}}={}){
     raf=0;
     if(!model || !active()){previous=0;return}
     if(travel){
-      const t=limit((now-travel.start)/350,0,1),k=t*t*(3-2*t);
+      const t=reduced?.matches?1:limit((now-travel.start)/travel.duration,0,1);
+      const k=travel.effect==='spring'?1-(1-t)**3*Math.cos(4.5*t):
+        travel.effect==='zoom'?1-(1-t)**3:travel.effect==='slide'?t<.5?4*t**3:1-(-2*t+2)**3/2:
+        travel.effect==='fade'?t:t*t*(3-2*t);
       yaw=travel.yaw+travel.turn*k;
       pitch=travel.pitch+(travel.toPitch-travel.pitch)*k;
       if(t>=1) travel=null;
@@ -104,8 +107,9 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{}}={}){
     if(!model || !Object.hasOwn(angles,name))return;
     cancel();
     const dest=angles[name],toPitch=name==='three'?.013:0;
-    if(reduced){yaw=dest;pitch=toPitch}
-    else travel={start:performance.now(),yaw,pitch,turn:angleDistance(dest-yaw),toPitch};
+    const {duration,effect}=viewMotion();
+    if(reduced?.matches||!(duration>0)){yaw=dest;pitch=toPitch}
+    else travel={start:performance.now(),yaw,pitch,turn:angleDistance(dest-yaw),toPitch,duration,effect};
     schedule();
   }
   let shadowRelief=0;

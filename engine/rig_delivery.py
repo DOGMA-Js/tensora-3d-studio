@@ -77,44 +77,189 @@ def compact_views(doc, metadata):
     return ranges
 
 
-def portable_chunks(fp, doc, origin, inverse_binds, motion=None):
+def append_morph_normals(fp, doc, origin, metadata, stream):
+    """Write normal channels to a disk spool, never retain all targets in RAM.
+
+    Native topology welds UV splits. glTF normal targets are additive deltas,
+    exact at each unit target (before skinning), approximate for combinations.
+    """
+    import numpy as np
+
+    original = doc["bufferViews"]
+    import copy
+    source_accessors = copy.deepcopy(doc["accessors"])
+    def view(i, dtype, count, offset=0):
+        v = original[i]
+        size = np.dtype(dtype).itemsize * count
+        require(0 <= offset <= v["byteLength"] - size)
+        fp.seek(origin + v.get("byteOffset", 0) + offset)
+        raw = fp.read(size)
+        require(len(raw) == size)
+        return np.frombuffer(raw, dtype, count=count)
+
+    def read(i):
+        a = source_accessors[i]
+        dims = {"VEC3": 3, "SCALAR": 1}[a["type"]]
+        dtype = {5126: "<f4", 5123: "<u2", 5125: "<u4"}[a["componentType"]]
+        count = a["count"]
+        if "bufferView" in a:
+            values = view(a["bufferView"], dtype, count*dims, a.get("byteOffset", 0)).reshape(count,dims).copy()
+        else:
+            values = np.zeros((count,dims), dtype=dtype)
+        if "sparse" in a:
+            sp = a["sparse"]
+            ix = sp["indices"]
+            vals = sp["values"]
+            ids = view(ix["bufferView"], {5123:"<u2",5125:"<u4"}[ix["componentType"]], sp["count"], ix.get("byteOffset",0))
+            require(len(ids) and max(ids)<count and np.all(ids[1:]>ids[:-1]))
+            values[ids] = view(vals["bufferView"],dtype,sp["count"]*dims,vals.get("byteOffset",0)).reshape(-1,dims)
+        require(np.isfinite(values).all())
+        return values
+
+    n = metadata["nativeCount"]
+    positions = np.zeros((n,3),dtype="<f4")
+    fallback = np.zeros_like(positions)
+    found = np.zeros(n,dtype=bool)
+    maps, triangles = {}, []
+    for mesh in doc["meshes"]:
+        for prim in mesh["primitives"]:
+            key = prim["attributes"]["POSITION"]
+            if key not in maps:
+                xyz = read(key)
+                ids = view(metadata["maps"][str(key)],"<u2",len(xyz)).astype(np.intp)
+                require(len(ids) and max(ids)<n)
+                positions[ids]=xyz
+                fallback[ids]=read(prim["attributes"]["NORMAL"])
+                found[ids]=True
+                maps[key]=(ids,prim)
+            ids=maps[key][0]
+            triangles.append(ids[read(prim["indices"]).reshape(-1,3)])
+    require(found.all())
+    # glTF base normals must be unit vectors, even if an isolated native vertex
+    # has no usable source normal.
+    lengths=np.linalg.norm(fallback,axis=1)
+    good=lengths>1e-20
+    fallback[good]/=lengths[good,None]
+    fallback[~good]=[0,0,1]
+    tri=np.concatenate(triangles)
+    def unit_normals(v):
+        a,b,c=v[tri].transpose(1,0,2)
+        cross=np.cross(b-a,c-a)
+        normal=np.column_stack([
+            sum(np.bincount(tri[:,k],weights=cross[:,j],minlength=n) for k in range(3))
+            for j in range(3)])
+        length=np.linalg.norm(normal,axis=1)
+        valid=length>1e-20
+        normal[valid]/=length[valid,None]
+        normal[~valid]=fallback[~valid]
+        require(np.isfinite(normal).all())
+        return normal.astype("<f4")
+
+    # Complete the existing range remapping before creating appended views.
+    ranges = compact_views(doc, metadata)
+    base = unit_normals(positions)
+    buf=doc["buffers"][0]
+    start=buf["byteLength"]
+    def block(a):
+        index=len(doc["bufferViews"])
+        doc["bufferViews"].append(dict(buffer=0,byteOffset=start+stream.tell(),byteLength=a.nbytes))
+        stream.write(a.tobytes())
+        stream.write(bytes(-a.nbytes%4))
+        return index
+    zeros={}
+    def attr(a,sparse):
+        count=len(a)
+        entry=dict(componentType=5126,count=count,type="VEC3")
+        if sparse:
+            used=np.flatnonzero(np.max(np.abs(a),axis=1)>1e-6)
+            if not len(used):
+                if count in zeros:return zeros[count]
+                used=np.array([0])
+                a=np.zeros_like(a)
+            if 14*len(used)<a.nbytes:
+                entry["sparse"]=dict(count=len(used),indices=dict(bufferView=block(used.astype("<u2")),componentType=5123),values=dict(bufferView=block(a[used])))
+            else:entry["bufferView"]=block(a)
+        else:entry["bufferView"]=block(a)
+        doc["accessors"].append(entry)
+        index=len(doc["accessors"])-1
+        if sparse and not np.any(a):zeros[count]=index
+        return index
+    # Accessor references have been compacted; read source accessor data using
+    # an unmodified copy of the original accessors, captured before remapping.
+    base_ids={key:attr(base[ids],False) for key,(ids,_) in maps.items()}
+    count=len(next(iter(maps.values()))[1]["targets"])
+    targets={key:[] for key in maps}
+    for k in range(count):
+        delta=np.zeros_like(positions)
+        for ids,prim in maps.values():
+            delta[ids]=read(prim["targets"][k]["POSITION"])
+        change=unit_normals(positions+delta)-base
+        for key,(ids,_) in maps.items():
+            targets[key].append(attr(change[ids],True))
+    for mesh in doc["meshes"]:
+        for prim in mesh["primitives"]:
+            key=prim["attributes"]["POSITION"]
+            prim["attributes"]["NORMAL"]=base_ids[key]
+            for i,target in enumerate(prim["targets"]):
+                target["NORMAL"]=targets[key][i]
+    buf["byteLength"]+=stream.tell()
+    return ranges
+
+
+def portable_chunks(fp, doc, origin, inverse_binds, motion=None, *, normal_morphs=False):
     """Regenerate a GLB from the referenced ranges, never copying gaps or old padding."""
     metadata = doc.pop("extras")["gnm"]
     accessor = doc["accessors"][doc["skins"][0]["inverseBindMatrices"]]
     bind_view = accessor["bufferView"]
     if inverse_binds is not None:
         require(not accessor.get("byteOffset") and len(inverse_binds) == doc["bufferViews"][bind_view]["byteLength"])
-    ranges = compact_views(doc, metadata)
-    doc["asset"].update(generator=GENERATOR, extras={
-        "source": "Google GNM v4.0 " + metadata["mode"], "sourceURL": SOURCE,
-        "changes": CHANGES, "notices": ["NOTICE.txt", APACHE, MIT],
-    })
-    if motion:
-        from . import expression_motion
-        animation = expression_motion.append(doc, motion)
-    header = json.dumps(doc, separators=(",", ":"), allow_nan=False).encode()
-    header += b" " * (-len(header) % 4)
-    length = doc["buffers"][0]["byteLength"]
-    yield struct.pack("<4sIII4s", b"glTF", 2, 28 + len(header) + length, len(header), b"JSON")
-    yield header
-    yield struct.pack("<I4s", length, b"BIN\0")
-    for index, offset, size in ranges:
-        if inverse_binds is not None and index == bind_view:
-            yield inverse_binds
-        else:
-            fp.seek(origin + offset)
-            remaining = size
-            while remaining:
-                block = fp.read(min(1024**2, remaining))
-                require(block)
-                remaining -= len(block)
+    if normal_morphs:
+        # A worst-case dense normal basis is 12 bytes per exported vertex/target.
+        # Check capacity for the spool, final GLB and companion ZIP before work.
+        primitives = [prim for mesh in doc["meshes"] for prim in mesh["primitives"]]
+        accessor_ids = {prim["attributes"]["POSITION"] for prim in primitives}
+        upper = sum(doc["accessors"][i]["count"] for i in accessor_ids) * (1+len(primitives[0]["targets"])) * 12
+        source_size = os.fstat(fp.fileno()).st_size
+        require(pipe.plain_local(pipe.ROOT/"tmp", directory=True) and pipe.plain_local(pipe.ROOT/"exports", directory=True))
+        if shutil.disk_usage(pipe.ROOT/"tmp").free < upper + 64*1024**2 or shutil.disk_usage(pipe.ROOT/"exports").free < 3*upper + 2*source_size + 128*1024**2:
+            raise pipe.InputError("리깅 법선과 ZIP을 저장할 여유 공간을 확보해 주세요.")
+    with (tempfile.TemporaryFile(dir=pipe.ROOT/"tmp") if normal_morphs else nullcontext()) as normals:
+        ranges = append_morph_normals(fp, doc, origin, metadata, normals) if normal_morphs else compact_views(doc, metadata)
+        doc["asset"].update(generator=GENERATOR, extras={
+            "source": "Google GNM v4.0 " + metadata["mode"], "sourceURL": SOURCE,
+            "changes": CHANGES, "notices": ["NOTICE.txt", APACHE, MIT],
+        })
+        if normal_morphs:
+            doc["asset"]["extras"]["morphNormals"] = "Native seam-aware unit-target deltas; combined morph/skin normals are additive approximations. Importer support varies."
+        if motion:
+            from . import expression_motion
+            animation = expression_motion.append(doc, motion)
+        header = json.dumps(doc, separators=(",", ":"), allow_nan=False).encode()
+        header += b" " * (-len(header) % 4)
+        length = doc["buffers"][0]["byteLength"]
+        yield struct.pack("<4sIII4s", b"glTF", 2, 28 + len(header) + length, len(header), b"JSON")
+        yield header
+        yield struct.pack("<I4s", length, b"BIN\0")
+        for index, offset, size in ranges:
+            if inverse_binds is not None and index == bind_view:
+                yield inverse_binds
+            else:
+                fp.seek(origin + offset)
+                remaining = size
+                while remaining:
+                    block = fp.read(min(1024**2, remaining))
+                    require(block)
+                    remaining -= len(block)
+                    yield block
+            yield bytes(-size % 4)
+        if normal_morphs:
+            normals.seek(0)
+            while block := normals.read(1024**2):
                 yield block
-        yield bytes(-size % 4)
-    if motion:
-        yield animation
+        if motion:
+            yield animation
 
-
-def notices(mode):
+def notices(mode, normal_morphs=False):
     def text(name):
         path = pipe.ROOT / name
         require(pipe.plain_local(path) and path.stat().st_size <= 1024**2)
@@ -139,6 +284,8 @@ The Studio editor is not included. Google does not sponsor or endorse this expor
 Textures may contain identifiable images. Check permissions and textures before sharing.
 The component notices do not grant rights to the input photos or a person's likeness.
 """
+    if normal_morphs:
+        note += "\nMorph NORMAL channels describe each unit morph before skinning; additive combinations are approximations. Importer support varies.\n"
     return {"NOTICE.txt": note.encode(), APACHE: apache, MIT: mit}
 
 
@@ -169,12 +316,12 @@ def publish(src, dest):
         src.unlink()
 
 
-def deliver(key, variant, action, mode, chunks, *, blend=False, motion=None, include_obj=False):
+def deliver(key, variant, action, mode, chunks, *, blend=False, motion=None, include_obj=False, normal_morphs=False):
     out = pipe.ROOT / "exports"
     if action == "export":
         out.mkdir(exist_ok=True)
     require(pipe.plain_local(out, directory=True))
-    texts = notices(mode)
+    texts = notices(mode, normal_morphs)
     if include_obj:
         obj = pipe.file_for(key, 'model.obj')
         require(obj is not None and pipe.plain_local(obj) and obj.stat().st_size <= 64 * 1024**2)

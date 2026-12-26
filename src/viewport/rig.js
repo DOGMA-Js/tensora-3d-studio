@@ -1,6 +1,38 @@
 import * as T from 'three';
 // Decode only active morph deltas. Allocating all 735 targets on the GPU would exceed
 // the WebGL texture array limit on many devices.
+// Rebuild smooth normals in native GNM topology, not the UV-split render mesh.
+function updateRigNormals(items,count){
+ const native=new Float32Array(count*3);
+ for(const {pack,index} of items){
+  const ids=pack.ids,xyz=pack.xyz,tri=index.array;
+  for(let j=0;j<tri.length;j+=3){
+   const a=tri[j]*3,b=tri[j+1]*3,c=tri[j+2]*3;
+   const ux=xyz[b]-xyz[a],uy=xyz[b+1]-xyz[a+1],uz=xyz[b+2]-xyz[a+2];
+   const vx=xyz[c]-xyz[a],vy=xyz[c+1]-xyz[a+1],vz=xyz[c+2]-xyz[a+2];
+   const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+   for(let k=j;k<j+3;k++){
+    const t=ids[tri[k]]*3;
+    native[t]+=x;native[t+1]+=y;native[t+2]+=z;
+   }
+  }
+ }
+ for(let i=0;i<native.length;i+=3){
+  const len=Math.hypot(native[i],native[i+1],native[i+2]);
+  if(len>1e-20){native[i]/=len;native[i+1]/=len;native[i+2]/=len}
+ }
+ for(const {g,pack} of items){
+  const normals=g.attributes.normal.array;
+  for(let i=0;i<pack.ids.length;i++){
+   const j=pack.ids[i]*3,k=i*3;
+   // Degenerate or isolated vertex: retain skinned finite source normal.
+   if(native[j]||native[j+1]||native[j+2]){
+    normals[k]=native[j];normals[k+1]=native[j+1];normals[k+2]=native[j+2];
+   }
+  }
+  g.attributes.normal.needsUpdate=true;
+ }
+}
 export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
  const size=new DataView(data).getUint32(12,true);
  const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(data,20,size)));
@@ -96,12 +128,14 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
      out[i+k]+=v*(normal[i]*b[k]+normal[i+1]*b[k+4]+normal[i+2]*b[k+8]);
     }
    }
+   p.xyz=xyz;
    for(const g of p.geoms){
     const a=g.attributes;
     a.position.array.set(xyz);a.normal.array.set(out);a.position.needsUpdate=a.normal.needsUpdate=true;
     g.boundingSphere=g.boundingBox=null;
    }
   }
+  if(weights.some(Boolean))updateRigNormals(items,n);
   schedule();
  }
  function select(key='',only=false){

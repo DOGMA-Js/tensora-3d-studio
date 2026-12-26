@@ -12,7 +12,7 @@ PINNED = {
     "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
     "mcp/server.mjs": "f4a5a6905adc8c4394197361af8102840a146c7b027e11492fadaebb71c867fc",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "63b27fea5d4942103c62afd9b7d3053bacb2b9427f73c677b4c49ffc27f9ac67",
+    "static/viewport/index.js": "197893bcbd82b990aaf7c8872a18690de9e32967dae6da4b0d62e665ec19e78c",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
@@ -25,6 +25,13 @@ ASSETS = {
     "docs/media": "2d2561bcee5610f5ec92f9043e8d8ebfb1770b53b2575358fb08aa66e2f9853e",
 }
 BINARIES = {
+    "presets/skin/arms.png": "e1e59d7951255884240314e1f7f1a48ab60806ac1639898342c825e46f7a5344",
+    "presets/skin/crown.png": "5cfe22365a58f67363a310dd3092ea7bc5a4e46d4125864e01db12f3c6e5fd46",
+    "presets/skin/legs.png": "1badfc327a6364a7d7eb7ee1bdf2bf36cca4defedd96099ab0df294b948330cb",
+    "presets/limbs/female-feet.npz": "135dc1fe866ff203a2554fc5fb1fcf88b508ebb0be20c9a3dfd85ea73ccad6bf",
+    "presets/limbs/female-hands.npz": "a5c91a3e9b0ae0be5422fdb91f1f1140f65e64b313f7575748d90bca304328b1",
+    "presets/limbs/male-feet.npz": "b03e6bb6ed78108f9dcaeef9073414c09ef73ec145a0fcb3a7aacebde7c891f9",
+    "presets/limbs/male-hands.npz": "d3acd090165d307f38f96c17054a58e8483771fa5167c2d2766b828eec3de09a",
     "static/tensora.ico": "071d0fd2f633731b251f4672396a1e26f50953de7c480e8119654b2880175900",
 }
 REQUIRED = set("""
@@ -32,25 +39,27 @@ REQUIRED = set("""
     VERSION
     LICENSE NOTICE THIRD-PARTY-NOTICES.md COMMERCIAL.md CLA.md OUTPUT-LICENSE.md
     index.html docs/landing.css docs/landing.js docs/media/example-c/photos.zip
-    README.md README.ko.md CONTRIBUTING.md requirements.txt package.json build.mjs
-    studio.py pipeline.py review.py rig_service.py setup_models.py Start-TENSORA-3D-Studio.cmd Start-GNM-Studio.cmd
+    README.md README.ko.md CONTRIBUTING.md requirements.txt constraints-win-cp312.txt package.json package-lock.json build.mjs
+    requirements-win-cp312-wheels.lock
+    requirements-win-cp312-artifacts.json requirements-win-cp312-gnm-build.lock
+    studio.py local_session.py pipeline.py review.py rig_service.py setup_models.py Start-TENSORA-3D-Studio.cmd Start-GNM-Studio.cmd
     docs/dependencies.md docs/dependencies-node.md docs/dependencies-python.md
     docs/dependencies-notices.txt docs/distribution.md
-    mcp/bridge.mjs mcp/review.mjs tools/check-distribution.py tools/install-packages.py
+    mcp/bridge.mjs mcp/review.mjs tools/check-distribution.py tools/install-packages.py tools/python-lock-from-report.py tools/check-windows-lock.py
 """.split()).union(PINNED).union(BINARIES)
 for folder, names in {
-    "docs": "mesh-editing.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
+    "docs": "mesh-editing.md head-prompt.ko.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
     "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py portrait.py portrait_surface.py profile_lips.py
-        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py""",
+        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py surface_detail.py toe_caps.py t_face.py""",
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
     "launcher_app": "__init__.py README.md updater.py",
     "src/viewport": "ambient.js finish.js model.js rig.js viewer.js",
-    "static": """app.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
-        photo-guide.css photo-guide.js photo-zip.js review-text.js review.css rig-ui.js style.css theme.js""",
-    "tests": "__init__.py test_updater.py",
+    "static": """app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
+        photo-guide.css photo-guide.js photo-zip.js review-text.js review.css rig-ui.js style.css theme.js ui-motion.js workbench.css workbench.js""",
+    "tests": "__init__.py test_updater.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
 ALLOWED = re.compile(

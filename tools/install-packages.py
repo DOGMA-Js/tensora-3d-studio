@@ -1,5 +1,7 @@
 """Run pip in the launcher's console and report package activity during quiet steps."""
 from pathlib import Path
+import os
+import platform
 import re
 import runpy
 import sys
@@ -42,6 +44,27 @@ def report(stop, folder, before, start):
         last_update = now
 
 
+def install_arguments(root):
+    """Use the audited direct requirements and the compatible Windows CPython 3.12 constraints."""
+    args = ["pip", "install", "--disable-pip-version-check", "--no-cache-dir",
+            "--progress-bar", "on", "--index-url", "https://pypi.org/simple/",
+            "-r", str(root / "requirements.txt")]
+    if (platform.system() == "Windows" and platform.machine().upper() in ("AMD64", "X86_64")
+            and sys.implementation.name == "cpython" and sys.version_info[:2] == (3, 12)):
+        args.extend(["-c", str(root / "constraints-win-cp312.txt")])
+    return args
+
+
+def configure_pip_environment():
+    """Exclude unexpected indexes, extra requirements, trusted hosts and user configs."""
+    for name in list(os.environ):
+        if name.upper().startswith("PIP_"):
+            os.environ.pop(name, None)
+    # The special null config disables system, user and site pip configuration files.
+    os.environ["PIP_CONFIG_FILE"] = os.devnull
+    os.environ["PIP_NO_INPUT"] = "1"
+
+
 def main():
     folder = Path(sysconfig.get_path("purelib"))
     stop = threading.Event()
@@ -51,7 +74,8 @@ def main():
     status.start()
     try:
         # Keep pip's terminal, Ctrl+C handling, diagnostics and exit status intact.
-        sys.argv = ["pip", "install", "--no-cache-dir", "--progress-bar", "on", "-r", "requirements.txt"]
+        configure_pip_environment()
+        sys.argv = install_arguments(Path(__file__).resolve().parents[1])
         runpy.run_module("pip", run_name="__main__", alter_sys=True)
     finally:
         stop.set()

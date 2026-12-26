@@ -64,6 +64,10 @@ dialog.gnm-photo-guide {
   padding: 9px 12px;
   position: relative;
 }
+.gnm-photo-guide .pg-head-heights {margin-bottom: 10px}
+.gnm-photo-guide .pg-head-file {margin-top: 6px}
+.gnm-photo-guide .pg-head-file summary {overflow-wrap: anywhere; max-width: 100%}
+.gnm-photo-guide .pg-head-file textarea {width: 100%; resize: vertical}
 .gnm-photo-guide .pg-grid strong {font-weight: 680}
 .gnm-photo-guide .pg-grid span {font-size: 12px; color: var(--sub); font-weight: 500; white-space: normal}
 .gnm-photo-guide .pg-grid button::after,

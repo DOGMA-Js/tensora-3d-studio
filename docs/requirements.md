@@ -48,3 +48,5 @@ These measurements predate the portable rig export and its [companion ZIP](distr
 File sizes are logical totals. The installation figures exclude the base Python interpreter, Studio source and download caches. Cache files can occupy space on a different drive. Image size and the number of saved jobs and exports affect storage use.
 
 The server and its child processes were sampled about every 0.2 seconds. Their combined Windows working set peaked at **9.38 GiB**. This excludes the browser and operating system. Shared pages can be counted more than once and brief peaks can fall between samples. The test measured one workload and does not predict completion time.
+
+Optional **Rigged GLB · morph normals** requires extra temporary, export and ZIP space. A synthetic full-body-scale benchmark with 37,249 native vertices, 73,728 triangles and 735 morphs measured 152.89 MiB source BIN → 305.45 MiB enhanced GLB, 14.54 s streaming and about 53 MiB peak process RSS (not including real GNM fitting, Blender or Windows runtime). This does not replace the 16 GiB RAM / 20 GiB storage recommendation.

@@ -106,32 +106,172 @@ def _checked_file(path):
     if not _local(path):raise ValueError("Invalid local file")
     return path
 
+def _atomic_json(target, data):
+    if os.path.lexists(target):_checked_file(target)
+    tmp=target.with_name("state-"+uuid.uuid4().hex+".tmp")
+    try:
+        with tmp.open("x",encoding="utf-8") as stream:
+            json.dump(data,stream,ensure_ascii=False,allow_nan=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        tmp.replace(target)
+    finally:
+        tmp.unlink(missing_ok=True)
+
 def persist(r):
     base=JOBS/r["id"]
     if not _local(base,directory=True):raise ValueError("Invalid job directory")
-    target=base/"state.json"
-    if os.path.lexists(target):_checked_file(target)
-    # Use exclusive creation so a pre-existing link cannot receive a state write.
-    tmp=base/("state-"+uuid.uuid4().hex+".tmp")
-    with tmp.open("x",encoding="utf-8") as stream:
-        json.dump(r,stream,ensure_ascii=False)
-    tmp.replace(target)
+    _atomic_json(base/"state.json",r)
+
+def _integer(v, minimum=0):
+    if type(v) is not int or v<minimum:raise ValueError("Invalid integer")
+    return v
+
+def _item(values, index):
+    index=_integer(index)
+    if not isinstance(values,list) or index>=len(values):raise ValueError("Invalid reference")
+    return values[index]
+
+def _reject_constant(value):
+    raise ValueError("Non-finite JSON")
+
+def _validate_glb(path, triangles):
+    """Validate the embedded, unskinned triangle GLB format written by Studio."""
+    with _checked_file(path).open("rb") as stream:
+        total=os.fstat(stream.fileno()).st_size
+        magic,version,length=struct.unpack("<4sII",stream.read(12))
+        if magic!=b"glTF" or version!=2 or total!=length:raise ValueError("GLB invalid")
+        ln,typ=struct.unpack("<II",stream.read(8))
+        if typ!=0x4e4f534a or not 0<ln<=8000000 or ln%4:raise ValueError("GLB header")
+        doc=json.loads(stream.read(ln),parse_constant=_reject_constant)
+        size,typ=struct.unpack("<II",stream.read(8))
+        offset=stream.tell()
+        if typ!=0x004e4942 or size%4 or offset+size!=total:raise ValueError("GLB binary chunk")
+        if doc.get("asset",{}).get("version")!="2.0":raise ValueError("GLB asset")
+        buffers=doc["buffers"]
+        if len(buffers)!=1 or "uri" in buffers[0]:raise ValueError("External buffer")
+        used=_integer(buffers[0]["byteLength"],1)
+        if not 0<=size-used<=3:raise ValueError("Buffer size")
+        views=doc["bufferViews"];accessors=doc["accessors"]
+        for view in views:
+            if _integer(view["buffer"])!=0:raise ValueError("Buffer index")
+            begin=_integer(view.get("byteOffset",0));n=_integer(view["byteLength"])
+            if begin+n>used:raise ValueError("Buffer range")
+        for image in doc.get("images",[]):
+            if "uri" in image:raise ValueError("External image")
+            view=_item(views,image["bufferView"])
+            if not view["byteLength"] or image.get("mimeType") not in ("image/png","image/jpeg","image/webp"):
+                raise ValueError("Image view")
+        decoded={}
+        def accessor(index):
+            if index in decoded:return decoded[index]
+            a=_item(accessors,index)
+            if "sparse" in a:raise ValueError("Unsupported sparse geometry")
+            view=_item(views,a["bufferView"])
+            width={"SCALAR":1,"VEC2":2,"VEC3":3,"VEC4":4,"MAT4":16}[a["type"]]
+            code={5120:"b",5121:"B",5122:"h",5123:"H",5125:"I",5126:"f"}[a["componentType"]]
+            fmt=struct.Struct("<"+code*width);count=_integer(a["count"])
+            if count>20_000_000:raise ValueError("Accessor count")
+            start=_integer(a.get("byteOffset",0));stride=_integer(view.get("byteStride",fmt.size),1)
+            if stride<fmt.size or start%struct.calcsize(code) or stride%struct.calcsize(code):
+                raise ValueError("Accessor alignment")
+            end=start+((count-1)*stride+fmt.size if count else 0)
+            if end>view["byteLength"] or end-start>256*1024**2:raise ValueError("Accessor range")
+            stream.seek(offset+view.get("byteOffset",0)+start)
+            block=stream.read(end-start)
+            if len(block)!=end-start:raise ValueError("Truncated accessor")
+            rows=(fmt.unpack_from(block,i*stride) for i in range(count))
+            if code=="f":
+                if any(not math.isfinite(v) for row in rows for v in row):raise ValueError("Non-finite geometry")
+                maximum=None
+            elif width==1:
+                maximum=max((row[0] for row in rows),default=-1)
+            else:maximum=None
+            decoded[index]=(a,count,maximum)
+            return decoded[index]
+        # Inspect every accessor, then cross-check primitive indices and triangle counts.
+        for index in range(len(accessors)):accessor(index)
+        actual=0
+        for mesh in doc.get("meshes",[]):
+            for primitive in mesh["primitives"]:
+                attrs=primitive["attributes"]
+                pos,count,_=accessor(attrs["POSITION"])
+                if pos["type"]!="VEC3" or pos["componentType"]!=5126:raise ValueError("Position format")
+                for name,ref in attrs.items():
+                    _,n,_=accessor(ref)
+                    if n!=count:raise ValueError("Attribute count")
+                if primitive.get("mode",4)!=4:raise ValueError("Non-triangle geometry")
+                if "indices" in primitive:
+                    a,n,maximum=accessor(primitive["indices"])
+                    if a["type"]!="SCALAR" or a["componentType"] not in (5121,5123,5125) or maximum>=count:
+                        raise ValueError("Invalid triangle indices")
+                else:n=count
+                if n%3:raise ValueError("Triangle count")
+                actual+=n//3
+        if not actual or actual!=triangles:raise ValueError("GLB triangle mismatch")
+
+def _validate_obj(path, vertices, triangles):
+    counts={"v":0,"vt":0,"vn":0,"f":0}
+    refs={"v":0,"vt":0,"vn":0}
+    with _checked_file(path).open("r",encoding="utf-8-sig") as stream:
+        for line in stream:
+            words=line.split("#",1)[0].split()
+            if not words:continue
+            tag,*args=words
+            if tag in ("v","vt","vn"):
+                if len(args) not in ((2,3) if tag=="vt" else (3,)) or not all(math.isfinite(float(v)) for v in args):
+                    raise ValueError("Invalid OBJ coordinate")
+                counts[tag]+=1
+            elif tag=="f":
+                if len(args)!=3:raise ValueError("Non-triangle OBJ")
+                for arg in args:
+                    parts=arg.split("/")
+                    if len(parts)>3 or not parts[0]:raise ValueError("OBJ index format")
+                    for key,part in zip(("v","vt","vn"),parts):
+                        if not part:continue
+                        index=int(part)
+                        if index<=0:raise ValueError("OBJ index")
+                        refs[key]=max(refs[key],index)
+                counts["f"]+=1
+            elif tag not in ("o","g","s"):
+                raise ValueError("Unexpected OBJ record")
+    if counts["v"]!=vertices or counts["f"]!=triangles or any(refs[k]>counts[k] for k in refs):
+        raise ValueError("OBJ count mismatch")
 
 def validate(base):
-    stats=json.loads(_checked_file(base/"stats.json").read_text(encoding="utf-8-sig"))
-    with _checked_file(base/'model.glb').open("rb") as stream:
-        magic,v,n=struct.unpack("<4sII",stream.read(12))
-        if magic!=b"glTF" or v!=2 or n!=os.fstat(stream.fileno()).st_size:raise ValueError("GLB invalid")
-        ln,typ=struct.unpack("<II",stream.read(8))
-        if typ!=0x4e4f534a or ln>8000000: raise ValueError("GLB header")
-        doc=json.loads(stream.read(ln))
-        if any("uri" in a for k in ("buffers","images") for a in doc.get(k,[])):raise ValueError("External data URI")
-        if not doc.get("meshes"):raise ValueError("No mesh")
-    if _checked_file(base/"model.obj").stat().st_size<100 or any(int(stats[k])<=0 for k in ("triangles","vertices")):raise ValueError("Missing mesh")
-    result=dict(vertices=int(stats["vertices"]),triangles=int(stats["triangles"]),textured=bool(stats.get("textured")),note=str(stats.get("note") or "")[:200])
-    if type(stats.get('chestApplied')) is bool:
-        result['chestApplied']=stats['chestApplied']
+    stats=json.loads(_checked_file(base/"stats.json").read_text(encoding="utf-8-sig"),parse_constant=_reject_constant)
+    vertices=_integer(stats["vertices"],1);triangles=_integer(stats["triangles"],1)
+    _validate_glb(base/"model.glb",triangles)
+    _validate_obj(base/"model.obj",vertices,triangles)
+    result=dict(vertices=vertices,triangles=triangles,textured=bool(stats.get("textured")),note=str(stats.get("note") or "")[:200])
+    if type(stats.get("chestApplied")) is bool:result["chestApplied"]=stats["chestApplied"]
     return result
+
+def _completion_files(base, record):
+    names=["model.glb","model.obj","stats.json"]
+    if record.get("compare"):names.append("base.glb")
+    if record.get("auto"):names.append("auto-report.json")
+    if (record.get("combined") or record.get("portrait")) and (record.get("identity") or record.get("earDetail")):
+        names.append("portrait-report.json" if record.get("portrait") else "body-views.json")
+    hashes={}
+    for name in names:
+        with _checked_file(base/name).open("rb") as stream:
+            hashes[name]=hashlib.file_digest(stream,"sha256").hexdigest()
+    return hashes
+
+def _complete(base, record):
+    """Commit provenance before state.json: only successful, validated engine runs get this marker."""
+    _atomic_json(base/"completion.json",dict(version=1,record=record,hashes=_completion_files(base,record)))
+
+def _recover(base, record):
+    marker=json.loads(_checked_file(base/"completion.json").read_text("utf-8"),parse_constant=_reject_constant)
+    done=marker["record"]
+    if marker["version"]!=1 or done["status"]!="done" or any(done.get(k)!=record.get(k) for k in ("id","mode","created")):
+        raise ValueError("Completion marker mismatch")
+    if marker["hashes"]!=_completion_files(base,done):raise ValueError("Completion files changed")
+    done["stats"].update(validate(base))
+    if done.get("compare"):_validate_glb(base/"base.glb",done["stats"]["triangles"])
+    return done
 
 def restore():
     JOBS.mkdir(exist_ok=True)
@@ -152,10 +292,17 @@ def restore():
                     if not isinstance(r.get("stats"),dict):r["stats"]={}
                     r["stats"].update(stats)
                     r["compare"]=_local(base/"base.glb")
+                    if r["compare"]:
+                        try:_validate_glb(base/"base.glb",stats["triangles"])
+                        except (OSError,ValueError,KeyError,TypeError,struct.error,AttributeError,RecursionError,OverflowError):
+                            r["compare"]=False
                 except (OSError,ValueError,KeyError,TypeError,struct.error,AttributeError,RecursionError,OverflowError):
                     r.update(status="failed",compare=False,message="저장된 메시 파일을 확인할 수 없습니다. 다시 생성해 주세요.")
             if r["status"]=="running":
-                r.update(status="failed",message="실행기가 종료되어 작업이 중단됐습니다. 다시 생성해 주세요.")
+                try:
+                    r=_recover(base,r)
+                except (OSError,ValueError,KeyError,TypeError,struct.error,AttributeError,RecursionError,OverflowError):
+                    r.update(status="failed",message="실행기가 종료되어 작업이 중단됐습니다. 다시 생성해 주세요.")
                 persist(r)
             records[r['id']]=r
         except (ValueError,KeyError,OSError,RecursionError):pass
@@ -165,7 +312,7 @@ def demos():
     for mode in ("face","body"):
         base=SAMPLES/mode
         try: out[mode]={"views":[i for i in range(1,8) if _local(base/f"view{i}.png")],"id":mode,"mode":mode,"status":"done","side":_local(base/'side.png'),"stats":validate(base)}
-        except (ValueError,KeyError,OSError,struct.error):continue
+        except (ValueError,KeyError,OSError,struct.error,TypeError,AttributeError,RecursionError,OverflowError):continue
         if mode=='face' and {2,4,6}.issubset(out[mode]['views']):
             info=json.loads(_checked_file(base/'stats.json').read_text(encoding='utf-8-sig'))
             if info.get('portrait') is True:
@@ -188,6 +335,7 @@ def file_for(key,name):
             record=records[key]
             if record.get("id",key)!=key:return
             if (name.startswith("model.") or name=="base.glb") and record["status"]!="done":return
+            if name=="base.glb" and record.get("compare") is False:return
             path=JOBS/key/name
             if name.startswith("head"):
                 if not record.get("combined"):return
@@ -234,7 +382,7 @@ def load_reused_png(job_id, slot_name):
     except (OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError, OverflowError, UnidentifiedImageError) as e:
         raise InputError("기존 작업 사진을 읽을 수 없습니다. 사진을 다시 선택해 주세요.") from e
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None):
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,photo_preset=0,skin_gradient=0):
     global active
     reuse_slots = dict(reuse_slots) if reuse_slots else {}
     if reuse_slots:
@@ -260,6 +408,14 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
     if identity is None:identity=100 if portrait else 0
     if type(skin_fill) is not bool or (skin_fill and mode in ('face','portrait')):raise InputError('전신 피부 채우기 설정을 확인해 주세요.')
     combined=mode=="combined"
+    if (type(photo_preset) is not int or not 0<=photo_preset<=7 or
+            type(skin_gradient) is not int or not 0<=skin_gradient<=100 or (skin_gradient and not photo_preset) or
+            (not combined and photo_preset and not (portrait and photo_preset==4))):
+        raise InputError('프리셋 텍스처 설정을 확인해 주세요.')
+    if type(limb_shape) is not bool or (limb_shape and not combined) or any(
+            k not in ('photo','male','female') for k in (hand_texture,foot_texture)) or (
+            not combined and (hand_texture!='photo' or foot_texture!='photo')):
+        raise InputError('손발 텍스처 설정을 확인해 주세요.')
     if chest is not None and (mode not in ('body','combined') or type(chest) is not int or not 0<=chest<=100):
         raise InputError('전신의 가슴 입체 보정률은 0~100 사이의 정수로 설정해 주세요.')
     if profile_side is not None and (not (combined or portrait) or profile_side not in PROFILE_SIDES):
@@ -343,6 +499,8 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
         if combined or portrait:
             options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side)
             if portrait:r['portrait']=True
+            options['photoPreset']=photo_preset
+            options['skinGradient']=skin_gradient
             r.update(options)
             (folder/'portrait.json').write_text(json.dumps(options),encoding='utf-8')
             # Only the frontal solve is invariant under ear/shape changes. The
@@ -360,6 +518,10 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
         if mode=='body':
             r['chest']=0 if chest is None else chest
             (folder/'chest.json').write_text(json.dumps({'percent':r['chest']}),encoding='utf-8')
+            if combined:
+                r.update(handTexture=hand_texture,footTexture=foot_texture,limbShape=limb_shape)
+                if hand_texture!='photo' or foot_texture!='photo':
+                    _atomic_json(folder/'limb-texture.json',dict(hands=hand_texture,feet=foot_texture,sculpt=limb_shape))
             r['skinFill']=skin_fill
             if skin_fill:
                 (folder/'skin-fill.json').write_text(json.dumps({'enabled':True}),encoding='utf-8')
@@ -487,6 +649,7 @@ def run(key):
                 sides_diag=_extract_profile_sides(shape,selected)
                 if sides_diag:data['profileSides']=sides_diag
             r['compare']=_local(base/'base.glb')
+            if r['compare']:_validate_glb(base/'base.glb',data['triangles'])
             if r.get("auto"):
                 from review import ratings
                 r['autoReport']=ratings(json.loads(_checked_file(base/'auto-report.json').read_text('utf-8-sig')))
@@ -504,7 +667,11 @@ def run(key):
         with LOCK:
             r.update(elapsed=round(time.time()-r['created'],1))
             if r.get("cancelled"):r.update(status='failed' if r.get("timeout") else 'cancelled',message="20분이 지나 작업을 중단했습니다." if r.get("timeout") else "생성을 취소했습니다.")
-            elif success:r.update(status='done',progress=100,stats=data,message="메시 생성 완료")
+            elif success:
+                r.update(status='done',progress=100,stats=data,message="메시 생성 완료")
+                try:_complete(base,r)
+                except (OSError,ValueError,TypeError):
+                    r.update(status='failed',message="완료 결과를 안전하게 기록하지 못했습니다.")
             else:r.update(status='failed',message=err)
             active=process=None
             persist(r)

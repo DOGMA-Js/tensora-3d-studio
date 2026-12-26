@@ -1,3 +1,4 @@
+import {initMotion,enter,cameraMotion,settingsHeader,settingsPanel,attachSettings} from './ui-motion.js';
 import {readPhotoZip} from './photo-zip.js';
 import {installGuide} from './photo-guide.js';
 import {rigDesk} from './rig-ui.js';
@@ -9,11 +10,12 @@ import {createViewport} from './viewport/index.js';
 
 const {t,bind,current,setLanguage,renderShell}=window.GNM_LANG;
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
-const key=$('meta[name=studio]').content;
+const key=(()=>{try{return sessionStorage.getItem('tensora.local-session.v1')||''}catch{return ''}})();
 const icon=n=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(icons[n]||icons.Box)+'</svg>';
 function drawIcons(element=document){element.querySelectorAll('[data-i]').forEach(i=>i.innerHTML=icon(i.dataset.i))}
 drawIcons();
-installGuide();
+initMotion();
+installGuide(() => req('head-prompt.md'));
 let mode='combined', files=[], item=null, demo=false, earWanted=true, legacyFace=false, selected='model', look='clay', busy='', polling, token=0, spin=false, focused=false;
 let savingLook=false;
 let checkingZip=false, exampleRead=null;
@@ -34,7 +36,7 @@ const defaultEarHint='반영률과 별개로 기준 측면의 귀 굴곡을 양�
 let currentNote='',lastStage='',lastToast='',cancelLabel='생성 취소';
 let appVersion='1.0.1',appBuild='';
 let connState='online',userExited=false,healthTimer=0,probing=false;
-const connLabel=()=>connState==='online'?'로컬 연결됨':connState==='stale'?'새로고침 필요':'연결 끊김';
+const connLabel=()=>connState==='online'?'로컬 연결됨':connState==='stale'?'새 연결 필요':'연결 끊김';
 function setConn(next){
  if(userExited&&next!=='offline')return;
  connState=next;
@@ -49,7 +51,9 @@ function online(){if(!userExited)setConn('online')}
 async function checkHealth(){
  try{
   const r=await fetch('/health',{cache:'no-store'});
-  return r.ok;
+  if(!r.ok)return false;
+  const data=await r.json();
+  return typeof data.service==='string'&&data.service.startsWith('TENSORA-3D-Studio/');
  }catch{return false}
 }
 async function probeConnection(){
@@ -82,18 +86,11 @@ function scheduleProbe(){
  if(userExited||connState==='online')return;
  healthTimer=setTimeout(()=>{healthTimer=0;if(!document.hidden)probeConnection();else scheduleProbe()},5000);
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!userExited&&connState!=='online')probeConnection()});
-window.addEventListener('online',()=>{if(!userExited&&connState!=='online')probeConnection()});
-setInterval(()=>{
- if(userExited||connState!=='online')return;
- fetch('/api/ping',{headers:{'X-Studio-Key':key},cache:'no-store'}).catch(()=>{});
-},4000);
-window.addEventListener('pagehide',()=>{
- if(userExited||connState!=='online')return;
- try{
-  fetch('/api/bye',{method:'POST',keepalive:true,headers:{'X-Studio-Key':key},body:''}).catch(()=>{});
- }catch{}
-});
+const resumeConnection=()=>{if(!document.hidden&&!userExited)probeConnection()};
+document.addEventListener('visibilitychange',resumeConnection);
+window.addEventListener('online',resumeConnection);
+window.addEventListener('focus',resumeConnection);
+window.addEventListener('pageshow',resumeConnection);
 function toast(text,ms=3900){clearTimeout(timer);lastToast=text;$('#toast').textContent=t(text);$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,ms)}
 function note(msg){currentNote=msg;$('#message').textContent=t(msg);$('#message').hidden=!msg}
 function error(e){toast(e.message||String(e),6000)}
@@ -119,7 +116,7 @@ async function req(url,{headers={},...opt}={}){
    const alive=await checkHealth();
    if(alive){
     stale();
-    throw Error('실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.');
+    throw Error('이 창의 로컬 연결 인증이 만료되었습니다. 미저장 변경을 보존하고 시작 파일로 새 창을 열어 주세요.');
    }
    offline();
   }
@@ -162,10 +159,84 @@ function activate(sel,attr,v,cls='selected'){
  for(const b of all(sel)){const yes=b.dataset[attr]===v;b.classList.toggle(cls,yes);b.setAttribute('aria-pressed',String(yes))}
 }
 let combinedChest=100;
+// Global preference for future jobs. Reading a past job must never change it.
+const photoPrefKey='tensora.photo-preset.v1';
+let photoEnabled=true,photoAreas=7,skinGradient=70;
+try{
+ const saved=JSON.parse(localStorage.getItem(photoPrefKey));
+ if(typeof saved?.enabled==='boolean'&&Number.isInteger(saved.mask)&&saved.mask>0&&saved.mask<=7){
+  photoEnabled=saved.enabled;photoAreas=saved.mask;
+  if(Number.isInteger(saved.gradient)&&saved.gradient>=0&&saved.gradient<=100)skinGradient=saved.gradient;
+ }
+}catch{}
+function photoMask(){
+ return photoEnabled ? photoAreas & (mode==='combined'?7:mode==='face'?4:0) : 0;
+}
+function showPhotoPref(){
+ const button=$('#photoPrefLink');
+ button.hidden=mode==='body';
+ button.querySelector('output').textContent=t(photoMask()?'켬':'끔');
+}
+function bindPhotoPrefs(){
+ const toggle=$('#presetEnabled'),areas=all('#photoPrefs .presetAreas input');
+ const slider=$('#skinGradient'),value=$('#skinGradientValue');
+ function update(){
+  toggle.checked=photoEnabled;
+  slider.disabled=!photoEnabled;
+  slider.value=String(skinGradient);
+  value.textContent=skinGradient+'%';
+  for(const el of areas){
+   el.checked=!!(photoAreas&Number(el.value));el.disabled=!photoEnabled;
+  }
+  $('#presetApply').disabled=busy!==''||mode==='body'||!files[0]||$('#create').disabled||savingLook;
+  showPhotoPref();
+ }
+ function store(){
+  update();
+  try{localStorage.setItem(photoPrefKey,JSON.stringify({enabled:photoEnabled,mask:photoAreas,gradient:skinGradient}))}
+  catch{$('#presetSaveNote').textContent=t('이 브라우저에서는 설정을 저장할 수 없습니다.')}
+ }
+ slider.oninput=()=>{skinGradient=Number(slider.value);value.textContent=skinGradient+'%'};
+ slider.onchange=()=>{skinGradient=Number(slider.value);store()};
+ toggle.onchange=()=>{photoEnabled=toggle.checked;store()};
+ for(const el of areas)el.onchange=()=>{
+  const mask=areas.reduce((bits,box)=>box.checked?bits|Number(box.value):bits,0);
+  if(mask)photoAreas=mask;
+  else{photoEnabled=false;photoAreas=7}
+  store();
+ };
+ $('#presetApply').onclick=safe(async()=>{
+  if(busy||$('#create').disabled||savingLook)return;
+  if(desk.dirty&&!await confirmUnsavedEdit())return;
+  closeModal();$('#create').click();
+ });
+ update();
+}
+const limbLabels={photo:'사진 유지',male:'남성 기본형',female:'여성 기본형'};
+function limbStyle(part){
+ return $('input[name="'+part+'Texture"]:checked').value;
+}
+function restoreLimbStyles(record){
+ $('#limbShape').checked=record?.limbShape??true;
+ for(const part of ['hand','foot']){
+  const key=part+'Texture',value=record?.[key];
+  const style=Object.hasOwn(limbLabels,value)?value:'photo';
+  for(const radio of all('input[name="'+key+'"]'))radio.checked=radio.value===style;
+ }
+}
+function limbInfo(record){
+ if(!record.combined)return '';
+ const detail=[['handTexture','손'],['footTexture','발']].map(([key,label])=>{
+  const style=record[key];
+  return style!=='photo'&&Object.hasOwn(limbLabels,style)?' · '+t(label)+' '+t(limbLabels[style]):'';
+ }).join('');
+ return detail?detail+' · '+t(record.limbShape?'모양과 텍스처':'텍스처만'):'';
+}
 function restoreShape(nextMode,record,reset=false){
  if(mode==='combined')combinedChest=$('#chestRange').valueAsNumber;
  mode=nextMode;
  if(mode==='combined'){
+  if(reset||record)restoreLimbStyles(reset?null:record);
   if(reset)combinedChest=100;
   else if(record)combinedChest=record.chest??0;
   $('#chestRange').value=combinedChest;
@@ -199,6 +270,7 @@ function bodyHistory(){
  });
 }
 function inputs(){
+ showPhotoPref();
  clearURLs(urls);activate('[data-mode]','mode',mode,'active');
  const dual=mode==='combined',face=mode==='face',archived=mode==='body';
  $('.fields').classList.toggle('dual',dual);
@@ -214,7 +286,8 @@ function inputs(){
  $('#emptyHint').textContent=t(busy?'메시를 만드는 동안 잠시 기다려 주세요.':hint);
  $('#portrait').hidden=!face;$('#combined').hidden=!dual;$('#bodyHistory').hidden=!archived;
  $('#reset').hidden=$('#identityOptions').hidden=archived;
- $('#chestOption').hidden=$('#skinOption').hidden=!dual;
+ $('#limbOptions').hidden=$('#chestOption').hidden=$('#skinOption').hidden=!dual;
+ for(const control of all('#limbOptions input'))control.disabled=!!busy||!dual;
  $('#chestRange').disabled=$('#skinCheck').disabled=!!busy||!dual;
  $('#reset').disabled=$('#demo').disabled=!!busy;
  $('#demo').hidden=!samples.face;
@@ -291,7 +364,7 @@ function displayed(){return !busy&&!desk.loading&&item?.status==='done'?item:nul
 function reviewTarget(){return selected==='model'&&!desk.posed?displayed():null}
 function canExport(ext){
  if(!displayed())return false;
- if(ext==='rig'||ext==='blend')return !savingLook;
+ if(ext==='rig'||ext==='rig-normal'||ext==='blend')return !savingLook;
  return (desk.motion?!savingLook:!desk.posed)&&(ext==='glb'||(ext==='obj'&&selected==='model'));
 }
 function syncActions(){
@@ -336,6 +409,7 @@ function dirty(){
 }
 function viewport(){
  if(!viewer) viewer=createViewport($('#canvas'),{
+   viewMotion:cameraMotion,
    onChange:s=>{spin=s.spin;$('#scale').textContent=s.zoom+'%';$('#spin').classList.toggle('selected',spin);$('#spin').setAttribute('aria-pressed',String(spin))},
    onError:msg=>{clearResult();note(msg)}
  });
@@ -354,6 +428,7 @@ async function show(record,which='model',preserve=false){
   if((record.combined||record.portrait)&&!preserve){look='texture';activate('[data-look]','look',look)}
   viewer.setMode(look);
   item=record;selected=which;artState();if(!preserve)inputs();
+  enter($('#canvas'),preserve?'compare':'workspace','scene');
   desk.enable(!busy);if(!preserve)activate('[data-view]','view','three');note('');
   if(/^[a-f0-9]{32}$/.test(record.id)){
    req('rig-state/'+record.id+'/'+which).then(r=>r.json()).then(res=>{
@@ -388,13 +463,14 @@ async function loadRecord(record,example=false){
 }
 function blank(m,reset=false){
  if(busy)return;
- files=[];demo=false;$('#autoCheck').checked=true;$('#skinCheck').checked=false;
+ files=[];demo=false;$('#autoCheck').checked=true;$('#skinCheck').checked=m==='combined';
  restoreShape(m,null,reset);$('.fields').scrollTop=0;dirty()
 }
 async function sample(m){
  if(busy)return;
  if(m==='face'&&samples.face)await loadRecord(samples.face,true);
  else blank(m)
+ enter($(m==='face'?'#portrait':'#combined'),m==='face'?'face':'combined');
 }
 async function saveRigState(jobId,variant){
  if(!/^[a-f0-9]{32}$/.test(jobId)||!desk.attached)return;
@@ -480,7 +556,7 @@ async function chooseExample(){
   if(!current())return;
   const next=assign([],photos,-1,validate);
   restoreShape('combined',{combined:true,identity:100,earDetail:true,chest:0});
-  $('#autoCheck').checked=true;$('#skinCheck').checked=false;
+  $('#autoCheck').checked=true;$('#skinCheck').checked=true;
   files=next;demo=true;
   dirty();
  }catch(e){
@@ -568,7 +644,12 @@ window.addEventListener('drop',safe(e=>{
 }));
 function modal(title,content){
  $('#dialogTitle').textContent=title;$('#dialogBody').innerHTML=content;drawIcons($('#dialogBody'));
- if(!$('#modal').open)$('#modal').showModal();
+ if(!$('#modal').open){
+  $('#modal').showModal();
+  const surface=$('#motionPrefs')?'settings':title===t('작업 기록')?'history':
+    $('#reviewPanel')?'review':$('#destination')?'export':title===t('사용 가이드')?'guide':'dialog';
+  enter($('#modal'),surface);
+ }
  $('#modal').scrollTop=0
 }
 function studioDialog(title,content){
@@ -618,7 +699,9 @@ on('create',async()=>{
   'X-Front-Size':hasReuse&&reuseList[0]?'0':String(files[0].size),
   'X-Studio-Mode':dual?'combined':'portrait','X-Studio-Auto':$('#autoCheck').checked?'1':'0',
   'X-Studio-Identity':$('#identityRange').value,'X-Studio-Ears':$('#earCheck').checked?'1':'0',
-  'X-Studio-Profile':$('#profileSide').value
+  'X-Studio-Profile':$('#profileSide').value,
+  'X-Studio-Photo-Preset':String(photoMask()),
+  'X-Studio-Skin-Gradient':String(photoMask()?skinGradient:0)
  };
  if(hasReuse){
   headers['X-Studio-Source-Job']=sourceJob;
@@ -627,6 +710,9 @@ on('create',async()=>{
  if(dual){
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';
   headers['X-Studio-Chest']=$('#chestRange').value;
+  headers['X-Studio-Hand-Texture']=limbStyle('hand');
+  headers['X-Studio-Foot-Texture']=limbStyle('foot');
+  headers['X-Studio-Limb-Shape']=$('#limbShape').checked?'1':'0';
  }
  headers['X-Studio-Views']=ids.map((i,idx)=>(hasReuse&&reuseList[idx+1])?'0':String(files[i]?.size||0)).join(',');
  for(let idx=0;idx<ids.length;idx++){
@@ -668,7 +754,7 @@ on('past',async()=>{
   const views=r.combined?'':' · '+(r.views?.length?t('{0}방향',1+r.views.length):t(r.side?'정면과 옆면':'정면'));
   const name=(r.editInfo?R('edited',Number(r.editInfo.revision))+' · ':'')+t(r.combined?'전신 8 + 얼굴 4':titles[r.mode])+views+(r.auto?' · '+t('자동 보정'):'')+(r.skinFill?' · '+t('피부 채우기'):'');
   const status=t(({done:'완료',failed:'실패',running:'생성 중',cancelled:'취소됨'})[r.status]);
-  b.innerHTML='<img alt=""><div>'+name+shape+'<small>'+when+'  ·  '+status+'</small></div><i data-i="ChevronRight"></i>';
+  b.innerHTML='<img alt=""><div>'+name+limbInfo(r)+(r.photoPreset?' · '+t('프리셋 텍스처')+(r.skinGradient?' · '+t('피부 그라데이션')+' '+r.skinGradient+'%':''):'')+shape+'<small>'+when+'  ·  '+status+'</small></div><i data-i="ChevronRight"></i>';
   drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();if(!await confirmUnsavedEdit())return;await loadRecord(r)});$('#records').append(b);
   get(r.id,'front.png').then(res=>res.blob()).then(blob=>{if(b.isConnected)b.querySelector('img').src=photo(blob,modalUrls)}).catch(()=>{});
  }
@@ -692,24 +778,30 @@ on('help',()=>studioDialog('사용 가이드',`
 <p class="sub">정면과 옆면에서 보이는 가슴의 폭과 깊이, 중앙과 아래쪽 곡선을 반영합니다. 가려진 부분은 추정하고 단서가 부족하면 기본 형태를 유지합니다. 0%는 기본 형태를 유지하고, 100%는 확인한 형태를 최대한 반영합니다. 새 작업은 100%로 시작하고 설정이 없는 이전 기록은 0%로 열립니다. 자동 보정이나 피부 채우기와 별개로 적용됩니다.</p>
 <h3>사진과 출력</h3>
 <p class="sub">JPG · PNG · WebP, 각 16MB와 2,600만 화소 이하, 한 변 192~10,000px을 지원합니다. GLB는 텍스처를, OBJ는 형상을 담습니다. 관절과 표정까지 보존하려면 리깅 GLB를 선택하세요. 머리카락과 의상은 별도 메시로 분리되지 않으며 보이지 않는 부분과 실제 치수는 추정합니다.</p>
-<h3>부위 · 리깅</h3>
+<h3>리깅 GLB · 정밀 법선</h3><p class="sub">표정 변형의 법선 데이터를 함께 저장합니다. 지원하는 뷰어에서 조명 표현을 보완하지만 파일이 커지고 저장 시간이 늘어납니다. Blender는 가져오기 방식에 따라 법선 변형을 다르게 처리할 수 있습니다.</p><h3>부위 · 리깅</h3>
 <p class="sub">모델을 클릭하거나 부위 목록에서 선택해 확대하고, 관절을 돌리거나 표정과 형태 키를 조절합니다. 선택만 보기는 화면에만 적용됩니다. 모델을 바꾸기 전 리깅 GLB로 저장하세요.</p>
 <h3>3D 보기</h3>
 <p class="sub">상단의 달·해 버튼으로 화면 모드를 전환합니다. 이 브라우저에 선택이 저장되며 모델의 조명과 내보내기에는 영향을 주지 않습니다.</p>
 <p class="sub">드래그로 회전하고 휠이나 두 손가락으로 확대합니다. F 키로 화면을 맞춥니다. 생성 후 다른 사진을 넣어도 기존 결과는 작업 기록에 남습니다.</p>
 ${makerLinks}`));
+on('photoPrefLink',()=>{
+ $('#conn').click();
+ $('#presetEnabled')?.focus({preventScroll:true});
+ $('#photoPrefs')?.scrollIntoView({block:'nearest'});
+});
 on('conn',()=>{
  const statusNote=connState==='stale'
-  ? '<p class="sub" id="connHint">실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.</p>'
+  ? '<p class="sub" id="connHint">이 창의 로컬 연결 인증이 만료되었습니다. 미저장 변경을 보존하고 시작 파일로 새 창을 열어 주세요.</p>'
   : connState==='offline'
   ? '<p class="sub" id="connHint">로컬 실행기와 일시적으로 통신하지 못했습니다. 실행기가 켜져 있다면 연결을 다시 확인하세요.</p>'
   : '';
  const recoveryBtn=connState==='stale'
-  ? '<button class="primary" id="reloadTab">창 새로고침</button>'
+  ? '<button class="primary" id="retryConn">연결 다시 확인</button>'
   : connState==='offline'
   ? '<button class="primary" id="retryConn">연결 다시 확인</button>'
   : '';
  const render=studioDialog('설정',`
+  ${settingsHeader()}<section id="generalPrefs">
   <div class="languageChoice"><label for="language"><i data-i="Globe"></i>언어</label>
    <select id="language" data-no-i18n>
     <option lang="ko" value="ko">한국어</option>
@@ -719,13 +811,32 @@ on('conn',()=>{
    </select>
   </div>
   <p class="sub" id="langNotice" role="status">선택한 언어는 이 브라우저에 저장됩니다.</p>
+  <section id="photoPrefs" aria-labelledby="photoPrefsLabel">
+   <div class="between"><label id="photoPrefsLabel" for="presetEnabled">프리셋 텍스처 입히기</label>
+    <input id="presetEnabled" type="checkbox" role="switch" aria-describedby="presetNote"></div>
+   <div class="presetAreas">
+    <label><input type="checkbox" value="1"><span>팔 위아래</span></label>
+    <label><input type="checkbox" value="2"><span>다리 안쪽</span></label>
+    <label><input type="checkbox" value="4"><span>정수리</span></label>
+   </div>
+   <p id="presetNote" class="sub">사진이 선명한 곳은 원본을 우선하고 가려진 부분은 프리셋으로 채웁니다. 얼굴 모드에서는 정수리만 적용됩니다.</p>
+   <div class="gradientControl">
+    <div class="between"><label for="skinGradient">피부 그라데이션</label><output id="skinGradientValue" for="skinGradient" data-no-i18n></output></div>
+    <input id="skinGradient" type="range" min="0" max="100" step="1" aria-describedby="gradientHint">
+    <p id="gradientHint" class="sub">선택한 부위와 손발 기본형에 자연스러운 색 차이를 더합니다. 0%는 기존 색을 유지합니다.</p>
+   </div>
+   <div class="presetApplyRow"><small id="presetSaveNote" role="status">다음 메시 생성부터 적용됩니다.</small><button type="button" class="cancelDim" id="presetApply">현재 사진으로 새로 생성</button></div>
+  </section>
   <h3><span>로컬 실행기</span> · <span data-no-i18n>TENSORA 3D Studio v${appVersion}${appBuild?' (build '+appBuild+')':''}</span></h3>
   ${statusNote}
-  <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 스튜디오 창을 모두 닫으면 로컬 실행기도 자동으로 종료되며, 생성 작업 중에는 완료될 때까지 유지됩니다.</p>
+  <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 창을 닫거나 절전 상태가 되어도 실행기는 유지됩니다. 사용을 마치면 실행기 종료를 누르세요.</p>
   <div class="actionRow" style="justify-content:flex-start"><button class="cancelDim" id="checkUpdate">업데이트 확인</button><span class="sub" id="updateStatus" role="status"></span></div>
   <div id="updateBox" hidden></div>
-  ${makerLinks}
+  ${makerLinks}</section>
+  ${settingsPanel()}
   <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button>${recoveryBtn}<button class="${recoveryBtn?'cancelDim':'primary'}" id="done">확인</button></div>`);
+ attachSettings();
+ bindPhotoPrefs();
  const select=$('#language');
  select.value=current();
  select.onchange=()=>{
@@ -785,22 +896,21 @@ on('conn',()=>{
    if(btn.isConnected)btn.disabled=connState!=='online';
   }
  });
- if($('#reloadTab'))on('reloadTab',()=>{location.reload()});
  if($('#retryConn'))on('retryConn',async()=>{
   const ok=await probeConnection();
   if(ok){toast('로컬 실행기에 다시 연결됐습니다.');closeModal();}
-  else toast(connState==='stale'?'실행기가 다시 시작되어 이 창의 연결이 만료되었습니다. 미저장 변경을 확인한 뒤 새로고침해 주세요.':'로컬 실행기 연결을 확인한 후 다시 열어 주세요.',5000);
+  else toast(connState==='stale'?'이 창의 로컬 연결 인증이 만료되었습니다. 미저장 변경을 보존하고 시작 파일로 새 창을 열어 주세요.':'로컬 실행기 연결을 확인한 후 다시 열어 주세요.',5000);
  });
  $('#end').disabled=!!busy||connState!=='online';
  on('end',async()=>{await req('exit',{method:'POST',body:''});userExited=true;closeModal();offline();$('#create').disabled=true;note('실행기를 종료했습니다. 시작 파일로 다시 열어 주세요.')})
 });
-on('studio',()=>{if(focused)$('#expand').click();else resetView()});
-all('[data-look]').forEach(b=>b.onclick=()=>{look=b.dataset.look;viewer?.setMode(look);showRelief();activate('[data-look]','look',look)});
+on('studio',()=>{if(focused)$('#expand').click();else{resetView();enter($('#canvas'),'workspace','scene')}});
+all('[data-look]').forEach(b=>b.onclick=()=>{look=b.dataset.look;viewer?.setMode(look);enter($('#canvas'),'look','scene');showRelief();activate('[data-look]','look',look)});
 all('[data-view]').forEach(b=>b.onclick=()=>{viewer?.toggleSpin(false);viewer?.view(b.dataset.view);activate('[data-view]','view',b.dataset.view)});
 all('[data-compare]').forEach(b=>b.onclick=safe(()=>{if(b.dataset.compare!==selected&&item)return show(item,b.dataset.compare,true)}));
 $('#canvas').onpointerdown=()=>activate('[data-view]','view','none');
-on('fit',resetView);on('scale',resetView);on('plus',()=>viewer?.zoom(1.2));on('minus',()=>viewer?.zoom(1/1.2));on('spin',()=>{viewer?.toggleSpin(!spin);activate('[data-view]','view','none')});
-on('expand',()=>{focused=!focused;document.body.classList.toggle('wide',focused);$('#expand i').innerHTML=icon(focused?'Minimize2':'Maximize2');$('#expand').title=t(focused?'작업실로 돌아가기':'화면 넓히기')});
+on('fit',()=>{resetView();enter($('#canvas'),'view','scene')});on('scale',resetView);on('plus',()=>viewer?.zoom(1.2));on('minus',()=>viewer?.zoom(1/1.2));on('spin',()=>{viewer?.toggleSpin(!spin);activate('[data-view]','view','none')});
+on('expand',()=>{focused=!focused;document.body.classList.toggle('wide',focused);enter($('#canvas'),'workspace','scene');$('#expand i').innerHTML=icon(focused?'Minimize2':'Maximize2');$('#expand').title=t(focused?'작업실로 돌아가기':'화면 넓히기')});
 function menu(on){$('#downloads').hidden=!on;$('#save').setAttribute('aria-expanded',String(on))}
 on('save',()=>menu(!!displayed()&&$('#downloads').hidden));
 document.addEventListener('click',e=>{if(!e.target.closest('#save,#downloads'))menu(false)});
@@ -833,21 +943,24 @@ all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
  if(!canExport(ext))return;
  menu(false);const target=item,stamp=token;
  const variant=ext==='glb'&&selected==='base'&&target.compare?'base':ext;
- const blend=ext==='blend',rig=ext==='rig'||blend||!!desk.motion,path=rig?rigURL():null;
+ const blend=ext==='blend',normalMorphs=ext==='rig-normal',rig=ext==='rig'||normalMorphs||blend||!!desk.motion,path=rig?rigURL():null;
  const objBundle=rig&&ext==='obj';
  const options={method:'POST',body:rig?desk.state(objBundle):'',headers:rig?{'Content-Type':'application/json'}:{}};
- if(blend){
-  options.headers['X-Studio-Relief']=String(reliefLevel);
+ if(normalMorphs)options.body=JSON.stringify({...JSON.parse(options.body||'{}'),normalMorphs:true});
+ const longExport=blend||normalMorphs;
+ const exportMessage=blend?'Blender에서 조형실 재질과 리깅을 저장하고 있습니다…':'정밀 법선과 블렌드셰이프를 계산하고 저장하고 있습니다…';
+ if(blend)options.headers['X-Studio-Relief']=String(reliefLevel);
+ if(longExport){
   savingLook=true;syncActions();
-  toast('Blender에서 조형실 재질과 리깅을 저장하고 있습니다…',300000);
+  toast(exportMessage,300000);
  }else if(rig)toast('리깅과 블렌드셰이프를 저장하고 있습니다…',3200);
  let result;
  try{
   result=await (await req(rig?path+(blend?'blend':'export'):'export/'+target.id+'/'+variant,options)).json();
  }finally{
-  if(blend){
+  if(longExport){
    savingLook=false;syncActions();
-   if(lastToast==='Blender에서 조형실 재질과 리깅을 저장하고 있습니다…')$('#toast').hidden=true;
+   if(lastToast===exportMessage)$('#toast').hidden=true;
   }
  }
  if(stamp!==token||displayed()!==target)return;
@@ -856,11 +969,19 @@ all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
   desk.markSaved();
   $('#toast').hidden=true;
  }
- const label=(blend?'Blender · Studio Look':rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
+ const label=(blend?'Blender · Studio Look':normalMorphs?t('리깅 GLB · 정밀 법선'):rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
  const motion=rig&&options.body&&JSON.parse(options.body).motion;
  const detail=motion?' · '+$('#rigMotion').querySelector('[value="'+motion+'"]').text:'';
  const description=objBundle?t('원본 OBJ + 모션 GLB · ZIP')+' · '+(result.bundle.bytes/1048576).toFixed(2)+' MB':label;
- exportDialog(objBundle?result.bundle:result,description+detail,()=>blend?revealLook(result):req(rig?path+'reveal':'reveal/'+target.id+'/'+variant,options));
+ const reveal=async()=>{
+  if(blend)return revealLook(result);
+  if(!normalMorphs)return req(rig?path+'reveal':'reveal/'+target.id+'/'+variant,options);
+  const message='저장된 정밀 법선 GLB와 ZIP을 확인하고 있습니다…';
+  toast(message,300000);
+  try{return await req(path+'reveal',options)}
+  finally{if(lastToast===message)$('#toast').hidden=true}
+ };
+ exportDialog(objBundle?result.bundle:result,description+detail,reveal);
 }));
 async function start(){
  artState();inputs();

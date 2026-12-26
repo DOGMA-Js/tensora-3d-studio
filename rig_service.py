@@ -44,53 +44,60 @@ def package(handler,key,variant,action,body):
             changed = None
             motion = None
             include_obj = False
+            normal_morphs = False
             if body:
                 try:
                     state=json.loads(body)
                     if not isinstance(state,dict):raise ValueError
-                    if 'motion' in state:
-                        from engine.expression_motion import MODES
-                        motion=state['motion']
-                        if motion not in MODES:return handler.error(400)
-                    include_obj=state.get('includeObj',False)
-                    if type(include_obj) is not bool or (include_obj and (
-                            not motion or variant!='model' or action=='blend')):
-                        return handler.error(400)
-                    allowed=lambda a,k,is_q: (type(a)==list and len(a)==k and all(type(x) in (float,int) and -4<=x<=4 for x in a)
-                       and (not is_q or abs(sum(x*x for x in a)-1)<1e-4))
-                    q=state['rotation'];v=state['weights'];joints=doc['skins'][0]['joints']
-                    if not (type(q)==list and len(q)==len(joints) and all(allowed(row,4,True) for row in q)
-                            and allowed(v,len(doc['meshes'][0]['weights']),False)):raise ValueError
+                    normal_morphs=state.get('normalMorphs',False)
+                    if type(normal_morphs) is not bool or (normal_morphs and action=='blend'):raise ValueError
+                    if set(state)=={'normalMorphs'}:
+                        state=None
+                    if state is not None:
+                        if 'motion' in state:
+                            from engine.expression_motion import MODES
+                            motion=state['motion']
+                            if motion not in MODES:return handler.error(400)
+                        include_obj=state.get('includeObj',False)
+                        if type(include_obj) is not bool or (include_obj and (
+                                not motion or variant!='model' or action=='blend')):
+                            return handler.error(400)
+                        allowed=lambda a,k,is_q: (type(a)==list and len(a)==k and all(type(x) in (float,int) and -4<=x<=4 for x in a)
+                           and (not is_q or abs(sum(x*x for x in a)-1)<1e-4))
+                        q=state['rotation'];v=state['weights'];joints=doc['skins'][0]['joints']
+                        if not (type(q)==list and len(q)==len(joints) and all(allowed(row,4,True) for row in q)
+                                and allowed(v,len(doc['meshes'][0]['weights']),False)):raise ValueError
                 except (ValueError,KeyError,TypeError,OverflowError,RecursionError):
                     return handler.error(400,'포즈 또는 표정 값이 잘못되었습니다.')
-                if motion=='pulse' and not any(v[:383]):return handler.error(400,'표정을 먼저 선택해 주세요.')
-                t=state.get('translation')
-                if t is not None:
-                    if type(t)!=list or len(t)!=len(joints) or not all(allowed(row,3,False) for row in t):return handler.error(400)
-                    for node,tr in zip(joints,t):doc['nodes'][node]['translation']=tr
-                for node,quat in zip(joints,q):doc['nodes'][node]['rotation']=quat
-                for mesh in doc['meshes']:mesh['weights']=v
-                md=doc['extras']['gnm'];shape=v[md['expressionCount']:]
-                if any(shape):
-                    import numpy as np
-                    basis_id = md['jointIdentity'] if md['mode']=='face' else md['fittedJointIdentity']
-                    buf=doc['bufferViews'][basis_id]
-                    fp.seek(origin+buf['byteOffset'])
-                    basis=np.frombuffer(fp.read(buf['byteLength']),'<f4').reshape(len(shape),-1)
-                    delta=(np.asarray(shape)@basis).reshape(-1,3)
-                    centers=np.array(md['centers'])+delta
-                    inv=np.tile(np.eye(4,dtype='<f4'),(len(joints),1,1))
-                    inv[:,3,:3]=-centers[md['control']]
-                    changed=inv.tobytes()
+                if state is not None:
+                    if motion=='pulse' and not any(v[:383]):return handler.error(400,'표정을 먼저 선택해 주세요.')
+                    t=state.get('translation')
+                    if t is not None:
+                        if type(t)!=list or len(t)!=len(joints) or not all(allowed(row,3,False) for row in t):return handler.error(400)
+                        for node,tr in zip(joints,t):doc['nodes'][node]['translation']=tr
+                    for node,quat in zip(joints,q):doc['nodes'][node]['rotation']=quat
+                    for mesh in doc['meshes']:mesh['weights']=v
+                    md=doc['extras']['gnm'];shape=v[md['expressionCount']:]
+                    if any(shape):
+                        import numpy as np
+                        basis_id = md['jointIdentity'] if md['mode']=='face' else md['fittedJointIdentity']
+                        buf=doc['bufferViews'][basis_id]
+                        fp.seek(origin+buf['byteOffset'])
+                        basis=np.frombuffer(fp.read(buf['byteLength']),'<f4').reshape(len(shape),-1)
+                        delta=(np.asarray(shape)@basis).reshape(-1,3)
+                        centers=np.array(md['centers'])+delta
+                        inv=np.tile(np.eye(4,dtype='<f4'),(len(joints),1,1))
+                        inv[:,3,:3]=-centers[md['control']]
+                        changed=inv.tobytes()
             mode = doc['extras']['gnm']['mode']
-            chunks = rig_delivery.portable_chunks(fp, doc, origin, changed, motion)
+            chunks = rig_delivery.portable_chunks(fp, doc, origin, changed, motion, normal_morphs=normal_morphs)
             if action=='blend':
                 from contextlib import closing
                 with closing(studio_look.build(executable,chunks,int(handler.headers['X-Studio-Relief']))) as project:
                     result=rig_delivery.deliver(key,variant,'export',mode,project,blend=True,motion=motion)
             else:
                 result = rig_delivery.deliver(key, variant, action, mode, chunks, motion=motion,
-                                              include_obj=include_obj)
+                                              include_obj=include_obj, normal_morphs=normal_morphs)
             if result is None:return handler.error(404)
             if action=='reveal':handler.server.reveal_exports()
             return handler.reply(200,result)

@@ -173,7 +173,7 @@ def align_edges(xy,points,photo,reference):
     xy[:,1]+=shift*photo.step
 
 
-def camera(model, photo, slot, points, n, skin, span, reference=None):
+def camera(model, photo, slot, points, n, skin, span, reference=None, *, margins=None):
     rot = _rotation(slot,photo,span)
     c,s = rot if rot is not None else (np.cos(-slot*np.pi/4),np.sin(-slot*np.pi/4))
     x,y,z = points.T
@@ -198,6 +198,8 @@ def camera(model, photo, slot, points, n, skin, span, reference=None):
     image = pad_colors(photo.image,interior)
     dist = cv2.distanceTransform(interior,cv2.DIST_L2,3)
     at = np.rint(xy).astype(int)
+    if margins is not None:
+        margins.append(dist/photo.step)
     margin = dist[at[:,1],at[:,0]]/photo.step
     facing = (c*n[:,2]-s*n[:,0]).clip(0.,1.)
     quality = visible*(.16+.84*ramp(margin,0,6))
@@ -219,7 +221,7 @@ def camera(model, photo, slot, points, n, skin, span, reference=None):
     return xy,weight,image
 
 
-def bake(coords, faces, attributes, images, fill=None, size=SIZE):
+def bake(coords, faces, attributes, images, fill=None, size=SIZE, *, boundary=None, underlay=None, limb_paint=None, measure=None, foreground=None):
     """Triangle barycentrics in the fixed UV atlas are shared by all cameras."""
     idmap = np.full((size,size),-1,np.int32)
     for i,tri in enumerate(np.rint(coords*16).astype(np.int32)):
@@ -229,22 +231,38 @@ def bake(coords, faces, attributes, images, fill=None, size=SIZE):
     det=a[:,0]*b[:,1]-a[:,1]*b[:,0]
     det[abs(det)<1.e-7]=1.
     dest = np.zeros((size,size,3),np.uint8)
-    for top in range(0,size,96):
-        ids = idmap[top:top+96]
-        yy,xx = np.nonzero(ids>=0)
-        if not len(xx):continue
-        ind = ids[yy,xx]
-        yy += top
+    def interpolate(yy,xx):
+        ind=idmap[yy,xx]
         d=np.column_stack((xx,yy)).astype('f')-p[ind]
         u=(d[:,0]*b[ind,1]-d[:,1]*b[ind,0])/det[ind]
         v=(d[:,1]*a[ind,0]-d[:,0]*a[ind,1])/det[ind]
         bary=np.column_stack((1-u-v,u,v)).clip(0,1)
         bary/=bary.sum(axis=1,keepdims=True)
-        fi=faces[ind]
-        total=np.zeros((len(ind),3),np.float32)
+        return faces[ind],bary
+
+    def locate(indices):
+        rows=np.flatnonzero(idmap.ravel()[indices]>=0)
+        return rows,*interpolate(*np.divmod(indices[rows],size))
+
+    # Keep the preset layer independent until photo statistics are known.
+    # Only retain the unrounded photo values for pixels needing a second pass.
+    pending=[]
+    deferred=measure is not None or foreground is not None
+    if deferred and underlay is not None:
+        mapping=getattr(underlay,'index',None)
+        native=faces if mapping is None else mapping[faces]
+        affected=underlay.alpha[native].max(1)>0
+    for top in range(0,size,96):
+        yy,xx = np.nonzero(idmap[top:top+96]>=0)
+        if not len(xx):continue
+        yy += top
+        fi,bary=interpolate(yy,xx)
+        total=np.zeros((len(xx),3),np.float32)
         if fill is not None:
             total+=np.einsum('ij,ijk->ik',bary,fill[fi])
-        for attr,img in zip(attributes,images):
+        if foreground is not None:
+            mass=np.zeros(len(xx),'f')
+        for slot,(attr,img) in enumerate(zip(attributes,images)):
             # A camera contributes only on triangles with at least one visible corner.
             valid=attr[:,2][fi].max(axis=1)>0
             if not np.any(valid):continue
@@ -255,7 +273,41 @@ def bake(coords, faces, attributes, images, fill=None, size=SIZE):
             pixels=cv2.remap(img,remap.reshape(-1,512,2),None,cv2.INTER_LINEAR,
                              borderMode=cv2.BORDER_REPLICATE).reshape(-1,3)[:count]
             total[valid]+=values[:,2:3]*pixels
+            if foreground is not None:
+                seen=foreground.visibility(slot,fi[valid],bary[valid],remap.reshape(-1,512,2))
+                mass[valid]+=values[:,2]*seen
+        if foreground is not None:
+            foreground.store(yy,xx,mass)
+        if boundary is not None:
+            boundary.resolve(total,fi,bary)
+        if underlay is not None:
+            if not deferred:
+                underlay.composite(total,fi,bary)
+            else:
+                selected=affected[idmap[yy,xx]]
+                if selected.any():
+                    pending.append((yy[selected],xx[selected],total[selected]))
         dest[yy,xx]=np.rint(total).clip(0,255).astype(np.uint8)
+    if measure is not None:
+        if __package__:
+            from .texture_transfer import Projection
+        else:
+            from texture_transfer import Projection
+        measure(Projection(dest,coords,faces,idmap))
+    if foreground is not None and underlay is not None:
+        underlay.match_edges()
+    photo=dest.copy() if foreground is not None else None
+    for yy,xx,total in pending:
+        fi,bary=interpolate(yy,xx)
+        if foreground is not None:
+            underlay.composite(total,fi,bary,coverage=foreground.opacity[yy,xx])
+        else:
+            underlay.composite(total,fi,bary)
+        dest[yy,xx]=np.rint(total).clip(0,255).astype(np.uint8)
+    if limb_paint is not None:
+        limb_paint(dest,locate)
+    if foreground is not None:
+        foreground.composite(dest,photo)
     return pad_colors(dest,(idmap>=0).astype(np.uint8))
 
 
@@ -327,7 +379,9 @@ def adjacent_skin(groups, points, faces, raw, pixels):
 class BodyViews:
     def __init__(self,photos,model_path):
         self.head=None
+        self.model_path=model_path
         self.skin_fill=False
+        self.limbs=None
         self.photos={i:p for i,p in photos.items() if i%2==0}
         self.diagonals={i:p for i,p in photos.items() if i%2}
         self.info={'slots':sorted(photos),'textureSlots':sorted(self.photos),
@@ -335,6 +389,26 @@ class BodyViews:
         with np.load(model_path) as d:
             self.uv=d['triangle_uvs'].copy()
         self.cache=None
+        self.feet=None
+
+    def refine_limbs(self,model,points,vertices):
+        if not {0,2,4,6}.issubset(self.photos):
+            return vertices
+        if self.feet is None:
+            from surface_detail import FootDetail
+            self.feet=FootDetail(model,points,self.photos[0])
+        if self.limbs is not None:
+            result=self.limbs.shape(vertices,model.tri,self.feet)
+        else:
+            result=self.feet.shape(vertices,model.tri)
+        from toe_caps import round_toes
+        rounded=round_toes(result,model.tri,points,model.groups['skin_exterior'],self.feet,self.limbs)
+        offsets=np.linalg.norm(rounded-result,axis=1)
+        self.info['footDetail']=dict(registered=len(self.feet.parts),
+                                     maxOffsetMm=round(self.feet.mm,3),
+                                     roundedVertices=int(np.count_nonzero(offsets>1e-6)),
+                                     roundingMaxMm=round(float(offsets.max()*1000),3))
+        return rounded
 
     def note(self):
         if self.head is not None:
@@ -357,9 +431,20 @@ class BodyViews:
         front=self.photos[0]
         span=_span(front)
         edges=garment_edges(front)
-        cameras=[camera(model,photo,i,points,n,surface,span,edges) for i,photo in self.photos.items()]
+        photo_preset=getattr(self.head,'photo_preset',0)&3
+        gradient=getattr(self.head,'skin_gradient',0)
+        layered=(self.head is not None and len(self.photos)==4 and
+                 (self.skin_fill or photo_preset or (self.limbs is not None and self.limbs.maps)))
+        margins=[] if layered else None
+        cameras=[camera(model,photo,i,points,n,surface,span,edges,margins=margins) for i,photo in self.photos.items()]
         weights=np.column_stack([c[1] for c in cameras])
-        if self.skin_fill:raw=weights.copy()
+        if self.skin_fill or photo_preset or gradient or layered:
+            raw=weights.copy()
+        foreground=None
+        if layered:
+            from photo_layer import PhotoLayer
+            foreground=PhotoLayer(raw,margins,SIZE,points,
+                                  [photo.step for photo in self.photos.values()])
         # Interpolate confidence around occlusion boundaries. Narrow unobserved
         # areas such as armpits borrow the nearest supported camera on the mesh.
         a,b=skin.ravel(),skin[:,[1,2,0]].ravel()
@@ -369,6 +454,7 @@ class BodyViews:
             confidence=ramp(weights.max(1),.002,.30)[:,None]*.78
             weights=weights*confidence+smooth*(1-confidence)
         weights[weights<.0006]=0
+        confidence=weights.copy()
         missing=weights.sum(1)<1e-7
         weights[missing,0]=1.
         # Without a rear photo, avoid reproducing eyes or lips on the back.
@@ -388,11 +474,22 @@ class BodyViews:
         preference=weights/np.maximum(weights.max(1,keepdims=True),1e-7)
         weights*=1-ramp(contrast,57,122)*(1-preference**2)
         weights/=weights.sum(1,keepdims=True)
+        if self.feet is not None:
+            self.feet.project(cameras,weights)
         self.info['meanInfluence']={str(i):round(float(w[model.groups['skin_exterior']].mean()),5)
                                     for i,w in zip(self.photos,weights.T)}
         self.info['meanInfluence'].update({str(i):0.0 for i in self.diagonals})
         fill=None
-        if self.skin_fill:
+        underlay=None
+        if foreground is not None:
+            raw=foreground.vertex_support(cameras)
+        if (self.skin_fill or photo_preset) and self.head is not None and len(self.photos)==4:
+            from skin_base import SkinBase
+            underlay=SkinBase(model.groups,points,surface,n,raw,pixels,self.model_path,cameras,front,
+                              photo_preset=photo_preset,fill_other=self.skin_fill,gradient=gradient)
+            self.info['skinFill']=dict(vertices=sum(underlay.counts.values()),method='limb-underlay',photoPreset=photo_preset,
+                                       regions=underlay.counts,grainSources=len(underlay.patches))
+        elif self.skin_fill:
             alpha,colours=adjacent_skin(model.groups,points,surface,raw,pixels)
             self.info['skinFill']=dict(vertices=int(np.count_nonzero(alpha)),method='local-surface')
             if alpha.any():
@@ -401,7 +498,23 @@ class BodyViews:
         coords=self.uv.copy()
         coords[:,:,1]=1-coords[:,:,1]
         maps=[np.column_stack([c[0],w]).astype('f') for c,w in zip(cameras,weights.T)]
-        atlas=bake(coords[is_skin]*SIZE-.5,skin,maps,[c[2] for c in cameras],fill)
+        from surface_detail import GarmentBoundary
+        boundary=GarmentBoundary(points,model.groups['skin_exterior'],self.photos,cameras,weights,confidence,surface)
+        def measure(projection):
+            samples=projection.samples(len(points))
+            if underlay is not None:
+                self.info['skinFill']['transfer']=underlay.adapt(samples)
+            if self.limbs is not None:
+                self.limbs.adapt(samples,raw.max(1),n)
+        def paint_limbs(atlas,locate):
+            samples=np.einsum('ij,ijk->ik',weights,pixels)
+            self.limbs.paint(atlas,samples,points=points,locate=locate,gradient=gradient)
+            self.info['limbTexture']=self.limbs.info
+        atlas=bake(coords[is_skin]*SIZE-.5,skin,maps,[c[2] for c in cameras],fill,
+                   boundary=boundary,underlay=underlay,foreground=foreground,
+                   limb_paint=paint_limbs if self.limbs is not None else None,
+                   measure=measure if gradient and (photo_preset or self.limbs is not None) else None)
+        self.info['garmentBoundary']=dict(bands=len(boundary.bands),alignedTexels=boundary.changed)
         # GNM's eye, cornea and mouth components have their own overlapping UVs.
         # Give them a separate front-projection tile, not the body's skin UVs.
         eye=np.empty((PAD,SIZE,3),np.uint8)
