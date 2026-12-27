@@ -62,6 +62,49 @@ class PresetTests(unittest.TestCase):
         self.assertGreater(delta[-1,2]-delta[-1,1],9.)
         np.testing.assert_allclose(delta,_colour_field('hands',points*[-1,1,1],anchor,colours,tone))
 
+    def test_reuses_detail_but_not_tone_across_characters_and_limbs(self):
+        layer=LimbPresets('female','male',False)
+        samples=np.full((37105,3),np.nan,'f')
+        atlas=np.empty((2048,2048,3),'uint8')
+        colours=[[37,53,78],[99,130,181],[160,181,220],[215,232,255]]
+        for _ in range(2):
+            atlas[:]=0
+            for (part,data),pair in zip(layer.maps.items(),(colours[:2],colours[2:])):
+                for side,colour in zip('LR',pair):
+                    ids=data[side+'index']
+                    # The camera observes blue cloth at the wrist or no
+                    # valid ankle. Both have usable skin in the baked atlas.
+                    if part=='hands':
+                        samples[data[side+'anchor']]=[165,50,18]
+                    atlas.reshape(-1,3)[ids]=colour
+            layer.paint(atlas,samples)
+            for data,pair in zip(layer.maps.values(),(colours[:2],colours[2:])):
+                for side,colour in zip('LR',pair):
+                    a=data[side+'rgba'][:,3]
+                    result=atlas.reshape(-1,3)[data[side+'index']]
+                    core=result[a==255]
+                    np.testing.assert_allclose(np.median(core,0),colour,atol=1)
+                    np.testing.assert_allclose(np.median(result[a<120],0),colour,atol=2)
+                    self.assertGreater(float(core.std(0).min()),1.)
+            colours.reverse()
+
+    def test_uv_seam_or_clothing_cannot_override_the_local_body_tone(self):
+        layer=LimbPresets('photo','female',False)
+        data=layer.maps['feet']
+        atlas=np.full((2048,2048,3),255,'uint8')
+        raw=np.full((37105,3),np.nan,'f')
+        raw[data['Lanchor']]=[105,140,180]
+        raw[data['Lanchor'][:165]]=[191,74,23]
+        atlas.reshape(-1,3)[data['Lindex']]=[184,204,241]
+        def locate(ids):
+            # All donated texels here belong to a different native region.
+            return np.arange(len(ids)),np.full((len(ids),3),-1),None
+        layer.paint(atlas,raw,locate=locate)
+        pixels=atlas.reshape(-1,3)
+        core=data['Lindex'][data['Lrgba'][:,3]==255]
+        np.testing.assert_allclose(np.median(pixels[core],0),[105,140,180],atol=1)
+        self.assertTrue((pixels[data['Rindex']]==255).all())
+
     def test_gradient_respects_patch_alpha_and_unmapped_texels(self):
         layer=LimbPresets('photo','photo',False)
         ring=np.tile([75.,910.,-16.],(14,1))

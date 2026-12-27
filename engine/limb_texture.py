@@ -49,11 +49,38 @@ def _sculpt(vertices, tri, ids, delta):
     return vertices,0.
 
 
-def _skin_colour(samples):
-    valid = np.isfinite(samples).all(1) & (samples.max(1)>10) & (samples.min(1)<245)
-    if valid.sum()<12:
+def _skin_colour(samples, *, painted=False):
+    """Prefer a skin consensus over clothing, clipping and silhouette padding."""
+    valid = np.isfinite(samples).all(1) & (samples.min(1)>=0) & (samples.max(1)<=255)
+    values = samples[valid].astype('f',copy=False)
+    if len(values)<12:
         return None
-    return np.median(samples[valid],axis=0)
+    b,g,r = values.T
+    # Relative channel limits retain dark skin. Neutral occluders (e.g. a
+    # white backdrop or grey sleeve) must not outvote a visible sliver of skin.
+    likely = ((r-b>np.maximum(2.,.025*r)) & (g>=b-.09*r) & (g<=r+.04*r)
+              & (r-g<.54*r+3.) & (b>.19*r) & (r>13) & (b<245))
+    if likely.sum()>=max(12,.05*len(samples)):
+        return np.median(values[likely],axis=0)
+    if painted:
+        return None
+    # A monochrome character can still supply a valid local vertex colour.
+    neutral = (np.ptp(values,axis=1)<=7) & (g>10) & (g<245)
+    return np.median(values[neutral],axis=0) if neutral.sum()>=12 else None
+
+
+def _edge_colour(pixels, data, side, locate):
+    """Read the just-baked, unmodified skin along this patch's own UV fade."""
+    alpha=data[side+'rgba'][:,3]
+    ids=data[side+'index'][(alpha>0)&(alpha<=110)]
+    if len(ids)<12:
+        return None
+    if locate is not None:
+        # The fade also covers UV cut edges. Reject those unless the
+        # triangle actually touches this wrist/ankle on the native mesh.
+        rows,faces,_=locate(ids)
+        ids=ids[rows[np.isin(faces,data[side+'anchor']).any(axis=1)]]
+    return _skin_colour(pixels[ids],painted=True)
 
 
 def _ramp(x,lo,hi):
@@ -156,7 +183,10 @@ class LimbPresets:
         for part,data in self.maps.items():
             count=0
             for side in ('L','R'):
-                colour=_skin_colour(samples[data[side+'anchor']])
+                # Camera-space colours precede seam repair and the skin
+                # underlay. Prefer the actual neighbouring skin in the atlas.
+                edge=_edge_colour(pixels,data,side,locate)
+                colour=edge if edge is not None else _skin_colour(samples[data[side+'anchor']])
                 if colour is None:
                     continue
                 idx=data[side+'index']
@@ -168,13 +198,24 @@ class LimbPresets:
                 profile=self.profiles.get(side+'_'+part)
                 if gradient and profile is not None:
                     fraction=gradient/100.
-                    colour=colour+(profile.tone-colour)*fraction
+                    if edge is None:
+                        colour=colour+(profile.tone-colour)*fraction
                     residual=profile.detail(residual,fraction)
                     # Feed only observed, de-lit variation into the wrist/ankle
                     # slopes. Missing samples are neutral, never borrowed from
                     # the other hand or from another UV island.
                     source=np.broadcast_to(colour,samples.shape).copy()
                     source[profile.ids]+=profile.colour-profile.tone
+                # A preset's residual is stored around 128, but the measured
+                # full-opacity medians vary by style and limb. Shift the whole
+                # field equally so relative nail/crease contrast is preserved.
+                core=patch[:,3]==255
+                alpha=patch[:,3:]/255.
+                if core.sum()>=12:
+                    residual-=np.median(residual[core],axis=0)
+                    # At a cut let the underlying skin carry its own detail.
+                    # Keep the preset's alpha and the gradient field intact.
+                    residual*=_ramp(alpha,.25,.90)
                 strength=np.clip(colour.mean()/170.,.33,1.18)
                 target=colour+residual*strength
                 if gradient:
@@ -182,7 +223,6 @@ class LimbPresets:
                     # Use the original UV rasterizer on both sides of every seam.
                     rows,faces,bary=locate(idx)
                     target[rows]+=np.einsum('ij,ijk->ik',bary,offset[faces])*(gradient/100.)
-                alpha=patch[:,3:]/255.
                 mixed=pixels[idx]*(1.-alpha)+target*alpha
                 pixels[idx]=np.rint(mixed).clip(0,255).astype('uint8')
                 count+=len(idx)
