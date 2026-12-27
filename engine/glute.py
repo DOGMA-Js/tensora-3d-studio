@@ -147,3 +147,63 @@ def adjust(v,tri,amount=None):
 
 def automatic(v,tri):
     return adjust(v,tri)[0]
+
+
+def smooth(vertices,tri,amount=1.):
+    """A bounded smooth brush on the posterior pads, in native vertex order."""
+    if not 0.<amount<=1.:return vertices
+    v=vertices.astype(float)*1000.
+    if not supported(v,tri):return vertices
+    pivot=(v[3550]+v[13165])*.5
+    scale=np.clip((v[3550,0]-v[13165,0])/100.,.72,1.32)
+    x,y,z=((v-pivot)/scale).T
+    x=abs(x)
+    def fade(t,start,end):
+        a=np.clip((t-start)/(end-start),0.,1.)
+        return a*a*(3-2*a)
+    weight=(fade(x,6,36)*fade(x,162,114)*fade(y,-101,-49)*fade(y,151,75)*
+            fade(z,89,36))
+    weight[ROWS[:,0]]=0.
+    weight[UNDER.ravel()]=0.
+    weight[ROWS[PEAK]]=0.
+    use=weight>.0001
+    local=tri[use[tri].any(1)]
+    if not len(local):return vertices
+    ids,faces=np.unique(local,return_inverse=True)
+    faces=faces.reshape(-1,3)
+    orig=v[ids]; verts=orig.copy()
+    a=faces.ravel();b=faces[:,[1,2,0]].ravel()
+    edges=np.unique(np.vstack([np.stack((a,b),1),np.stack((b,a),1)]),axis=0)
+    a,b=edges.T
+    # Short edges are common near the fold. Use length weights and
+    # alternate relaxation with a smaller reverse pass to retain volume.
+    lengths=np.linalg.norm(orig[a]-orig[b],axis=1)
+    w=1./np.maximum(lengths,1.)
+    w/=np.bincount(a,weights=w,minlength=len(ids))[a]
+    def lap(pos):
+        return np.column_stack([np.bincount(a,weights=w*t[b],minlength=len(ids)) for t in pos.T])-pos
+    def areas(pos):
+        a,b,c=pos[faces].transpose(1,0,2)
+        return np.cross(b-a,c-a)
+    normal=areas(orig)
+    total=np.zeros_like(orig)
+    for i in range(3):np.add.at(total,faces[:,i],normal)
+    total/=np.maximum(np.linalg.norm(total,axis=1,keepdims=True),1e-8)
+    for _ in range(6):
+        for rate in (.58,-.47):
+            delta=lap(verts)
+            along=np.sum(delta*total,axis=1,keepdims=True)*total
+            verts+=rate*weight[ids,None]*(.38*delta+.62*along)
+    delta=verts-orig
+    delta[~use[ids]]=0.
+    # Keep the fitted hip-width anchors independent of repeat edits.
+    delta[np.isin(ids,[3550,13165]),0]=0.
+    delta*=np.minimum(1.,3.2*scale/np.maximum(1e-7,np.linalg.norm(delta,axis=1)))[:,None]
+    for fraction in (1.,.5,.25):
+        updated=orig+delta*amount*fraction
+        if np.all((normal*areas(updated)).sum(1)>.45*(normal*normal).sum(1)):
+            result=vertices.copy()
+            edited=np.any(delta!=0.,axis=1)
+            result[ids[edited]]=updated[edited]*.001
+            return result
+    return vertices

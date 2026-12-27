@@ -51,6 +51,8 @@ REQUIRED = set("""
 for folder, names in {
     "docs": "body-motion.md mesh-editing.md head-prompt.ko.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
     "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py glute.py
+        arm_curve.py body_camera.py body_guard.py body_pose_guard.py body_projection.py chest_profile.py
+        shoulder_profile.py upper_atlas.py upper_contours.py waistband.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py sculpt_detail.py photo_hull.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py surface_detail.py toe_caps.py t_face.py""",
@@ -60,7 +62,7 @@ for folder, names in {
     "src/viewport": "ambient.js body-contact.js heel-shoes.js pocket-fit.js finish.js model.js rig.js sculpt.js viewer.js photo-hull.js",
     "static": """body-motion.js motion-panel.js motion-panel.css app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js workbench.css workbench.js""",
-    "tests": "__init__.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs",
+    "tests": "__init__.py test_body_camera.py test_upper_contours.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
 REQUIRED.add("presets/body-motion/catalog.json")

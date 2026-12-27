@@ -103,6 +103,8 @@ def sculpt(vertices,tri,g,mode,values,*,manual_ref=None):
     if manual_ref is not None and mode=='body' and handles.get('gluteCleft'):
         out,applied=glute.adjust(out,tri,handles['gluteCleft'])
         step=min(step,applied)
+    if manual_ref is not None and mode=='body' and handles.get('gluteSmooth'):
+        out=glute.smooth(out,tri,handles['gluteSmooth']/100.)
     require(np.isfinite(out).all())
     movement=np.linalg.norm((out-vertices)*1000,axis=1)
     return out,dict(moved=int(np.sum(movement>.0001)),maxShiftMm=round(float(movement.max()),4),scale=step)
@@ -237,6 +239,13 @@ def manual_preview(source,mode,values):
         chunks.append(n[indices].astype('<f4',copy=False).tobytes())
     return b''.join(chunks)
 
+HIP_CONTROLS={'gluteSmooth','gluteCleft','gluteDepth','gluteHeight','hipWidth','hipDepth','hipCrest','guideHip','guideWaist','guideThigh'}
+
+def align_hips(values,mode):
+    return mode=='body' and not values.get('surface') and any(
+        k.partition(':')[0] in HIP_CONTROLS for k in values.get('values',values))
+
+
 def write_copy(src,dest,mode,values,*,manual=False,guide_source=None):
     if manual:validate_manual(values,mode)
     else:validate_edits(values,mode)
@@ -265,6 +274,9 @@ def write_copy(src,dest,mode,values,*,manual=False,guide_source=None):
         if guided:
             from .photo_reproject import reproject
             projected=reproject(pack,maps,photo_hull.get(origin,mode),changed,guided)
+        if manual and align_hips(values,mode):
+            from . import waistband
+            projected=waistband.update(pack,maps,origin,changed) or projected
         info['textureChanged']=projected if manual else tone(pack,values) or projected
         require(info['moved'] or info['textureChanged'],'No visible change.')
         pack.save(dest/'model.glb')

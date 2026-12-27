@@ -87,3 +87,52 @@ class SurfaceDetailTest(unittest.TestCase):
         f.parts=[(np.array([2]),np.array([[0.,-10.,0.]]))]
         self.assertIs(f.shape(points,np.array([[0,1,2]])),points)
         self.assertEqual(f.mm,0)
+
+class WaistbandTests(unittest.TestCase):
+    @staticmethod
+    def photos(plain=False):
+        photos={}
+        for k,top in [(0,416),(2,391),(4,402),(6,393)]:
+            im=np.full((1000,240,3),[156,185,201],dtype=np.uint8)
+            if not plain:im[top:top+(76 if k in (0,4) else 21)]=[65,63,64]
+            photos[k]=SimpleNamespace(rows=np.tile([15,225],(1000,1)),image=im,top=0,step=1.,
+                foreground=np.ones(im.shape[:2],dtype=np.uint8),iy=lambda y:y.astype(int))
+        return photos
+
+    def test_confidence_and_missing_views(self):
+        from engine.waistband import _profiles
+        raw=self.photos()
+        self.assertIsNotNone(_profiles(raw))
+        self.assertIsNone(_profiles(self.photos(True)))
+        del raw[2]
+        self.assertIsNone(_profiles(raw))
+
+    def test_band_is_continuous_around_the_final_mesh(self):
+        from engine.waistband import _profiles,_paint
+        strips,edges=_profiles(self.photos())
+        a=np.linspace(-np.pi,np.pi,361)
+        y=np.arange(360,520)
+        x,h=np.meshgrid(np.sin(a)*98.,y)
+        z=np.broadcast_to(np.cos(a)*63.,x.shape)
+        p=np.column_stack([x.ravel(),h.ravel(),z.ravel()])
+        geom=(np.array([300.,560.]),np.array([[-98.,98.,-63.,63.]]*2))
+        old=np.full_like(p,180)
+        result,_=_paint(p,strips,edges,geom,old)
+        fabric=result[:,0].reshape(x.shape)<105
+        self.assertGreaterEqual(np.min(fabric.sum(axis=0)),18)
+        self.assertLessEqual(np.max(abs(np.diff(fabric.argmax(axis=0)))),3)
+        self.assertAlmostEqual(y[fabric[:,0].argmax()],402,delta=1)
+        self.assertAlmostEqual(y[fabric[:,180].argmax()],416,delta=1)
+
+    def test_lower_waist_is_measured_below_the_skin_sample(self):
+        from engine.waistband import _profiles
+        photos=self.photos(True)
+        for i,p in photos.items():
+            top={0:454,2:408,4:406,6:410}[i]
+            p.image[top:top+(76 if i in (0,4) else 18)]=[65,63,64]
+        result=_profiles(photos)
+        self.assertIsNotNone(result)
+        for profile,expected in zip(result[1],(454,408,406,410)):
+            self.assertAlmostEqual(profile[160,0],expected,delta=1)
+        photos[2].image[408:600]=[65,63,64]
+        self.assertIsNone(_profiles(photos))

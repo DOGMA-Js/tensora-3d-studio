@@ -366,7 +366,8 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     # The staged base is an immutable copy but has no lineage yet. Resolve
     # photo calibration from the same registered job used to preview the edit.
     guided=any(k in mesh_edit.GUIDED for k in changes.get('values',changes))
-    origin={'guide_source':source} if guided else {}
+    align_waist = manual and mesh_edit.align_hips(changes, record['mode'])
+    origin={'guide_source':source} if guided or align_waist else {}
     info=mesh_edit.write_copy(base,folder,record['mode'],changes,manual=manual,**origin)
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')

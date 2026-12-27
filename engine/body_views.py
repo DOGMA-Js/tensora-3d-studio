@@ -102,8 +102,10 @@ def register(photo, mask, x, y, points, side, front):
             sign=photo.direction
             lo,hi=(np.interp(y,rows,gaussian_filter1d(b[:,k],4.)) for k in (0,1))
             fraction=.28+.17*ramp(y,661,812)
-            limit=np.where(sign<0,lo+fraction*(hi-lo),hi-fraction*(hi-lo))
-            interior=px-sign*np.maximum(0,sign*(px-limit))
+            # Apply the near-leg interval to the whole row. A hard clamp
+            # stretched one freckle across most of a grazing shin.
+            outer = hi if sign<0 else lo
+            interior = px + fraction*(outer-px)
             # The far foot can appear well above the near foot. Borrow the
             # near ankle directly above the overlap until the heel becomes clear.
             heel=px*.20+.80*np.median((b[850:878,0]+b[850:878,1])*.5-sign*observed[850:878]*.18)
@@ -437,6 +439,14 @@ class BodyViews:
                  (self.skin_fill or photo_preset or (self.limbs is not None and self.limbs.maps)))
         margins=[] if layered else None
         cameras=[camera(model,photo,i,points,n,surface,span,edges,margins=margins) for i,photo in self.photos.items()]
+        # Preserve the calibrated axial lookup and fully padded foreground.
+        # The automatic pass can then repair its own upper-body texels only.
+        self.upper_sources = {slot: (camera_data[0], camera_data[2])
+                              for slot,camera_data in zip(self.photos,cameras)
+                              if slot in (0,4)}
+        profiles=[c[1] for slot,c in zip(self.photos,cameras) if slot in (2,6)]
+        if profiles:
+            self.upper_sources['profileSupport']=np.maximum.reduce(profiles)
         weights=np.column_stack([c[1] for c in cameras])
         if self.skin_fill or photo_preset or gradient or layered:
             raw=weights.copy()

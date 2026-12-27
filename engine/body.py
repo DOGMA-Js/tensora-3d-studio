@@ -4,7 +4,6 @@ os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
 os.environ["JAX_PLATFORMS"] = "cpu"
 
 import json
-import shutil
 import struct
 import sys
 from pathlib import Path
@@ -419,7 +418,7 @@ def normals(vertices, faces):
     return normal
 
 
-def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=None):
+def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=None, upper=None):
     tri = model.tri
     n = normals(v,tri)
     if not np.isfinite(v).all() or np.ptp(v[:,1]) < 1.1:
@@ -460,9 +459,56 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
     folded=glute.automatic(v,tri)
     if folded is not v:
         if chart_normals is None:chart_normals=n
-        v=folded
+        v=glute.smooth(folded,tri)
         n=normals(v,tri)
+    if upper is not None:
+        prior_neutral = v.copy()
+        # Start with the existing portrait and keep its UVs and cameras fixed.
+        from upper_contours import refine as refine_upper
+        views, report = upper
+        corrected, detail = refine_upper(model, v, views)
+        report['upperContours'] = detail
+        if multi is not None:
+            multi.info['upperContours'] = detail
+        if detail['applied']:
+            v = corrected
+            n = normals(v,tri)
+            text = '어깨·상완·겨드랑이·가슴 외측 윤곽을 맞췄습니다.'
+            report['summary'] = (report['summary']+' ' if report['applied'] else '')+text
+            report['applied'] = True
+            report['changes'].append(dict(label='상체 윤곽 오차', unit='px',
+                before=round(float(np.mean(list(detail['outlineBefore'].values())))*photo.source_step,3),
+                after=round(float(np.mean(list(detail['outlineAfter'].values())))*photo.source_step,3)))
     v[:,1] -= v[:,1].min()
+    if upper is not None:
+        from body_camera import refine as calibrate_body
+        from arm_curve import refine as match_curvature
+        prior_neutral[:,1] -= prior_neutral[:,1].min()
+        calibrated, cameras = calibrate_body(model, v, views)
+        adjusted, curve = match_curvature(model, prior_neutral, v, calibrated, views)
+        if not np.array_equal(adjusted[model.groups['head']], prior_neutral[model.groups['head']]):
+            raise ValueError('전신 카메라가 얼굴 형상을 변경했습니다.')
+        from shoulder_profile import refine as match_profiles
+        from body_camera import _distal
+        adjusted, profiles = match_profiles(model, prior_neutral, adjusted, views)
+        adjusted, distal = _distal(model, prior_neutral, adjusted, views)
+        if shape_report is not None and shape_report.get('applied'):
+            from chest_profile import refine as fit_chest_envelope
+            adjusted, envelope = fit_chest_envelope(model, adjusted, views, cameras, shape_report)
+            cameras['chestProfile'] = envelope
+        cameras['localProfiles'] = profiles
+        cameras['distal'] = distal
+        cameras['armCurve'] = curve
+        cameras['finalOffsetMm'] = float(np.linalg.norm(
+            adjusted.astype(float)-v, axis=1).max()*1000.)
+        report['bodyCamera'] = cameras
+        if multi is not None:
+            multi.info['bodyCamera'] = cameras
+        if np.any(adjusted != v):
+            v = adjusted
+            n = normals(v,tri)
+            report['applied'] = True
+            report['summary'] += ' 얼굴을 제외한 전신의 사진별 촬영각과 원근을 확인했습니다.'
     with (job/"model.obj").open("w",encoding="ascii",newline="\n") as f:
         f.write("# TENSORA 3D Studio by CHIEFLEE - body, Y up, metres\n")
         np.savetxt(f,v,fmt="v %.7f %.7f %.7f")
@@ -471,6 +517,14 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
     # Use a separate back chart for unobserved regions. No duplicate face.
     if multi is not None:
         pos, norm, uv, gl_faces, png = multi.texture(model,points,v,n,raw_normals)
+        if upper is not None and detail['applied']:
+            from upper_atlas import reproject
+            png, detail['reprojection'] = reproject(
+                model, v, n, views, uv, gl_faces, png, multi.upper_sources)
+        if __package__:from .waistband import for_export
+        else:from waistband import for_export
+        png,aligned=for_export(png,v,tri,uv,gl_faces,multi.photos)
+        multi.info['waistbandTexels']=aligned
     else:
         pos, norm, uv, gl_faces, png = texture(photo,points,v,n,tri,chart_normals)
     doc = dict(asset={"version":"2.0","generator":"TENSORA 3D Studio by CHIEFLEE"},scene=0,
@@ -635,10 +689,17 @@ def main(job, head=None):
         if front.contact and 'left' not in fitter.contours and report['applied']:
             report['summary'] = '가려진 다리 안쪽은 기본 피팅을 유지하고 몸통 윤곽을 보정했습니다.'
         progress(93,"윤곽 오차와 표면 변형 검증")
-        if report["applied"]:
-            export(job,model,updated,projection,front,normals(v,model.tri),multi,chest)
-        else:
-            shutil.copyfile(job/"base.glb",job/"model.glb")
+        progress(94,"어깨·팔·몸통 윤곽 확인")
+        export(job,model,updated.copy(),projection,front,normals(v,model.tri),multi,chest,
+               upper=(photos,report))
+        # Report the actual maximum and union of affected vertices, not
+        # the sum of the global and local passes in their overlap.
+        from rig import Pack, correspondence
+        reference = dict(template_vertex_positions=model.template,triangles=model.tri)
+        base_xyz,_ = correspondence(Pack(job/'base.glb'), 'body', reference, model.groups)
+        final_xyz,_ = correspondence(Pack(job/'model.glb'), 'body', reference, model.groups)
+        dx = np.linalg.norm((final_xyz.astype(float)-base_xyz)*1000., axis=1)
+        report.update(maxShiftMm=round(float(dx.max()),3), moved=int(np.count_nonzero(dx>0.)))
         (job/"auto-report.json").write_text(json.dumps(report,ensure_ascii=False),encoding="utf-8")
     else:
         export(job,model,v,points,front,multi=multi,chest=chest)

@@ -1,4 +1,4 @@
-﻿"""Local shape controls and brush safety tests; no browser or external files."""
+"""Local shape controls and brush safety tests; no browser or external files."""
 import unittest
 import numpy as np
 
@@ -20,7 +20,13 @@ class DetailTests(unittest.TestCase):
             self.assertTrue(0<count<=len(rows))
             for key,_,_,limit,*_ in rows:
                 for side in ('',':pos',':neg'):
-                    if key=='gluteCleft' and side:
+                    if key=='gluteSmooth':
+                        if side:
+                            with self.assertRaises(ValueError):mesh_edit.validate_manual({key+side:limit},'body')
+                        else:
+                            mesh_edit.validate_manual({key:limit},'body')
+                            with self.assertRaises(ValueError):mesh_edit.validate_manual({key:-limit},'body')
+                    elif key=='gluteCleft' and side:
                         with self.assertRaises(ValueError):mesh_edit.validate_manual({key+side:-limit},'body')
                     else:mesh_edit.validate_manual({key+side:-limit},'body')
                 if area=='body':
@@ -125,3 +131,30 @@ class GlutealFoldTests(unittest.TestCase):
             for shape in [fitted,deep,flat]:
                 changed=mesh_edit.normals(shape,tri)
                 self.assertTrue(((changed*normals).sum(axis=1)[moved]>0).all())
+
+# Hip fit regression
+class HipPolishTests(unittest.TestCase):
+    def test_smoothing_is_local_symmetric_and_manual_only(self):
+        self.assertTrue(mesh_edit.align_hips({'gluteSmooth':70},'body'))
+        self.assertFalse(mesh_edit.align_hips({'gluteSmooth':70},'face'))
+        self.assertFalse(mesh_edit.align_hips({'values':{'gluteSmooth':70},'strokes':[],'surface':'clay'},'body'))
+        for data in ({'gluteSmooth':True},{'gluteSmooth':-1},{'gluteSmooth:neg':30},{'gluteSmooth':101}):
+            with self.assertRaises(ValueError):mesh_edit.validate_manual(data,'body')
+
+    @unittest.skipUnless(mesh_edit.BODY.is_file(),'local Body v4 template required')
+    def test_polish_keeps_the_centre_and_outside_vertices(self):
+        from engine import glute
+        with np.load(mesh_edit.BODY,allow_pickle=False) as ref:
+            v=ref['template_vertex_positions'].astype(float)
+            tri=ref['triangles']
+        source=glute.automatic(v,tri)
+        self.assertIs(glute.smooth(source,tri,0),source)
+        out=glute.smooth(source,tri)
+        self.assertGreater(np.max(abs(out-source)),.00001)
+        self.assertAlmostEqual(glute.depth(out*1000),glute.depth(source*1000),places=5)
+        self.assertEqual(glute.capacity(out*1000),glute.capacity(source*1000))
+        np.testing.assert_array_equal(out[glute.UNDER.ravel()],source[glute.UNDER.ravel()])
+        fixed=(abs(v[:,0])>.21)|(v[:,1]<.70)|(v[:,1]>1.08)
+        np.testing.assert_array_equal(out[fixed],source[fixed])
+        a=mesh_edit.normals(source,tri);b=mesh_edit.normals(out,tri)
+        self.assertTrue(np.all((a*b).sum(1)>=0))

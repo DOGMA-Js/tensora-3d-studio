@@ -126,10 +126,11 @@ REGIONS = [
     ('waistDepth','허리 두께','Waist depth',10,'depth'),
     ('flankVolume','옆구리 볼륨','Flank volume',10,'out',(0,-28,-14),(43,57,86)),
     ('waistHeight','허리선 높이','Waistline height',10,'up')]),
- ('hips','골반','Hips','body',3,[
+ ('hips','골반','Hips','body',4,[
     ('hipWidth','골반 폭','Hip width',10,'width'),
     ('hipDepth','골반 두께','Hip depth',12,'depth'),
     ('gluteCleft','엉덩이 골 깊이','Gluteal cleft depth',glute.MAX_MM,'cleft'),
+    ('gluteSmooth','엉덩이 다듬기','Smooth glutes',100,'fair'),
     ('gluteDepth','엉덩이 돌출','Glute projection',14,'back',(-59,0,-92),(89,90,68)),
     ('gluteHeight','엉덩이 높이','Glute height',10,'up',(-59,0,-92),(89,92,73)),
     ('hipCrest','골반 위쪽 폭','Hip crest width',9,'width',(-20,61,0),(54,50,82))]),
@@ -184,7 +185,8 @@ def validate(payload,mode):
         name,_,side=key.partition(':')
         require((name==key or (side in ('pos','neg') and name not in values))
                 and name in LIMITS and (mode=='body' or name not in BODY_ONLY))
-        if name=='gluteCleft':require(not side)
+        if name in ('gluteCleft','gluteSmooth'):require(not side)
+        if name=='gluteSmooth':require(type(value) in (float,int) and value>0)
         require(type(value) in (int,float) and 0<abs(value)<=LIMITS[name])
     def vector(a):
         return type(a) is list and len(a)==3 and all(type(x) in (float,int) and abs(x)<=8 for x in a)
@@ -303,6 +305,8 @@ def catalog(source,mode):
         if ident=='hips':
             control=next(c for c in controls if c['key']=='gluteCleft')
             control.update(centered=True,baseMm=glute.neutral(points),limit=glute.capacity(points))
+            polish=next(c for c in controls if c['key']=='gluteSmooth')
+            polish.update(centered=True,baseMm=0,unit='%')
         groups.append(dict(id=ident,label=label,en=en,area=area,controls=controls))
         origin,radii=layout[ident]
         # Only distinct locations, not every parameter sharing the same pivot.
@@ -352,7 +356,7 @@ def displace(v,g,mode,ref,payload,normal,average):
             if ident not in regions:continue
             for key,_,_,_,op,*detail in rows:
                 # The narrow centre fold is applied after general joint smoothing.
-                if op=='cleft':continue
+                if op in ('cleft','fair'):continue
                 left=values.get(key+':pos',0);right=values.get(key+':neg',0)
                 amount=values.get(key)
                 if amount is None:

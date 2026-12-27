@@ -296,7 +296,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   const readout=input.hasAttribute('data-base')?(value+base).toFixed(1):
    mixed?words('좌우 다름','Mixed'):(value>0?'+':'')+value.toFixed(1);
   row.querySelector('output').value=readout;
-  input.setAttribute('aria-valuetext',readout+(mixed?'':' mm'));
+  input.setAttribute('aria-valuetext',mixed?readout:readout+' '+row.querySelector('small').textContent);
   row.querySelector('button').disabled=!mixed&&!value;
   const length=Number(input.max)-Number(input.min);
   row.style.setProperty('--sc-pct',Math.abs(value)*100/length+'%');
@@ -323,6 +323,10 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    if(c.baseMm!=null){
     input.dataset.base=c.baseMm;
     row.title=words('가운데 골의 깊이입니다. 좌우를 함께 조절합니다.','Midline depth. Both sides move together.');
+   }
+   if(c.unit==='%'){
+    row.querySelector('small').textContent='%';
+    row.title=words('중앙 골을 유지하며 양쪽 곡면을 부드럽게 합니다.','Smooth both sides while keeping the central fold.');
    }
    text.textContent=label(c);text.htmlFor=id;row.querySelector('output').htmlFor.add(id);
    reset.title=t('{0} 초기화',label(c));reset.setAttribute('aria-label',reset.title);
