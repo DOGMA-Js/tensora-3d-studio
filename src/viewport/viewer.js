@@ -50,6 +50,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     return framing(model,width/crop)*crop/h;
   }
   function notify(){onChange({zoom:Math.round(magnify*100),spin})}
+  const motionTravel=new T.Vector3();
   function draw(now) {
     raf=0;
     if(!model || !active()){previous=0;return}
@@ -72,9 +73,20 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     model.root.rotation.set(pitch,yaw,0,'XYZ');
     model.rotation.setFromMatrix4(rot.makeRotationFromEuler(model.root.rotation));
     const body=model.body;
+    // Follow long root-motion paths without suppressing the start of a step
+    // or cancelling the vertical arc of a jump.
+    motionTravel.set(0,0,0);
+    if(model.motionOrigin){
+      motionTravel.copy(model.motionOrigin).setY(0).multiplyScalar(model.root.scale.x).applyEuler(model.root.rotation);
+      const margin=Math.max(.05,aspect*.21/camera.zoom);
+      camera.position.x+=motionTravel.x-limit(motionTravel.x,-margin,margin);
+      const rise=model.motionOrigin.y*model.root.scale.x;
+      camera.position.y+=motionTravel.y+Math.max(0,rise-.12)*Math.cos(pitch);
+    }
+    camera.position.z=4+motionTravel.z;
     shadow.visible=Math.abs(pitch)<.38;
     shadow.scale.set(body?.49:.82,body?.036:.069,1);
-    shadow.position.set(0,body?-.502:-.513,-.8);
+    shadow.position.set(motionTravel.x,(body?-.502:-.513)+motionTravel.y,motionTravel.z-.8);
     shadow.material.uniforms.strength.value=(body?.18:.126)*Math.max(0,1-Math.abs(pitch)/.38);
     hull.orient(yaw,pitch);
     const gliding=gestures?.light(now,reduced?.matches);

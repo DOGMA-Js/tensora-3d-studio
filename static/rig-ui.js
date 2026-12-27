@@ -253,6 +253,19 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   onChange();
  }
  return {close,
+  suspendForBody(){
+   stop();panel(false);
+   if(rig){rig.select();rig.bones(false)}
+  },
+  async bodyPlayer(path,reference){
+   if(!rig)await this.open(path,{showPanel:false,forPlayback:true});
+   if(!rig)throw Error('리그를 불러오지 못했습니다. 모델을 확인해 주세요.');
+   stop();rig.select();rig.bones(false);
+   return rig.bodyPlayer(reference);
+  },
+  endPlayback(){
+   if(loading&&!rig){close();ready=true;toggle.disabled=false}
+  },
   get attached(){return !!rig},
   get loading(){return loading},
   get posed(){return !!rig&&(!!motion.value||rig.weights.some(Boolean)||rig.angles.some(axis=>axis.some(Boolean)))},
@@ -277,7 +290,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
    stop();
    return JSON.stringify({...rig.state(),motion:motion.value||undefined,includeObj:includeObj||undefined});
   },
-  open:safe(async(path,{showPanel=true,saved=null}={})=>{
+  open:safe(async(path,{showPanel=true,saved=null,forPlayback=false}={})=>{
    if(loading||!ready)return;
    if(rig){
     if(saved)applySaved(saved);
@@ -290,12 +303,13 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
     if(stamp!==seq||!ready)return;
     const view=viewport();if(showPanel)view.toggleSpin(false);
     rig=view.openRig(buf,(k,i)=>{if(!$('rigPane').hidden)pick(k,i)});
-    panel(showPanel);init();
+    if(!forPlayback)panel(showPanel);
+    init();
     if(saved)applySaved(saved);
     loadPresets();
    }catch(e){
     if(stamp!==seq)return;
-    onFailure();throw e;
+    if(!forPlayback)onFailure();throw e;
    }finally{
     if(stamp===seq){toggle.disabled=!ready;$('rigTabLabel').textContent=t('부위 · 리깅');loading=false;onChange()}
    }

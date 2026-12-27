@@ -12,7 +12,7 @@ PINNED = {
     "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
     "mcp/server.mjs": "77be951010f5728126590b34319d9ce5aef7052dcde4af03bf5f26db6a7c98f7",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "aaaea6487952602b488285c7eb4ab8d7974e70ab31fad9817e3216e64c1f1490",
+    "static/viewport/index.js": "e86fbe0147cd3d86e32e768e63a71e9a90c3e9683144d7607943eac1deface74",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
@@ -20,6 +20,7 @@ PINNED = {
 }
 # SHA-256 over sorted "<file sha256>  <relative POSIX path>\n" lines.
 ASSETS = {
+    "presets/body-motion": "8ff5529da7bfdbbe8a2421d880c637b579e88bbcc0de1a759bd4bf24efe9ce64",
     "docs/media/example-c": "4446836b1fccfced223859c370f79781a90d905c7624016bc2ebbb314280fe43",
     "static/files": "ec159e3eecb7edaf6315aa0ba174deae9eb9e1abd1b6efa8f3b08b6c7aea97f1",
     "docs/media": "2d2561bcee5610f5ec92f9043e8d8ebfb1770b53b2575358fb08aa66e2f9853e",
@@ -48,7 +49,7 @@ REQUIRED = set("""
     mcp/bridge.mjs mcp/review.mjs tools/check-distribution.py tools/install-packages.py tools/python-lock-from-report.py tools/check-windows-lock.py
 """.split()).union(PINNED).union(BINARIES)
 for folder, names in {
-    "docs": "mesh-editing.md head-prompt.ko.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
+    "docs": "body-motion.md mesh-editing.md head-prompt.ko.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
     "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py glute.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py sculpt_detail.py photo_hull.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
@@ -56,12 +57,14 @@ for folder, names in {
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
     "launcher_app": "__init__.py README.md updater.py startup.py startup-errors.json",
-    "src/viewport": "ambient.js finish.js model.js rig.js sculpt.js viewer.js photo-hull.js",
-    "static": """app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
+    "src/viewport": "ambient.js body-contact.js heel-shoes.js pocket-fit.js finish.js model.js rig.js sculpt.js viewer.js photo-hull.js",
+    "static": """body-motion.js motion-panel.js motion-panel.css app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js workbench.css workbench.js""",
-    "tests": "__init__.py test_updater.py test_sculpt.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs",
+    "tests": "__init__.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
+REQUIRED.add("presets/body-motion/catalog.json")
+REQUIRED.update(f"presets/body-motion/rw{i:03d}.bin" for i in range(365))
 ALLOWED = re.compile(
     r"\.gitignore|\.github/FUNDING\.yml"
     r"|(?:LICENSES|mcp)/[A-Za-z0-9_-][\w.-]*\.(?:md|txt)"

@@ -5,7 +5,7 @@ const t=(key)=>window.GNM_LANG?.t(key)??key;
 const futureTools={
  'hair':['헤어 디자인','헤어 디자인 도구는 준비 중입니다. 현재는 모델 생성과 리깅 작업을 이용할 수 있습니다.']
 };
-const toolTargets={generate:'#meshTab','sculpt-face':'#sculptTab','sculpt-body':'#sculptTab',rig:'#rigToggle',review:'#reviewOpen',export:'#save'};
+const toolTargets={generate:'#meshTab','sculpt-face':'#sculptTab','sculpt-body':'#sculptTab',motion:'#bodyMotionTab',rig:'#rigToggle',review:'#reviewOpen',export:'#save'};
 function init(){
  const menubar=one('.wb-menubar');
  if(!menubar)return;
@@ -16,7 +16,7 @@ function init(){
  let pendingHover=null,hoverTimer=null,suppressFocus=false,pointerType='',triggerPointer='',touchMenu=false;
  const canHover=()=>window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches??true;
  const targetFor=(b)=>{try{return one(b.dataset.wbAction)}catch{return null}};
- function unavailable(el){return !el||el.disabled||el.hidden||el.getAttribute('aria-disabled')==='true'||(['addPhotos','addZip'].includes(el.id)&&['#rigToggle','#sculptTab'].some(s=>one(s)?.getAttribute('aria-pressed')==='true'))}
+ function unavailable(el){return !el||el.disabled||el.hidden||el.getAttribute('aria-disabled')==='true'||(['addPhotos','addZip'].includes(el.id)&&['#rigToggle','#sculptTab','#bodyMotionTab'].some(s=>one(s)?.getAttribute('aria-pressed')==='true'))}
  function syncActions(){
   for(const b of all('[data-wb-action]',menubar)){
    const disabled=unavailable(targetFor(b));
@@ -195,6 +195,7 @@ function init(){
  for(const b of tools)b.addEventListener('click',()=>{
   const tool=b.dataset.wbTool;
   if(futureTools[tool]){
+   if(one('#bodyMotionTab')?.getAttribute('aria-pressed')==='true')one('#meshTab').click();
    if(one('#sculptTab')?.getAttribute('aria-pressed')==='true'){
     one('#meshTab').click();
     if(one('#sculptTab').getAttribute('aria-pressed')==='true')return;
@@ -213,17 +214,17 @@ function init(){
    if(box&&!box.hidden){box.scrollIntoView({block:'nearest',inline:'nearest'});(one('#compareBox button.selected')||one('#compareBox button'))?.focus()}
    return;
   }
-  if(tool==='generate'||tool==='rig'){closePreview();showInspector(true)}
+  if(tool==='generate'||tool==='rig'||tool==='motion'){closePreview();showInspector(true)}
   if(toolTargets[tool])proxy(one(toolTargets[tool]));
  });
  // Original tabs can still be activated through keyboard, menu or application code.
- for(const selector of ['#meshTab','#sculptTab','#rigToggle'])one(selector)?.addEventListener('click',()=>{if(preview)closePreview();showInspector(true)});
+ for(const selector of ['#meshTab','#sculptTab','#rigToggle','#bodyMotionTab'])one(selector)?.addEventListener('click',()=>{if(preview)closePreview();showInspector(true)});
  const put=(selector,value)=>{const el=one(selector);if(el&&el.textContent!==value)el.textContent=value};
  function update(){
   syncActions();
   const rig=one('#rigToggle'),compare=one('#compareBox');
   const sculpt=one('#sculptTab');
-  const real=sculpt?.getAttribute('aria-pressed')==='true'
+  const real=one('#bodyMotionTab')?.getAttribute('aria-pressed')==='true'?'motion':sculpt?.getAttribute('aria-pressed')==='true'
    ?(sculpt.dataset.sculptArea==='body'?'sculpt-body':'sculpt-face')
    :rig?.getAttribute('aria-pressed')==='true'?'rig':'generate';
   const current=preview||real;
@@ -239,7 +240,7 @@ function init(){
   if(preview){put('#futureTitle',t(futureTools[preview][0]));put('#futureDescription',t(futureTools[preview][1]))}
   put('#wbConnection',one('#connected')?.textContent||'');
   put('#wbGeometry',one('#titleplate')?.hidden?'':one('#dimensions')?.textContent||'');
-  put('#wbMode',preview?t(futureTools[preview][0]):real==='rig'?(one('#rigTabLabel')?.textContent||t('부위 · 리깅')):
+  put('#wbMode',preview?t(futureTools[preview][0]):real==='motion'?'전신 모션':real==='rig'?(one('#rigTabLabel')?.textContent||t('부위 · 리깅')):
    t(real==='sculpt-body'?'신체 조형':real==='sculpt-face'?'얼굴 조형':'메시 생성'));
  }
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(()=>{scheduled=false;update()})}}

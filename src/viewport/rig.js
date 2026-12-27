@@ -1,4 +1,7 @@
 import * as T from 'three';
+import {createHeelShoes} from './heel-shoes.js';
+import {createPocketFit} from './pocket-fit.js';
+import {createBodyContact,createArmGuard,fitHands} from './body-contact.js';
 // Decode only active morph deltas. Allocating all 735 targets on the GPU would exceed
 // the WebGL texture array limit on many devices.
 // Rebuild smooth normals in native GNM topology, not the UV-split render mesh.
@@ -66,16 +69,19 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
  });
  for(const {g,pack} of items)g.setAttribute('rigHighlight',pack.color);
  const scene=model.root.children[0],lines=new T.BufferGeometry(),dots=new T.BufferGeometry();
+ let shoes;
  const sticks=new T.LineSegments(lines,new T.LineBasicMaterial({color:0x0586b5,depthTest:false,transparent:true,depthWrite:false}));
  const pivots=new T.Points(dots,new T.PointsMaterial({size:5,color:0x054362,depthTest:false,transparent:true,depthWrite:false}));
  for(const [i,o] of [sticks,pivots].entries()){o.visible=false;o.frustumCulled=false;o.renderOrder=10+i;scene.add(o)}
  let displayBones=false;const bones=(v)=>{displayBones=v;sticks.visible=pivots.visible=v&&!solo;schedule()};
  const baseBind=m.centers.map(v=>new T.Vector3(...v)),axes=m.axes.map(v=>new T.Vector3(...v).normalize());
  let rotation,translation,selected='',solo=false;
- function solve(){
-  const local=angles.map(v=>new T.Quaternion().setFromEuler(new T.Euler(...v.map(T.MathUtils.degToRad))));
+ function solve(pose){
+  const local=pose?.rotations??angles.map(v=>new T.Quaternion().setFromEuler(new T.Euler(...v.map(T.MathUtils.degToRad))));
   const bind=baseBind.map(v=>v.clone()),direction=block(m.fittedJointIdentity);
-  for(let j=m.expressionCount;j<weights.length;j++)if(weights[j]){
+  // Corrective targets can follow the identity table without joint deltas.
+  const identityEnd=Math.min(weights.length,m.expressionCount+direction.length/(3*count));
+  for(let j=m.expressionCount;j<identityEnd;j++)if(weights[j]){
    for(let i=0;i<count;i++){
     const k=((j-m.expressionCount)*count+i)*3;
     bind[i].addScaledVector(new T.Vector3().fromArray(direction,k),weights[j]);
@@ -85,9 +91,11 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   for(let i=0;i<count;i++){
    const p=m.parents[i];
    world[i]=local[i].clone();pos[i]=p<0?bind[i].clone():bind[i].clone().sub(bind[p]);
+   if(p<0&&pose)pos[i].add(pose.offset);
    if(p>=0){world[i].premultiply(world[p]);pos[i].applyQuaternion(world[p]).add(pos[p]);edges.push(...pos[p].toArray(),...pos[i].toArray())}
    points.push(...pos[i].toArray());
   }
+  if(pose?.guard||pose?.heelCm){pose.pos=pos;pose.world=world}
   for(const [g,raw] of [[lines,edges],[dots,points]]){
    if(!g.attributes.position)g.setAttribute('position',new T.Float32BufferAttribute(raw,3));
    else {g.attributes.position.array.set(raw);g.attributes.position.needsUpdate=true}
@@ -108,10 +116,25 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
    return new T.Matrix4().makeRotationFromQuaternion(q).setPosition(off).elements;
   });
  }
- function deform(){
-  const mats=solve();
+ function deform(pose){
+  let mats=solve(pose);
+  if(pose?.guard?.(mats,pose))mats=solve(pose);
+  const correction=pose?.contact?.residual(mats)??0;
+  if(correction){
+   pose.offset.y+=correction;
+   for(const mat of mats)mat[13]+=correction;
+   translation[0][1]+=correction;
+   for(const g of [lines,dots]){
+    const pos=g.attributes.position;
+    for(let k=1;k<pos.array.length;k+=3)pos.array[k]+=correction;
+    pos.needsUpdate=true;
+   }
+  }
+  const morphing=weights.some(Boolean);
   for(const p of packs.values()){
-   const base=p.base.slice(),normal=p.norm,xyz=new Float32Array(base.length),out=new Float32Array(normal.length);
+   const base=morphing?p.base.slice():p.base,normal=p.norm;
+   const xyz=p.xyz??=new Float32Array(base.length),out=p.outputNormals??=new Float32Array(normal.length);
+   xyz.fill(0);out.fill(0);
    weights.forEach((v,i)=>{
     if(!v)return;
     const a=doc.accessors[p.targets[i].POSITION],s=a.sparse;
@@ -128,7 +151,6 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
      out[i+k]+=v*(normal[i]*b[k]+normal[i+1]*b[k+4]+normal[i+2]*b[k+8]);
     }
    }
-   p.xyz=xyz;
    for(const g of p.geoms){
     const a=g.attributes;
     a.position.array.set(xyz);a.normal.array.set(out);a.position.needsUpdate=a.normal.needsUpdate=true;
@@ -136,7 +158,55 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
    }
   }
   if(weights.some(Boolean))updateRigNormals(items,n);
+  if(pose?.heelCm&&pose.soles){
+   shoes??=createHeelShoes(scene,baseBind,packs,dom);
+   shoes.update(pose);
+  }else shoes?.hide();
   schedule();
+ }
+ // Clip quaternions are relative to the GNM template. A fitted character
+ // can have a different resting arm/leg angle. Rotate each segment in its
+ // parent's corrected frame without modifying joint lengths or saved angles.
+ function bodyPlayer(reference){
+  if(count!==64||reference.length!==count)throw Error('전신 리그가 필요합니다.');
+  const ref=reference.map(p=>new T.Vector3(...p));
+  const corrections=angles.map(()=>new T.Quaternion());
+  const segments=[[0,1],[1,2],[2,3],[3,4],[4,5],[8,9],[9,10],[10,11],[11,20],
+   [32,33],[33,34],[34,35],[35,44],[56,57],[57,58],[58,59],[60,61],[61,62],[62,63]];
+  for(const [i,j] of segments){
+   const actual=baseBind[j].clone().sub(baseBind[i]),ideal=ref[j].clone().sub(ref[i]);
+   if(actual.lengthSq()>1e-9&&ideal.lengthSq()>1e-9)
+    corrections[i].setFromUnitVectors(actual.normalize(),ideal.normalize());
+  }
+  for(const [lo,hi,parent] of [[59,59,58],[63,63,62],[5,7,4]]){
+   for(let i=lo;i<=hi;i++)corrections[i].copy(corrections[parent]);
+  }
+  fitHands(baseBind,ref,corrections,m.parents);
+  const parentInverse=corrections.map((_,i)=>m.parents[i]<0?new T.Quaternion():corrections[m.parents[i]].clone().invert());
+  const contact=createBodyContact(baseBind,ref,packs,dom);
+  const rotations=angles.map(()=>new T.Quaternion()),offset=new T.Vector3(),end=new T.Quaternion();
+  const pose={rotations,offset,contact};
+  let guard,pocket;
+  return {
+   sample(data,a,b,mix,timeRatio,travel,options){
+    const stride=3+count*4,first=a*stride,last=b*stride;
+    for(let i=0;i<count;i++){
+     const j=3+i*4;
+     const q=rotations[i].fromArray(data,first+j).slerp(end.fromArray(data,last+j),mix);
+     q.premultiply(parentInverse[i]).multiply(corrections[i]).normalize();
+    }
+    contact.apply(pose,data,a,b,mix,timeRatio,travel,options);
+    if(options?.arm==='pockets'||options?.arm==='pocketR'){
+     pocket??=createPocketFit(baseBind,packs,dom,m.parents);
+     pocket(pose,options.arm);
+    }
+    const guardArms=options?.kind==='run';
+    pose.guard=guardArms?(guard??=createArmGuard(packs,dom)):null;
+    model.motionOrigin=offset;
+    deform(pose);
+   },
+   restore(){contact.clear();model.motionOrigin=null;deform()}
+  };
  }
  function select(key='',only=false){
   selected=key;solo=only&&!!key;bones(displayBones);
@@ -180,13 +250,14 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   onPick(key,joint);
  });
  solve();
- return {parts,names,joints:joints.slice(0,count).map(x=>x.name),jointCount:joints.length,exprCount:m.expressionCount,angles,weights,select,focus,bones,deform,
+ return {parts,names,joints:joints.slice(0,count).map(x=>x.name),jointCount:joints.length,exprCount:m.expressionCount,angles,weights,select,focus,bones,deform,bodyPlayer,
   state:()=>({rotation,translation,weights}),dispose(){
-   abort.abort();select();
+   model.motionOrigin=null;abort.abort();select();
    for(const p of packs.values())for(const g of p.geoms){
     g.attributes.position.array.set(p.base);g.attributes.normal.array.set(p.norm);g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true;
     g.boundingSphere=g.boundingBox=null;
    }
+   shoes?.dispose();shoes=null;
    for(const o of [sticks,pivots]){scene.remove(o);o.geometry.dispose();o.material.dispose()}
   }};
 }

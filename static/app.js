@@ -2,6 +2,7 @@ import {initMotion,enter,cameraMotion,settingsHeader,settingsPanel,attachSetting
 import {readPhotoZip} from './photo-zip.js';
 import {installGuide} from './photo-guide.js';
 import {rigDesk} from './rig-ui.js';
+import {motionDesk} from './body-motion.js';
 import {sculptDesk} from './sculpt-ui.js';
 import {assign,assignPortrait,dirs,faceDirs,drawSet,drawPortrait} from './combined.js';
 import {installReview} from './inspector.js';
@@ -371,7 +372,7 @@ function resultLabel(r,base){
 }
 // Only a committed scene can supply a delivery or review target. OBJ and
 // review operate on the saved result, never its base or a local rig pose.
-function displayed(){return !busy&&!desk.loading&&!sculpt.active&&item?.status==='done'?item:null}
+function displayed(){return !busy&&!desk.loading&&!sculpt.active&&!bodyMotion.active&&item?.status==='done'?item:null}
 function reviewTarget(){return selected==='model'&&!desk.posed?displayed():null}
 function canExport(ext){
  if(!displayed())return false;
@@ -379,14 +380,17 @@ function canExport(ext){
  return (desk.motion?!savingLook:!desk.posed)&&(ext==='glb'||(ext==='obj'&&selected==='model'));
 }
 function syncActions(){
+ const whole=item?.status==='done'&&item.mode==='body'&&selected==='model';
+ $('#bodyMotionTab').disabled=!whole||!!busy||sculpt.saving||savingLook||checkingZip||(!bodyMotion.active&&desk.loading);
+ $('#bodyMotionTab').title=whole?'전신 모션':'전신 결과 메시에서 사용할 수 있습니다.';
  $('#sculptTab').dataset.meshMode=item?.mode||'';
  $('#sculptTab').dataset.sculptArea=sculpt.active?sculpt.area:'';
- $('#sculptTab').disabled=sculpt.saving||(!sculpt.active&&(!displayed()||selected!=='model'||savingLook||checkingZip));
+ $('#sculptTab').disabled=sculpt.saving||(!bodyMotion.active&&!sculpt.active&&(!displayed()||selected!=='model'||savingLook||checkingZip));
  $('#sculptTab').title=t(selected==='base'?'결과 메시로 전환한 뒤 조형하세요.':!item?'완성된 모델을 열면 조형할 수 있습니다.':'형태 조절');
  $('#meshTab').disabled=$('#past').disabled=sculpt.saving;
- $('#reviewOpen').disabled=sculpt.active;
+ $('#reviewOpen').disabled=sculpt.active||bodyMotion.active;
  if(sculpt.active)$('#rigToggle').disabled=sculpt.saving;
- $('#compareBox').hidden=sculpt.active||!item?.compare;
+ $('#compareBox').hidden=sculpt.active||bodyMotion.active||!item?.compare;
  $('#save').disabled=!displayed();
  $('#rigSave').disabled=savingLook||!displayed()||!desk.attached;
  for(const b of all('[data-export]'))b.disabled=!canExport(b.dataset.export);
@@ -421,7 +425,7 @@ function artState(){
 }
 function resetView(){viewer?.home();activate('[data-view]','view','three')}
 function clearResult(){
- ++token;item=null;selected='model';sculpt.close();desk.close();artState();note('');
+ ++token;item=null;selected='model';bodyMotion.close();sculpt.close();desk.close();artState();note('');
 }
 function dirty(){
  legacyFace=false;clearResult();inputs();
@@ -451,7 +455,7 @@ async function show(record,which='model',preserve=false){
   desk.enable(!busy);if(!preserve)activate('[data-view]','view','three');note('');
   if(/^[a-f0-9]{32}$/.test(record.id)){
    req('rig-state/'+record.id+'/'+which).then(r=>r.json()).then(res=>{
-    if(!valid()||item!==record||selected!==which||sculpt.active||!res?.state)return;
+    if(!valid()||item!==record||selected!==which||sculpt.active||bodyMotion.active||!res?.state)return;
     return desk.open('rig/'+record.id+'/'+which+'/',{showPanel:false,saved:res.state});
    }).catch(()=>{});
   }
@@ -968,6 +972,7 @@ on('save',()=>menu(!!displayed()&&$('#downloads').hidden));
 document.addEventListener('click',e=>{if(!e.target.closest('#save,#downloads'))menu(false)});
 document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]'))return;if(e.key==='Escape'){if(!$('#shadowPanel').hidden){shadowPanel(false);$('#shadowOptions').focus();return}if(!$('#downloads').hidden)menu(false);else if(focused)$('#expand').click()}if(!e.target.matches('input,textarea,select')&&e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey)resetView()});
 const desk=rigDesk({req,viewport,safe,onChange:()=>{++token;syncActions()},onFailure:clearResult});
+const bodyMotion=motionDesk({req,desk,viewport,refresh:()=>{syncActions();reviewTools?.update()}});
 const sculpt=sculptDesk({
  req,viewport,icon,
  onFrame:()=>activate('[data-view]','view','front'),
@@ -991,9 +996,17 @@ on('sculptTab',async()=>{
  ++token;desk.close();desk.enable(true);await sculpt.open(target,area);
 });
 $('#workTabs').addEventListener('click',e=>{
- if(sculpt.active&&e.target.closest('#meshTab,#rigToggle')&&!sculpt.leave())e.stopImmediatePropagation();
+ if(sculpt.active&&e.target.closest('#meshTab,#rigToggle,#bodyMotionTab')&&!sculpt.leave())e.stopImmediatePropagation();
+ if(bodyMotion.active&&e.target.closest('#meshTab,#rigToggle,#sculptTab'))bodyMotion.close();
 },true);
 const rigURL=()=>'rig/'+item.id+'/'+selected+'/';
+async function openMotions(){
+ if(!displayed()||selected!=='model'||item.mode!=='body'||savingLook)return;
+ ++token;
+ activate('[data-view]','view','three');
+ await bodyMotion.open(rigURL());
+}
+on('bodyMotionTab',openMotions);
 on('rigToggle',()=>{if(displayed())return desk.open(rigURL())});
 on('rigSave',()=>{if(desk.attached&&canExport('rig'))$('[data-export=rig]').click()});
 function exportDialog(result,label,reveal){

@@ -5,6 +5,7 @@
 <script src="/static/theme.js"></script>
 <title>TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D 메시 작업실</title>
 <link rel="stylesheet" href="/static/fonts.css"><link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/motion-panel.css">
 <link rel="stylesheet" href="/static/review.css"><link rel="stylesheet" href="/static/photo-guide.css"><link rel="stylesheet" href="/static/workbench.css"><link rel="stylesheet" href="/static/sculpt.css"><link rel="stylesheet" href="/static/photo-hull.css"><script type="module" src="/static/app.js"></script><script type="module" src="/static/workbench.js"></script></head>
 <body>
 <header class="topbar">
@@ -80,6 +81,7 @@
   <button type="button" class="wb-tool" data-wb-tool="sculpt-body" aria-label="전신 조형" title="전신 조형" aria-pressed="false"><i data-i="PersonStanding" aria-hidden="true"></i></button>
   <button type="button" class="wb-tool" data-wb-tool="hair" aria-label="헤어 · 미리보기" title="헤어 · 미리보기" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 19V10a6.5 6.5 0 0 1 13 0v9M5.5 13c5-.8 8-3 9-7M14.5 6c.3 3.2 1.8 5.1 4 6.6M9 20c1 .8 2 1 3 1s2-.2 3-1"/></svg><span class="wb-future-dot" aria-hidden="true"></span></button>
   <span class="wb-rail-divider"></span>
+  <button type="button" class="wb-tool" data-wb-tool="motion" aria-label="모션" title="전신 모션" aria-pressed="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="15" cy="4" r="2"/><path d="m5 10 4-3 4 1 3 4 4-1M13 8l-3 6 5 2 1 5M10 14l-3 4H3"/></svg></button>
   <button type="button" class="wb-tool" data-wb-tool="rig" aria-label="포즈 · 표정" title="포즈 · 표정" aria-pressed="false"><i data-i="Waypoints" aria-hidden="true"></i></button>
   <button type="button" class="wb-tool" data-wb-tool="compare" aria-label="모델 비교" title="모델 비교"><i data-i="FlipHorizontal2" aria-hidden="true"></i></button>
   <button type="button" class="wb-tool" data-wb-tool="review" aria-label="AI 편집" title="AI 편집"><i data-i="Sparkles" aria-hidden="true"></i></button>
@@ -101,7 +103,9 @@
  <button id="meshTab" aria-pressed="true"><i data-i="Box"></i>메시 생성</button>
  <button id="sculptTab" aria-pressed="false" aria-controls="sculptPane" disabled><i data-i="SlidersHorizontal"></i>조형</button>
  <button id="rigToggle" aria-pressed="false" disabled><i data-i="PersonStanding"></i><span id="rigTabLabel">부위 · 리깅</span></button>
+ <button id="bodyMotionTab" aria-pressed="false" aria-controls="bodyMotionPane" disabled><i data-i="Play"></i>모션</button>
 </div>
+<section id="bodyMotionPane" aria-labelledby="bodyMotionTab" hidden></section>
 <section id="sculptPane" aria-labelledby="sculptTab" hidden></section>
 <section id="rigPane" hidden>
  <div class="between"><h1>부위 선택</h1><button class="quiet" id="rigReset"><i data-i="RotateCcw"></i>전체 초기화</button></div>

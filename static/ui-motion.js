@@ -90,7 +90,7 @@ export function initMotion(){
    if(el===body){
     const next=body.dataset.wbTool||'generate',visible=body.classList.contains('wb-inspector-open');
     if(next!==tool||(!opened&&visible&&window.innerWidth<=920)){
-     const pane=next==='generate'?inspector.querySelector('.fields'):by(next==='rig'?'rigPane':'futurePane');
+     const pane=next==='generate'?inspector.querySelector('.fields'):by(next==='rig'?'rigPane':next==='motion'?'bodyMotionPane':'futurePane');
      enter(pane,next);
     }
     tool=next;opened=visible;continue;

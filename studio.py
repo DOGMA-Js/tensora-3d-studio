@@ -636,6 +636,25 @@ class Handler(BaseHTTPRequestHandler):
         if u=='/api/expression-motion':
             from engine.expression_motion import preview
             return self.reply(200,preview())
+        motion=re.fullmatch(r'/api/body-motion/(catalog|rw[0-9]{3})',u)
+        if motion:
+            if 'X-GNM-Client' in self.headers or len(self.headers.get_all('X-Studio-Key',[]))!=1:
+                return self.error(403)
+            library=BASE/'presets'/'body-motion'
+            listing=library/'catalog.json'
+            if not pipe.plain_local(listing) or not 0<listing.stat().st_size<=1024*1024:
+                return self.error(404)
+            catalog=listing.read_bytes()
+            if motion[1]=='catalog':
+                return self.reply(200,catalog)
+            digest=json.loads(catalog)['hashes'].get(motion[1])
+            source=library/(motion[1]+'.bin')
+            if not digest or not pipe.plain_local(source) or not 0<source.stat().st_size<=16*1024*1024:
+                return self.error(404)
+            data=source.read_bytes()
+            if hashlib.sha256(data).hexdigest()!=digest:
+                return self.error(409,'모션 파일이 바뀌었습니다. 설치 파일을 확인해 주세요.')
+            return self.reply(200,data,'application/octet-stream')
         if u=='/api/expressions':
             source=BASE/'presets'/'expressions.json'
             if not pipe.plain_local(source) or source.stat().st_size>131072:return self.error(404)
@@ -758,6 +777,8 @@ def build_id():
     inputs=list(BASE.glob("*.py"))+[BASE/"presets"/name for name in ("expressions.json","demo-motion.json")]
     inputs.extend(sorted((BASE/'presets'/'limbs').glob('*.npz')))
     inputs.extend(sorted((BASE/'presets'/'skin').glob('*.png')))
+    # The motion catalog includes a digest for every clip.
+    inputs.append(BASE/'presets'/'body-motion'/'catalog.json')
     inputs.extend((BASE/'index.html',BASE/'docs/landing.css',BASE/'docs/landing.js'))
     for root,extensions in (("static",(".js",".css",".html")),("engine",(".py",)),("integrations",(".py",".shader",".cs",".md"))):
         inputs.extend(p for p in (BASE/root).rglob("*") if p.suffix in extensions)
