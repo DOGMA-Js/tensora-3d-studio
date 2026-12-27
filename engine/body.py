@@ -445,10 +445,26 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         if multi is not None:multi.info['chestShape']=shape_report
     if multi is not None and multi.head is not None:
         # The original full-body fit remains the camera calibration. The
-        # transferred surface is used by OBJ, GLB, skeleton and morph export.
-        v,shape=multi.head.shape(model,v)
+        # fitted body surface is used by OBJ, GLB, skeleton and morph export.
+        from body_posture import observe, correct, manual_pose
+        head = multi.head
+        if not hasattr(head, '_posture'):
+            head._posture = (observe(model, v, multi.photos)
+                             if head.automatic and head.percent else
+                             dict(applied=False, shiftMm=0., reason='disabled'))
+        v,shape=head.shape(model,v)
+        # Align only colliding arches before the optional global pitch.
+        from oral_alignment import align
+        v,shape['dentalAlignment']=align(v,model.template,model.groups,tri)
+        # The local photo solve and its UV cameras stay in the original
+        # body frame. Correct the global pose only after those are frozen.
+        v,shape['bodyPosture'] = correct(model,v,head,head._posture)
+        v,manual = manual_pose(model, v, head.mapping,
+                               getattr(head, 'head_pitch', 0), getattr(head, 'head_offset', 0))
+        shape['manualPosture'] = manual
         multi.info['portraitShape']=shape
-        if multi.head.percent or multi.head.detail:n=normals(v,tri)
+        if head.percent or head.detail or manual['applied'] or shape['dentalAlignment']['applied']:
+            n=normals(v,tri)
     if multi is not None:
         detailed=multi.refine_limbs(model,points,v)
         if detailed is not v:
@@ -530,6 +546,21 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
     doc = dict(asset={"version":"2.0","generator":"TENSORA 3D Studio by CHIEFLEE"},scene=0,
                scenes=[dict(nodes=[0])],nodes=[dict(mesh=0,name="Body")],
                meshes=[dict(primitives=[])],materials=[],buffers=[],bufferViews=[],accessors=[])
+    if multi is not None and multi.head is not None:
+        skull = shape.get('bodySkull', {})
+        if skull.get('applied') and skull.get('method') == 'shared-native-portrait':
+            # The manual pitch is applied after registration. The posture
+            # translation is recovered from the final skin's centroid at rig time.
+            angle = np.deg2rad(manual['pitchDeg'])
+            cosine, sine = np.cos(angle), np.sin(angle)
+            pitch = np.array([[1., 0., 0.], [0., cosine, sine], [0., -sine, cosine]])
+            rotation = np.asarray(skull['rotation']) @ pitch
+            doc['extras'] = dict(studioPortraitFrame=dict(
+                scale=skull['scale'], rotation=rotation.tolist(),
+                center=skull['portraitCenter']))
+        else:
+            # Preserve the mode on neutral or unregistered portraits as well.
+            doc['extras'] = dict(studioCombined=True)
     data = bytearray()
     def view(block):
         i = len(doc["bufferViews"])
@@ -547,6 +578,16 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         return len(doc["accessors"])-1
     attributes = dict(POSITION=attrib(pos,"VEC3",limits=True),NORMAL=attrib(norm,"VEC3"),
                       TEXCOORD_0=attrib(uv,"VEC2"))
+    if multi is not None and multi.head is not None:
+        side_y = getattr(multi.head, 'profile_luma', None)
+        if side_y is not None and np.any(side_y):
+            # gl_faces and tri have identical triangle order, even after UV
+            # and ear vertex splits. Map the native offsets to each copy.
+            offsets = np.zeros(len(v), dtype='f')
+            offsets[multi.head.mapping] = side_y
+            packed = np.zeros(len(pos), dtype='f')
+            packed[gl_faces.ravel()] = offsets[tri.ravel()]
+            attributes['_GNM_SIDE_Y'] = attrib(packed, 'SCALAR')
     doc["images"] = [dict(bufferView=view(png),mimeType="image/png")]
     doc["textures"] = [dict(source=0)]
     zones = np.zeros(len(tri),dtype=int)
@@ -561,7 +602,10 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         if name=="Corneal surface":
             # GNM includes a closed outer shell over the pupil and iris.
             material["alphaMode"] = "BLEND"
-            surface.update(baseColorFactor=[.95,.98,1.,.07],roughnessFactor=.14)
+            if multi is not None and multi.head is not None:
+                surface.update(baseColorFactor=[0.,0.,0.,.04],roughnessFactor=.06)
+            else:
+                surface.update(baseColorFactor=[.95,.98,1.,.07],roughnessFactor=.14)
         else:
             surface["baseColorTexture"] = dict(index=0)
         doc["materials"].append(material)
@@ -583,9 +627,29 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
     if multi is not None:
         stats['note']=multi.note()
         if multi.head is not None:
-            stats['note']+=f" 얼굴 형상 {multi.head.percent}%."
+            # Keep the user's slider setting distinct from the actually safe displacement.
+            skull = multi.info.get('portraitShape', {}).get('bodySkull', {})
+            fraction = skull.get('appliedFraction', 1.)
+            if multi.head.percent and not skull.get('applied', True):
+                stats['note'] += " 표면 보호를 위해 기존 전신의 얼굴 형상을 유지했습니다."
+            elif multi.head.percent and fraction < 1.:
+                stats['note'] += f" 얼굴 형상 {multi.head.percent}% 요청 중 {fraction:.0%}만 반영했습니다."
+            else:
+                stats['note'] += f" 전신 두상 보정 {multi.head.percent}%."
+            pose = multi.info.get('portraitShape', {}).get('bodyPosture', {})
+            if pose.get('applied'):
+                stats['note'] += f" 전신 양측면을 기준으로 머리 위치를 뒤로 {-pose['shiftMm']:.1f}mm 조정했습니다."
+            elif not manual['applied']:
+                stats['note'] += " 전신의 목 자세를 유지했습니다."
+            if manual['applied']:
+                stats['note'] += f" 머리 숙임 {manual['pitchDeg']:+g}°, 추가 앞뒤 이동 {manual['offsetMm']:+g}mm."
+                if manual['fraction'] < 1.:
+                    stats['note'] += f" 목 표면 보호를 위해 요청량의 {manual['fraction']:.1%}만 적용했습니다."
+            elif manual.get('reason') == 'posture-surface-guard':
+                stats['note'] += " 목 표면 보호를 위해 수동 조정을 적용하지 않았습니다."
             if multi.head.detail:
-                done=sum(r['applied'] for r in multi.head.ear_reports.values())
+                ear_report = multi.info.get('portraitShape', {}).get('ears', multi.head.ear_reports)
+                done = sum(bool(r.get('applied')) for r in ear_report.values())
                 stats['note']+=(" 귀 측면 텍스처 적용. 윤곽 검출이 어려운 귀는 기본 굴곡을 유지했습니다."
                                 if done<2 else " 귀는 양쪽 측면 사진으로 정밀 보정했습니다.")
         if multi.skin_fill:

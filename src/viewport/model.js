@@ -65,7 +65,7 @@ export async function decode(buffer,mode,anisotropy=1,reference=null) {
     root.updateMatrixWorld(true);
     bakeAmbient(items.filter(i=>!i.cornea),body);
     for(const item of items) {
-      prepare(item,rotation,anisotropy);
+      prepare(item,rotation,anisotropy,body);
       display(item,'clay');
     }
     return model;

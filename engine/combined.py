@@ -12,6 +12,9 @@ def progress(p,label):
     print("PROGRESS",p,label,file=sys.__stdout__,flush=True)
 
 def portrait(job, *, standalone=False):
+    if not standalone:
+        from body_portrait import portrait as combined_portrait
+        return combined_portrait(job)
     folder=job if standalone else job/'head'
     if folder.is_symlink() or (not standalone and folder.resolve().parent!=job):
         raise face.InputError("얼굴 사진 저장 경로를 확인해 주세요.")

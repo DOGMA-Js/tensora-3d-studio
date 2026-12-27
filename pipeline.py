@@ -372,7 +372,7 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
-                               'profileSide','settings','chest','skinFill','auto','photoPreset','skinGradient',
+                               'profileSide','headPitch','headOffset','settings','chest','skinFill','auto','photoPreset','skinGradient',
                                'handTexture','footTexture','limbShape') if k in record}
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
@@ -419,8 +419,17 @@ def load_reused_png(job_id, slot_name):
     except (OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError, OverflowError, UnidentifiedImageError) as e:
         raise InputError("기존 작업 사진을 읽을 수 없습니다. 사진을 다시 선택해 주세요.") from e
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,photo_preset=0,skin_gradient=0):
+def check_head_controls(mode, head_pitch, head_offset):
+    if type(head_pitch) is not int or not -6 <= head_pitch <= 8:
+        raise InputError('고개 각도는 -6~+8도 사이의 정수로 설정해 주세요.')
+    if type(head_offset) is not int or not -15 <= head_offset <= 15:
+        raise InputError('머리 앞뒤 위치는 -15~+15mm 사이의 정수로 설정해 주세요.')
+    if mode != 'combined' and (head_pitch or head_offset):
+        raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
+
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0):
     global active
+    check_head_controls(mode,head_pitch,head_offset)
     reuse_slots = dict(reuse_slots) if reuse_slots else {}
     if reuse_slots:
         if not isinstance(reuse_job, str) or (reuse_job not in ("face", "body") and not VALID_ID.fullmatch(reuse_job)):
@@ -536,6 +545,7 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
         if combined or portrait:
             options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side)
             if portrait:r['portrait']=True
+            if combined:options.update(headPitch=head_pitch,headOffset=head_offset)
             options['photoPreset']=photo_preset
             options['skinGradient']=skin_gradient
             r.update(options)

@@ -14,13 +14,17 @@ def ramp(x, lo, hi):
     return a*a*(3-2*a)
 
 
-def oral_strip(template, groups, src, pixels, strip):
+def oral_strip(template, groups, src, pixels, strip, tri=None):
     """Keep hidden oral surfaces out of the photograph of the closed lips.
 
     The 512 x 192 BGR patch grades from gums to enamel along X so mixed
     triangles interpolate across the gum line. Y is depth in the neutral
     dental arch, independent of the camera and the animated jaw.
     """
+    if tri is not None:
+        if __package__: from .dental_shading import fill
+        else: from dental_shading import fill
+        return fill(template, groups, tri, src, pixels, strip)
     teeth, gums, tongue = (groups[k] for k in ("teeth", "gums", "tongue"))
     front = template[teeth, 2].max()
     depth = (front - template[src, 2]) / max(np.ptp(template[teeth, 2]), 1e-6)
@@ -556,8 +560,13 @@ class BodyViews:
         extent = np.array(texture.shape[1::-1])
         oral = (model.groups['teeth'] | model.groups['gums'] | model.groups['tongue'])[src]
         coords = packed_uv * extent - origin
-        oral_strip(model.template, model.groups, src, coords, texture[SIZE+32:SIZE+224, 512:1024])
+        oral_strip(model.template, model.groups, src, coords, texture[SIZE+32:SIZE+224, 512:1024], tri if self.head is not None else None)
         packed_uv[oral] = (coords[oral] + origin) / extent
+        if __package__: from .oral_atlas import paint
+        else: from oral_atlas import paint
+        if self.head is not None and 'mouth_sock' in model.groups:
+            paint(texture, packed_uv[remap.reshape(tri.shape)]*extent-.5,
+                  model.groups['mouth_sock'][tri].any(1))
         ok,encoded=cv2.imencode('.png',texture,[cv2.IMWRITE_PNG_COMPRESSION,3])
         if not ok:raise RuntimeError('texture encoding failed')
         self.cache=(src,packed_uv,remap.reshape(tri.shape),encoded.tobytes())

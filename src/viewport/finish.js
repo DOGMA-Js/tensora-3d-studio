@@ -2,6 +2,10 @@ import * as T from 'three';
 
 const vertex = `
   attribute float rigHighlight;
+  #ifdef PROFILE_LIGHT
+    attribute float _gnm_side_y;
+    varying float restoreFront;
+  #endif
   varying float selectedPart;
   attribute vec4 ambientField;
   attribute vec3 pigment;
@@ -13,6 +17,11 @@ const vertex = `
   uniform mat3 worldToView;
   void main(){
     n = normalMatrix * normal;
+    #ifdef PROFILE_LIGHT
+      // Use the head rotation, independent of zoom, viewport size and scale.
+      float sideView = smoothstep(.12,.96,abs(worldToView[0].z));
+      restoreFront = (1.-sideView)*_gnm_side_y;
+    #endif
     field = vec4(ambientField.x, worldToView * ambientField.yzw);
     selectedPart=rigHighlight;
     tint = pigment;
@@ -29,6 +38,9 @@ const fragment = `
   uniform vec3 lightTail;
   varying vec2 texcoord;
   varying vec4 field;
+  #ifdef PROFILE_LIGHT
+    varying float restoreFront;
+  #endif
   varying float selectedPart;
   uniform sampler2D photo;
   uniform float photographic;
@@ -61,6 +73,13 @@ const fragment = `
     vec3 pigmentColor = tint;
     #ifdef WITH_TEXTURE
       vec4 px = texture2D(photo,texcoord);
+      #ifdef PROFILE_LIGHT
+        if (abs(restoreFront) > .000001) {
+          vec4 encoded = sRGBTransferOETF(px);
+          encoded.rgb = clamp(encoded.rgb-vec3(restoreFront),0.,1.);
+          px = sRGBTransferEOTF(encoded);
+        }
+      #endif
       pigmentColor *= px.rgb;
     #endif
     vec3 materialColor = mix(stone, vec3(1.),photographic) * pigmentColor;
@@ -104,6 +123,7 @@ const corneaVertex = `
   }
 `;
 const corneaFragment = `
+  uniform float shadowRelief;
   varying vec3 n;
   void main(){
     vec3 N=normalize(n);
@@ -112,6 +132,7 @@ const corneaFragment = `
     float strip = pow(max(dot(d,normalize(vec3(.93,.41,.37))),0.),248.);
     float edge = pow(1.-max(N.z,0.),4.);
     gl_FragColor = vec4(.92,.96,1., .024 + .13*edge + .75*panel + .29*strip);
+    gl_FragColor.a *= 1.-smoothstep(.53,1.,shadowRelief);
     #include <colorspace_fragment>
   }
 `;
@@ -122,10 +143,11 @@ export function describe(mesh) {
   return {mesh,original,label,cornea:/cornea|eye_exterior|clear.?lens/.test(label),
     eye:/iris|eye|sclera|pupil/.test(label),oral:/tongue|mouth|gums/.test(label)};
 }
-export function prepare(item,rotation,anisotropy) {
+export function prepare(item,rotation,anisotropy,body) {
   const {mesh,original,label,eye,oral,cornea} = item;
   if(cornea){
     item.clay=item.texture=new T.ShaderMaterial({transparent:true,depthWrite:false,
+      uniforms:{shadowRelief:{value:0}},
       vertexShader:corneaVertex,fragmentShader:corneaFragment});
     return;
   }
@@ -166,6 +188,11 @@ export function prepare(item,rotation,anisotropy) {
   const textureEyes = eye && map && !separateEyes && !label.includes('inner eye');
   const make=(texture)=>{
     const usePhoto = texture || textureEyes;
+    const defines = usePhoto && map ? {WITH_TEXTURE:1} : {};
+    const sideY = geom.getAttribute('_gnm_side_y');
+    if(body && texture && map && !eye && !oral && sideY?.itemSize===1 && sideY.count===num) {
+      defines.PROFILE_LIGHT=1;
+    }
     return new T.ShaderMaterial({
       uniforms:{
         worldToView:{value:rotation}, photographic:{value:usePhoto?1:0},
@@ -174,7 +201,7 @@ export function prepare(item,rotation,anisotropy) {
         photo:{value:usePhoto && map?map:null},eye:{value:eye?.45:0},
         stone:{value:new T.Color(0xf7ede0)}
       },
-      defines:usePhoto && map ? {WITH_TEXTURE:1} : {},
+      defines,
       side:T.DoubleSide,vertexShader:vertex,fragmentShader:fragment,
       polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1
     });
@@ -185,6 +212,13 @@ export function prepare(item,rotation,anisotropy) {
   geom.setAttribute('pigment',new T.BufferAttribute(item.clayColor.slice(),3));
   item.isPhoto=false;
 }
+export function setRelief(items, mode, value, body) {
+  const photoEyes = body && mode==='texture' && items.some(i=>i.eye && !i.cornea && i.original.map);
+  for (const item of items) {
+    item.texture.uniforms.shadowRelief.value = item.cornea && !photoEyes ? 0 : value;
+  }
+}
+
 export function display(item, mode) {
   const {mesh,cornea}=item;
   mesh.material=mode==='texture'?item.texture:item.clay;

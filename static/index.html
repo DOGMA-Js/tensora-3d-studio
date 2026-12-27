@@ -181,6 +181,25 @@
   <p id="chestHint">정면과 옆면에서 보이는 가슴의 폭과 깊이, 중앙과 아래쪽 곡선을 반영합니다. 가려진 부분은 추정하며 단서가 부족하면 기본 형태를 유지합니다.</p>
   <p id="chestStatus" hidden></p>
  </section>
+ <section id="headOptions" hidden aria-labelledby="headTitle">
+  <div class="between">
+   <h2 id="headTitle">머리 위치와 각도</h2>
+   <button class="quiet" id="headReset" type="button" aria-label="머리 위치와 각도 초기화" disabled><i data-i="RotateCcw"></i>초기화</button>
+  </div>
+  <div class="between headLabel"><label for="headOffset">추가 앞뒤 위치</label><output id="headOffsetValue" for="headOffset">0 mm</output></div>
+  <div class="headAxis">
+   <span>뒤로</span>
+   <input id="headOffset" type="range" min="-15" max="15" step="1" value="0" aria-describedby="headHint" disabled>
+   <span>앞으로</span>
+  </div>
+  <div class="between headLabel"><label for="headPitch">숙임 각도</label><output id="headPitchValue" for="headPitch">0°</output></div>
+  <div class="headAxis">
+   <span>들기</span>
+   <input id="headPitch" type="range" min="-6" max="8" step="1" value="0" aria-describedby="headHint" disabled>
+   <span>숙이기</span>
+  </div>
+  <p id="headHint">다음 메시 생성 시 적용됩니다. 자동 보정을 켜면 보정된 자세에 이 값을 더합니다.</p>
+ </section>
  <section id="identityOptions" hidden aria-labelledby="identityTitle">
   <div class="between"><h2 id="identityTitle"><label for="identityRange">얼굴 형상 반영률</label></h2><output id="identityValue" for="identityRange">100%</output></div>
   <input id="identityRange" type="range" min="0" max="100" step="1" value="100" aria-describedby="identityHint identityTiming">
@@ -202,7 +221,7 @@
   </div>
   <p id="identityTiming">변경한 설정은 메시를 새로 생성할 때 적용됩니다.</p>
  </section>
- 
+
 </div>
 <div class="execute">
  <div class="autoBlock" id="skinOption" hidden>

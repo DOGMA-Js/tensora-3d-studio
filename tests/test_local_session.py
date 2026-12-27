@@ -210,6 +210,32 @@ class LocalHTTPTests(unittest.TestCase):
         return {'Origin':self.server.origin,'Cookie':self.cookie,
                 'X-Studio-Key':self.key}
 
+    def test_combined_head_controls_are_scoped_and_bounded(self):
+        self.login()
+        path='/api/jobs'
+        data=b'Z'*12
+        headers={**self.auth_headers(),'Content-Type':'application/octet-stream',
+                 'X-Studio-Mode':'combined','X-Studio-Views':','.join(['1']*11),
+                 'X-Front-Size':'1','X-Studio-Ears':'1','X-Studio-Identity':'100',
+                 'X-Studio-Head-Pitch':'4','X-Studio-Head-Offset':'-6'}
+        with mock.patch.object(pipe,'create',return_value={'ok':True}) as create:
+            for name,bad in [('X-Studio-Head-Pitch','-7'),('X-Studio-Head-Pitch','9'),
+                             ('X-Studio-Head-Offset','16'),('X-Studio-Head-Offset','-16'),
+                             ('X-Studio-Head-Offset','0.5'),('X-Studio-Head-Pitch','1.0')]:
+                self.assertEqual(self.request('POST',path,data,{**headers,name:bad})[0],400)
+            portrait={**headers,'X-Studio-Mode':'portrait','X-Studio-Views':'1,1,1'}
+            self.assertEqual(self.request('POST',path,data[:4],portrait)[0],400)
+            self.assertEqual(self.request('POST',path,data,{**headers,'X-Studio-Key':'expired'})[0],403)
+            self.assertEqual(self.request('POST',path,data,{**headers,'Origin':'https://example.invalid'})[0],403)
+            create.assert_not_called()
+            self.assertEqual(self.request('POST',path,data,headers)[0],202)
+            self.assertEqual(create.call_args.kwargs['head_pitch'],4)
+            self.assertEqual(create.call_args.kwargs['head_offset'],-6)
+            del portrait['X-Studio-Head-Pitch'],portrait['X-Studio-Head-Offset']
+            self.assertEqual(self.request('POST',path,data[:4],portrait)[0],202)
+            self.assertEqual(create.call_args.kwargs['head_pitch'],0)
+            self.assertEqual(create.call_args.kwargs['head_offset'],0)
+
     def test_head_prompt_requires_session_and_serves_only_packaged_text(self):
         route='/api/head-prompt.md'
         self.assertEqual(self.request('GET',route)[0],403)

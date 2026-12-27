@@ -11,6 +11,13 @@ function describe(r){
 export function installReview({req,modal,closeModal,toast,createViewport,current,reviewTarget,epoch,busy,showRevision}){
  const auto=$('#autoCheck'),launch=$('#reviewOpen'),alert=$('#reviewAlert'),info=$('#autoInfo');
  const identity=$('#identityRange'),ear=$('#earCheck'),profile=$('#profileSide'),chest=$('#chestRange');
+ const pitch=$('#headPitch'),offset=$('#headOffset');
+ function headValue(input,unit,negative,positive){
+   const value=input.valueAsNumber;
+   $('#'+input.id+'Value').textContent=(value>0?'+':'')+value+unit;
+   const direction=value?window.GNM_LANG.t(value<0?negative:positive)+' ':'';
+   input.setAttribute('aria-valuetext',direction+Math.abs(value)+unit);
+ }
  let state={pending:[],active:null,serial:0},last='',locked=false,spinning=false,serial=0,first=true;
  const ask=async(action,data)=>(await req('review/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();
  const read=async suffix=>(await req('review/'+suffix)).json();
@@ -25,6 +32,10 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    $('#chestValue').textContent=chestPercent;
    chest.setAttribute('aria-valuetext',chestPercent);
    const bodyResult=ready(r)&&r.combined;
+   headValue(pitch,'°','들기','숙이기');
+   headValue(offset,' mm','뒤로','앞으로');
+   $('#headReset').disabled=busy()||$('#headOptions').hidden||(!pitch.valueAsNumber&&!offset.valueAsNumber);
+   const headChanged=bodyResult&&((r.headPitch??0)!==pitch.valueAsNumber||(r.headOffset??0)!==offset.valueAsNumber);
    const chestChanged=bodyResult&&(r.chest??0)!==chest.valueAsNumber;
    const chestStatus=$('#chestStatus');
    const skipped=bodyResult&&r.stats?.chestApplied===false;
@@ -58,11 +69,12 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    auto.disabled=busy();info.firstChild.nodeValue=R(r?.autoReport?'result':'criteria');
    info.classList.toggle('hasMetrics',!!r?.autoReport);
    $('#create span').textContent=ready(r)&&((r.auto!==undefined&&Boolean(r.auto)!==auto.checked)||
-      (r.mode==='body'&&Boolean(r.skinFill)!==$('#skinCheck').checked)||shapeChanged||chestChanged)?R('redo'):!$('#combined').hidden?R('both'):!$('#faceLegacy').hidden?R('four'):R('build');
+      (r.mode==='body'&&Boolean(r.skinFill)!==$('#skinCheck').checked)||shapeChanged||chestChanged||headChanged)?R('redo'):!$('#combined').hidden?R('both'):!$('#faceLegacy').hidden?R('four'):R('build');
  }
  auto.onchange=update;
  $('#skinCheck').onchange=update;
  chest.oninput=chest.onchange=update;
+ pitch.oninput=pitch.onchange=offset.oninput=offset.onchange=update;
  identity.oninput=identity.onchange=ear.onchange=profile.onchange=update;
  function metricName(label){
    const names={

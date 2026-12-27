@@ -399,3 +399,11 @@ input[type=range]::-moz-range-thumb{background:var(--gold);border:2px solid var(
 #downloads{width:min(276px,calc(100% - 34px));max-height:calc(100% - 95px);overflow-y:auto}
 #downloads button{height:auto;min-height:59px;padding:8px 10px}
 #downloads #lookKit{border-top:1px solid var(--rim-color,#80808038);border-radius:0 0 8px 8px}
+
+#headOptions{grid-column:1/-1;min-width:0;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
+#headOptions .headLabel{margin-top:10px;font-size:13px;font-weight:580}
+#headReset{min-height:24px;flex-shrink:0}
+.headAxis{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--sub)}
+.headAxis input{margin:0;min-width:0;flex:1;height:24px}
+#headOptions output{color:var(--hi);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+#headOptions :disabled{cursor:default;opacity:.65}

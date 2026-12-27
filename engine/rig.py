@@ -140,6 +140,91 @@ def skeleton(pack,ref,vertices,mode):
     if 'pose_correctives_regressor' in ref:meta['poseCorrectives']=pack.block(ref['pose_correctives_regressor'].astype('<f4'))
     return meta,skin,rotations
 
+def replace_image(pack,index,png):
+    img=pack.doc['images'][index]
+    buf=pack.doc['bufferViews'][img['bufferView']]
+    start=buf.get('byteOffset',0);end=start+buf['byteLength']
+    require(img.get('mimeType')=='image/png' and start>=0 and end<=len(pack.data))
+    require(png.startswith(b'\x89PNG\r\n\x1a\n') and len(png)<=80*1024**2)
+    difference=len(png)-buf['byteLength']
+    pad=(-difference)%4
+    pack.data[start:end]=png+bytes(pad)
+    buf['byteLength']=len(png)
+    for other in pack.doc['bufferViews']:
+        if other.get('byteOffset',0)>=end:other['byteOffset']+=difference+pad
+
+
+def expression_directions(ref, vertices, groups, mode):
+    """Calibrate once on the welded neutral mesh, before creating UV splits.
+
+    Preview, pose export and animation clips then consume identical position
+    deltas. Identity PCA, joint regression, skin weights and rest pose stay
+    unchanged. Never persist a fit in the shared model archive.
+    """
+    if __package__:
+        from . import expression_motion, eyelid_contact, oral_contact
+    else:
+        import expression_motion, eyelid_contact, oral_contact
+
+    channels, bank, combos, tracks, _ = expression_motion.library()
+    require(channels == ref['expression_names'].tolist(), 'GNM expression order mismatch')
+    presets = [v for key, v in bank.items() if not key.startswith('E')]
+    combinations = [row['weights'] for row in combos if row['level'] == 100]
+    probes = np.vstack([presets, combinations, tracks['demo'][1],
+                        tracks['speech'][1]]).astype('<f4')
+    tri = ref['triangles']
+    directions = ref['expression_basis']
+    eyes = eyelid_contact.calibrate(vertices, groups, tri, directions, probes,
+                                    np.asarray(bank['blink']), mode, len(presets))
+    if __package__:
+        from .oral_alignment import calibrate_bite
+    else:
+        from oral_alignment import calibrate_bite
+    bite = calibrate_bite(ref['template_vertex_positions'], groups, directions, probes)
+    mouth = oral_contact.calibrate(vertices, ref['template_vertex_positions'],
+                                   groups, tri, directions, probes)
+    require(np.isfinite(directions).all(), 'Invalid fitted expression basis')
+    return directions, dict(eyelids=eyes, oral=mouth, jawMotion=bite)
+
+
+def fitted_directions(ref, vertices, groups, mode, frame):
+    """Fit contacts in the photographic frame and transport motion once."""
+    if mode != 'body' or frame is None:
+        return expression_directions(ref, vertices, groups, mode)
+    if __package__:
+        from .skull_mask import head_to_body, skull_weights
+    else:
+        from skull_mask import head_to_body, skull_weights
+    scale = float(frame['scale'])
+    rotation = np.asarray(frame['rotation'], dtype=float)
+    center = np.asarray(frame['center'], dtype=float)
+    require(.6 < scale < 1.6 and rotation.shape == (3, 3) and
+            center.shape == (3,) and np.isfinite(center).all() and
+            np.linalg.norm(center) < 2. and
+            np.allclose(rotation.T @ rotation, np.eye(3), atol=1.e-6) and
+            np.linalg.det(rotation) > 0., 'Invalid portrait registration')
+    mapping = head_to_body()
+    weight = skull_weights(mapping)
+    with np.load(MODELS/'gnm_head.npz', allow_pickle=False) as head:
+        require(np.array_equal(head['expression_names'], ref['expression_names']))
+        g = dict(zip(head['vertex_group_names'], head['vertex_groups'] > .5))
+        skull = vertices[mapping].astype(float)
+        local = (skull-skull[g['hockey_mask']].mean(0)) @ rotation.T/scale + center
+        basis, report = expression_directions(head, local.astype('<f4'), g, 'face')
+    directions = ref['expression_basis']
+    moving = weight > 0.
+    ids = mapping[moving]
+    influence = weight[moving, None]
+    # Use bounded batches instead of a second dense body-size motion bank.
+    for start in range(0, len(directions), 16):
+        block = slice(start, start+16)
+        prior = directions[block, ids]
+        transformed = (basis[block, moving] @ rotation)*scale
+        directions[block, ids] = prior + influence*(transformed-prior)
+    report['portraitSpace'] = True
+    return directions, report
+
+
 def build(src,dst,mode):
     require(mode in ('face','body'))
     pack=Pack(src)
@@ -148,7 +233,22 @@ def build(src,dst,mode):
         group=ref['vertex_groups'].astype('<f4')
         g=dict(zip(group_names,group>.5))
         full,maps=correspondence(pack,mode,ref,g)
+        extras=pack.doc.get('extras',{})
+        frame=extras.get('studioPortraitFrame')
+        combined=mode=='body' and (frame is not None or extras.get('studioCombined') is True)
+        if combined:
+            if __package__:
+                from . import oral_alignment, oral_atlas, dental_shading
+            else:
+                import oral_alignment, oral_atlas, dental_shading
+            aligned,bite=oral_alignment.align(full,ref['template_vertex_positions'],g,ref['triangles'])
+            oral_alignment.update_pack(pack,full,aligned,maps,ref['triangles'])
+            full=aligned
+            lining=oral_atlas.repair_pack(pack,maps,g)
+            strip=dental_shading.upgrade(pack,maps,g,ref['template_vertex_positions'],ref['triangles'])
         meta,skin,rot=skeleton(pack,ref,full,mode)
+        if combined:
+            meta.update(oralAlignment=bite,oralAtlas=lining,dentalSurface=strip)
         expr=ref['expression_names'].tolist()
         names=expr+ref['identity_names'].tolist()
         require(len(set(names))==len(names))
@@ -182,8 +282,11 @@ def build(src,dst,mode):
         meta['fittedJointIdentity']=pack.block(fitted.astype('<f4'))
         pivot_delta=fitted-np.einsum('jab,ijb->ija',rot,raw)
         blend=ref['skinning_weights'].T
+        if combined:
+            calibrated,meta['expressionContact']=fitted_directions(ref,full,g,mode,frame)
         for field in ('expression_basis','vertex_identity_basis'):
-            for row,v in enumerate(ref[field]):
+            values=calibrated if combined and field=='expression_basis' else ref[field]
+            for row,v in enumerate(values):
                 if field=='vertex_identity_basis' and mode=='body':
                     v=np.einsum('nij,nj->ni',pose,v)+np.einsum('nj,jk->nk',blend,pivot_delta[row])
                 for key,remap in maps.items():

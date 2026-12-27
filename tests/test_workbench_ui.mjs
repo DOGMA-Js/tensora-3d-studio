@@ -173,12 +173,13 @@ test('global menu labels use Main menu / 전체 메뉴 and an accessible return 
 function photoEditor(files, mode='combined') {
  const source=readFileSync(new URL('../static/app.js',import.meta.url),'utf8');
  const buttons=['combined','face'].map(mode=>({dataset:{mode}}));
- const nodes={'#skinCheck':{checked:false},'#autoCheck':{},'.fields':{}};
+ const nodes={'#headPitch':{value:4},'#headOffset':{value:-9},'#skinCheck':{checked:false},'#autoCheck':{},'.fields':{}};
  const ctx=vm.createContext({
   files,mode,faceDirs,parkedBody:null,busy:'',demo:false,accept:true,
   $:id=>nodes[id],all:()=>buttons,safe:fn=>fn,enter(){},dirty(){},
   restoreShape(m){ctx.mode=m},confirmUnsavedEdit:async()=>ctx.accept
  });
+ vm.runInContext(source.slice(source.indexOf('function restoreHead('),source.indexOf("on('headReset'")),ctx);
  vm.runInContext(source.slice(source.indexOf('function blank('),source.indexOf('async function saveRigState(')),ctx);
  vm.runInContext(source.slice(source.indexOf("all('[data-mode]').forEach(b=>b.onclick"),source.indexOf('function validate(f)')),ctx);
  return {ctx,go:m=>buttons.find(b=>b.dataset.mode===m).onclick(),nodes};
@@ -195,6 +196,8 @@ test('switching modes projects only head slots and preserves the original upload
  await go('combined');
  for(let i=0;i<12;i++)assert.equal(ctx.files[i],i===9?replacement:i===10?undefined:originals[i]);
  assert.equal(nodes['#skinCheck'].checked,false);
+ assert.equal(nodes['#headPitch'].value,4);
+ assert.equal(nodes['#headOffset'].value,-9);
  await go('face');
  assert.equal(ctx.files[2],replacement);
  assert.equal(ctx.files[4],undefined);
@@ -203,7 +206,7 @@ test('switching modes projects only head slots and preserves the original upload
  assert.deepEqual(Array.from(ctx.files),originals.slice(0,8));
 });
 test('sparse photos retain camera direction without filling missing head slots from body photos',async()=>{
- const {ctx,go}=photoEditor(['body-front',,'body-side']);
+ const {ctx,go,nodes}=photoEditor(['body-front',,'body-side']);
  await go('face');
  assert.equal(ctx.files.filter(Boolean).length,0);
  ctx.files[6]='right';
@@ -213,6 +216,8 @@ test('sparse photos retain camera direction without filling missing head slots f
  assert.equal(ctx.files[8],undefined);
  assert.equal(ctx.files[11],'right');
  ctx.blank('combined',true);
+ assert.equal(nodes['#headPitch'].value,0);
+ assert.equal(nodes['#headOffset'].value,0);
  await go('face');await go('combined');
  assert.equal(ctx.files.filter(Boolean).length,0);
 });

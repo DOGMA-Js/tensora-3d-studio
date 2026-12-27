@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {attachRig} from './rig.js';
 import {decode,release,framing,angles,applySculpt,snapshotSculpt} from './model.js';
-import {display} from './finish.js';
+import {display,setRelief} from './finish.js';
 import {sculptGestures} from './sculpt.js';
 import {photoHullOverlay} from './photo-hull.js';
 
@@ -136,15 +136,16 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     if (!Number.isFinite(value)) return;
     shadowRelief=limit(value,0,1);
     if (!model || disposed) return;
-    for (const item of model.items) {
-      if (!item.cornea) item.texture.uniforms.shadowRelief.value=shadowRelief;
-    }
+    setRelief(model.items,mode,shadowRelief,model.body);
     schedule();
   }
   function setMode(name){
     if(!['clay','texture','wire'].includes(name)) return;
     mode=name;
-    if(model) for(const item of model.items) display(item,mode);
+    if(model){
+      for(const item of model.items) display(item,mode);
+      setRelief(model.items,mode,shadowRelief,model.body);
+    }
     schedule();
   }
   function toggleSpin(value){

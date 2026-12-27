@@ -383,10 +383,19 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
+                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
+                if not combined and ('X-Studio-Head-Pitch' in self.headers or 'X-Studio-Head-Offset' in self.headers):
+                    return self.error(400,'고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
+                pitch=self.headers.get('X-Studio-Head-Pitch','0')
+                offset=self.headers.get('X-Studio-Head-Offset','0')
+                if not all(re.fullmatch(r'[+-]?(?:0|[1-9][0-9]?)',v) for v in (pitch,offset)):
+                    return self.error(400,'고개 각도와 머리 앞뒤 위치는 정수로 설정해 주세요.')
+                head_pitch,head_offset=int(pitch),int(offset)
+                try:pipe.check_head_controls(mode,head_pitch,head_offset)
+                except pipe.InputError as e:return self.error(400,str(e))
                 flag=self.headers.get('X-Studio-Auto','0')
                 if flag not in ('0','1'):return self.error(400)
                 auto=flag=='1'
@@ -488,6 +497,7 @@ class Handler(BaseHTTPRequestHandler):
                             views.append(b[start:start+size])
                             start+=size
                         return self.reply(202,pipe.create(mode,a,b'',views,cfg,auto=auto,skin_fill=fill=='1',photo_preset=int(preset),skin_gradient=int(gradient),
+                                                        head_pitch=head_pitch,head_offset=head_offset,
                                                         identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,
                                                         hand_texture=hand,foot_texture=foot,limb_shape=sculpt=='1',
                                                         reuse_job=source_job,reuse_slots=reuse_map or None))

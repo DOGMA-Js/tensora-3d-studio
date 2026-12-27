@@ -236,6 +236,15 @@ function limbInfo(record){
  }).join('');
  return detail?detail+' · '+t(record.limbShape?'모양과 텍스처':'텍스처만'):'';
 }
+function restoreHead(record){
+ $('#headPitch').value=record?.headPitch??0;
+ $('#headOffset').value=record?.headOffset??0;
+}
+on('headReset',()=>{
+ if(busy||mode!=='combined')return;
+ restoreHead();
+ reviewTools.update();
+});
 function restoreShape(nextMode,record,reset=false){
  if(mode==='combined')combinedChest=$('#chestRange').valueAsNumber;
  mode=nextMode;
@@ -290,8 +299,9 @@ function inputs(){
  $('#emptyHint').textContent=t(busy?'메시를 만드는 동안 잠시 기다려 주세요.':hint);
  $('#portrait').hidden=!face;$('#combined').hidden=!dual;$('#bodyHistory').hidden=!archived;
  $('#reset').hidden=$('#identityOptions').hidden=archived;
- $('#limbOptions').hidden=$('#chestOption').hidden=$('#skinOption').hidden=!dual;
+ $('#headOptions').hidden=$('#limbOptions').hidden=$('#chestOption').hidden=$('#skinOption').hidden=!dual;
  for(const control of all('#limbOptions input'))control.disabled=!!busy||!dual;
+ $('#headPitch').disabled=$('#headOffset').disabled=!!busy||!dual;
  $('#chestRange').disabled=$('#skinCheck').disabled=!!busy||!dual;
  $('#reset').disabled=$('#demo').disabled=!!busy;
  $('#demo').hidden=!samples.face;
@@ -478,6 +488,7 @@ async function loadRecord(record,example=false){
  }
  if(seq!==token)return;
  parkedBody=null; // A newly loaded record starts a separate set of photos.
+ if(record.combined)restoreHead(record);
  note('');restoreShape(m,example&&!record.portrait?null:record);files=photos;demo=example;
  $('#autoCheck').checked=record.auto??true;$('#skinCheck').checked=m==='combined'&&record.skinFill===true;
 
@@ -489,6 +500,7 @@ function blank(m,reset=false){
  if(busy)return;
  if(m!=='face'||parkedBody?.example)parkedBody=null;
  files=[];demo=false;$('#autoCheck').checked=true;$('#skinCheck').checked=m==='combined';
+ if(m==='combined'&&reset)restoreHead();
  restoreShape(m,null,reset);$('.fields').scrollTop=0;dirty()
 }
 function switchPhotoMode(next){
@@ -608,6 +620,7 @@ async function chooseExample(){
   const photos=await readPhotoZip(archive);
   if(!current())return;
   const next=assign([],photos,-1,validate);
+  restoreHead();
   restoreShape('combined',{combined:true,identity:100,earDetail:true,chest:0});
   $('#autoCheck').checked=true;$('#skinCheck').checked=true;
   files=next;demo=true;
@@ -765,6 +778,8 @@ on('create',async()=>{
  }
  if(dual){
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';
+  headers['X-Studio-Head-Pitch']=$('#headPitch').value;
+  headers['X-Studio-Head-Offset']=$('#headOffset').value;
   headers['X-Studio-Chest']=$('#chestRange').value;
   headers['X-Studio-Hand-Texture']=limbStyle('hand');
   headers['X-Studio-Foot-Texture']=limbStyle('foot');
