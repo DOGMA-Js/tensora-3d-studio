@@ -225,7 +225,7 @@ def _geometry(pack,ref,mode,values,source,*,manual=False):
     n=vertex_normals(changed,tri,normals(changed,tri)) if info['moved'] else None
     return groups,tri,maps,changed,n,info
 
-def manual_preview(source,mode,values):
+def manual_preview(source,mode,values,*,detail_key=None):
     """Return the same UV-split coordinates as the saved copy, without textures."""
     validate_manual(values,mode)
     pack=Pack(source)
@@ -233,10 +233,19 @@ def manual_preview(source,mode,values):
         _,_,maps,changed,n,info=_geometry(pack,ref,mode,values,source,manual=True)
     require(info['moved'],'No visible change.')
     chunks=[struct.pack('<4sf',b'SCP1',info['scale'])]
+    if detail_key is not None:
+        from .forefoot import surface
+        detail=surface(changed,n)
+        join_ids, join_xyz, join_normals=detail['join']
+        changed[join_ids]=join_xyz
+        n[join_ids]=join_normals
     for key,indices in maps.items():
         chunks.append(struct.pack('<II',key,len(indices)))
         chunks.append(changed[indices].astype('<f4',copy=False).tobytes())
         chunks.append(n[indices].astype('<f4',copy=False).tobytes())
+    if detail_key is not None:
+        chunks.extend([struct.pack('<II',detail_key,len(detail['xyz'])),
+                       detail['xyz'].tobytes(),detail['normal'].tobytes()])
     return b''.join(chunks)
 
 HIP_CONTROLS={'gluteSmooth','gluteCleft','gluteDepth','gluteHeight','hipWidth','hipDepth','hipCrest','guideHip','guideWaist','guideThigh'}

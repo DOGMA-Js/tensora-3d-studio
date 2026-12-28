@@ -247,9 +247,29 @@ def validate(base):
     if type(stats.get("chestApplied")) is bool:result["chestApplied"]=stats["chestApplied"]
     return result
 
+def _validate_surface(base,record):
+    if not record.get('surfaceStats'):
+        return
+    surface=record['surfaceStats']
+    vertices=_integer(surface['vertices'],1)
+    triangles=_integer(surface['triangles'],1)
+    _validate_glb(base/'detail-model.glb',triangles)
+    _validate_obj(base/'detail-model.obj',vertices,triangles)
+    if record.get('compare'):
+        _validate_glb(base/'detail-base.glb',triangles)
+
+def _finish_surface(base,record):
+    if record.get('limbPreset')=='sculpt-v2':
+        from engine.forefoot import write_surfaces
+        write_surfaces(base,record)
+        _validate_surface(base,record)
+
 def _completion_files(base, record):
     names=["model.glb","model.obj","stats.json"]
     if record.get("compare"):names.append("base.glb")
+    if record.get('surfaceStats'):
+        names.extend(['detail-model.glb','detail-model.obj'])
+        if record.get('compare'):names.append('detail-base.glb')
     if record.get("auto"):names.append("auto-report.json")
     if (record.get("combined") or record.get("portrait")) and (record.get("identity") or record.get("earDetail")):
         names.append("portrait-report.json" if record.get("portrait") else "body-views.json")
@@ -270,6 +290,7 @@ def _recover(base, record):
         raise ValueError("Completion marker mismatch")
     if marker["hashes"]!=_completion_files(base,done):raise ValueError("Completion files changed")
     done["stats"].update(validate(base))
+    _validate_surface(base,done)
     if done.get("compare"):_validate_glb(base/"base.glb",done["stats"]["triangles"])
     return done
 
@@ -289,6 +310,7 @@ def restore():
                 # Preserve the input history without offering a missing model for export.
                 try:
                     stats=validate(base)
+                    _validate_surface(base,r)
                     if not isinstance(r.get("stats"),dict):r["stats"]={}
                     r["stats"].update(stats)
                     r["compare"]=_local(base/"base.glb")
@@ -343,6 +365,13 @@ def file_for(key,name):
         else:return
         if _local(path):return path
 
+def display_file(key,name):
+    # Calibration, sculpting and rig fitting keep reading the native GNM files.
+    source=file_for(key,name)
+    if source and name in ('model.glb','model.obj','base.glb') and records.get(key,{}).get('surfaceStats'):
+        return _checked_file(source.with_name('detail-'+name))
+    return source
+
 def stage_revision(folder, record, changes, revision, source_hash, *, manual=False):
     """Prepare an unpublished mesh copy. The caller rechecks ownership before commit."""
     from engine import mesh_edit
@@ -373,10 +402,11 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
                                'profileSide','headPitch','headOffset','settings','chest','skinFill','auto','photoPreset','skinGradient',
-                               'handTexture','footTexture','limbShape') if k in record}
+                               'handTexture','footTexture','limbShape','limbPreset','limbBuild') if k in record}
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
     if manual:new['editInfo']['manual']=True
+    _finish_surface(folder,new)
     (folder/'state.json').write_text(json.dumps(new,ensure_ascii=False),encoding='utf8')
     return new,info
 
@@ -427,7 +457,7 @@ def check_head_controls(mode, head_pitch, head_offset):
     if mode != 'combined' and (head_pitch or head_offset):
         raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0):
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0):
     global active
     check_head_controls(mode,head_pitch,head_offset)
     reuse_slots = dict(reuse_slots) if reuse_slots else {}
@@ -458,6 +488,9 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             type(skin_gradient) is not int or not 0<=skin_gradient<=100 or (skin_gradient and not photo_preset) or
             (not combined and photo_preset and not (portrait and photo_preset==4))):
         raise InputError('프리셋 텍스처 설정을 확인해 주세요.')
+    if limb_build is not None and (not isinstance(limb_build,str) or not re.fullmatch('[a-f0-9]{8}',limb_build)
+                                    or not combined or (hand_texture==foot_texture=='photo')):
+        raise InputError('손발 텍스처 설정을 확인해 주세요.')
     if type(limb_shape) is not bool or (limb_shape and not combined) or any(
             k not in ('photo','male','female') for k in (hand_texture,foot_texture)) or (
             not combined and (hand_texture!='photo' or foot_texture!='photo')):
@@ -563,12 +596,16 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
                     if portrait:r['reused']=True
                     break
         if mode=='body':
-            r['chest']=0 if chest is None else chest
-            (folder/'chest.json').write_text(json.dumps({'percent':r['chest']}),encoding='utf-8')
+            # The legacy chest adjustment is informational only in 1.2.
+            # Keep the history field for older readers, but don't pass a
+            # chest.json instruction to the engine, even from a stale tab.
+            r['chest']=0
             if combined:
                 r.update(handTexture=hand_texture,footTexture=foot_texture,limbShape=limb_shape)
                 if hand_texture!='photo' or foot_texture!='photo':
-                    _atomic_json(folder/'limb-texture.json',dict(hands=hand_texture,feet=foot_texture,sculpt=limb_shape))
+                    r.update(limbPreset='sculpt-v2',limbBuild=limb_build)
+                    _atomic_json(folder/'limb-texture.json',dict(hands=hand_texture,feet=foot_texture,sculpt=limb_shape,
+                                                                 preset='sculpt-v2'))
             r['skinFill']=skin_fill
             if skin_fill:
                 (folder/'skin-fill.json').write_text(json.dumps({'enabled':True}),encoding='utf-8')
@@ -701,6 +738,7 @@ def run(key):
                 from review import ratings
                 r['autoReport']=ratings(json.loads(_checked_file(base/'auto-report.json').read_text('utf-8-sig')))
                 if not r['compare'] or not r['autoReport']:raise ValueError("Missing auto report")
+            _finish_surface(base,r)
             success=True
     except Exception as exc:
         stop_tree(process)

@@ -1,4 +1,4 @@
-"""Four registered, photo-derived albedo and Blender relief presets for GNM v4.
+"""Registered nail and forefoot sculpts with skin-relative colour for GNM v4.
 
 UV coordinates, skin weights and triangle indices are never replaced. Offsets are
 relative to the unrefined native T-pose in metres, not to a previously edited mesh.
@@ -136,12 +136,16 @@ def _colour_field(part,points,anchor,samples,tone):
 
 
 class LimbPresets:
-    def __init__(self, hands, feet, sculpt=True):
+    def __init__(self, hands, feet, sculpt=True, *, preset=None):
         self.maps = {part:_load(part,style) for part,style in [('hands',hands),('feet',feet)]
                      if style!='photo'}
+        self.preset = preset
         self.sculpt = sculpt
         self.profiles={}
+        self.foot_tones={}
         self.info = dict(hands=hands,feet=feet,sculpt=sculpt,strength={},paintedTexels={})
+        if preset:
+            self.info.update(preset=preset,toneSource={})
 
     def shape(self, vertices, tri, photo_feet):
         result = vertices
@@ -176,7 +180,26 @@ class LimbPresets:
                     self.profiles[key]=profile
         self.info['transfer']=report
 
+    def nail_tiles(self,texture):
+        if not self.sculpt or self.preset!='sculpt-v2' or 'feet' not in self.maps:
+            return
+        # Columns 1024..2047 of the 256-pixel eye strip are reserved for
+        # fitted nails. Keep a gutter at the oral strip and at the ear tiles.
+        for i,side in enumerate('RL'):
+            left=1088+480*i
+            tone=self.foot_tones.get(side)
+            if tone is None:
+                # No reliable tone. Sample the same foot without borrowing
+                # the opposite side or an authored complexion.
+                patch=self.maps['feet']
+                ids=patch[side+'index'][patch[side+'rgba'][:,3]==255]
+                tone=np.median(texture[np.divmod(ids,2048)],axis=0)
+            detail=self.maps['feet']['plateDetail']
+            colour=tone+detail*np.clip(tone.mean()/170.,.33,1.18)*.72
+            texture[2112:2232,left:left+432]=np.rint(colour).clip(0,255).astype('uint8')
+
     def paint(self, atlas, samples, *, points=None, locate=None, gradient=0):
+        self.foot_tones.clear()
         if atlas.shape!=(2048,2048,3) or not atlas.flags.c_contiguous:
             raise ValueError('Unexpected body atlas layout')
         pixels=atlas.reshape(-1,3)
@@ -187,6 +210,9 @@ class LimbPresets:
                 # underlay. Prefer the actual neighbouring skin in the atlas.
                 edge=_edge_colour(pixels,data,side,locate)
                 colour=edge if edge is not None else _skin_colour(samples[data[side+'anchor']])
+                if self.preset:
+                    self.info['toneSource'][side+'_'+part]=('atlas' if edge is not None else
+                                                           'vertices' if colour is not None else 'unchanged')
                 if colour is None:
                     continue
                 idx=data[side+'index']
@@ -194,6 +220,11 @@ class LimbPresets:
                 # BGR residuals retain nail, knuckle, sole and interdigital detail.
                 # Match each wrist and ankle independently, fading into the original skin.
                 residual=patch[:,:3]-128
+                if part=='feet' and self.sculpt and self.preset=='sculpt-v2':
+                    # The mesh has separate nail plates. Do not paint a second
+                    # copy across the curved skin under or beside the plate.
+                    self.foot_tones[side]=colour.copy()
+                    residual*=data[side+'skinOnly'][:,None]/255.
                 source=samples
                 profile=self.profiles.get(side+'_'+part)
                 if gradient and profile is not None:

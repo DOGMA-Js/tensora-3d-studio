@@ -296,6 +296,7 @@ export function settingsHeader(){
  return `<div class="motionTabs" role="group" aria-label="설정">
   <button type="button" aria-pressed="true" aria-controls="generalPrefs" id="generalChoice">일반</button>
   <button type="button" aria-pressed="false" aria-controls="motionPrefs" id="motionChoice">애니메이션</button>
+  <button type="button" aria-pressed="false" aria-controls="labPrefs" id="labChoice">실험실</button>
  </div>`;
 }
 export function settingsPanel(){
@@ -343,15 +344,15 @@ function refreshSettings(){
 }
 export function attachSettings(){
  const sel=by('motionScope'),time=by('motionTime'),sample=by('motionSample');
- function switchTo(motion){
-  by('motionPrefs').hidden=!motion;by('generalPrefs').hidden=motion;
-  by('generalChoice').setAttribute('aria-pressed',String(!motion));
-  by('motionChoice').setAttribute('aria-pressed',String(motion));
+ const tabs=['general','motion','lab'];
+ for(const tab of tabs)by(tab+'Choice').onclick=()=>{
+  for(const id of tabs){
+   by(id+'Prefs').hidden=id!==tab;
+   by(id+'Choice').setAttribute('aria-pressed',String(id===tab));
+  }
   by('modal').scrollTop=0;
-  enter(by(motion?'motionPrefs':'generalPrefs'),'settings');
- }
- by('generalChoice').onclick=()=>switchTo(false);
- by('motionChoice').onclick=()=>switchTo(true);
+  enter(by(tab+'Prefs'),'settings');
+ };
  function preview(){enter(sample,sel.value,sel.value==='buttons'?'button':'panel')}
  function save(){
   syncPreferences();refreshSettings();

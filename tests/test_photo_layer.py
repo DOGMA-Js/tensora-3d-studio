@@ -34,6 +34,22 @@ class PhotoFirstTests(unittest.TestCase):
         np.testing.assert_array_equal(output[2,10],[132,151,186])
         self.assertTrue(np.all((output[2,7]>image[2,7])&(output[2,7]<output[2,10])))
 
+    def test_explicit_replacement_reads_final_photo_once(self):
+        xy=np.array([[0,0],[15,0],[0,15]],'f')
+        faces=np.array([[0,1,2]])
+        image=np.full((16,16,3),[37,61,82],'uint8')
+        attributes=np.column_stack([xy,np.ones(3,'f')])
+        layer=PhotoLayer(np.ones((3,1)),[np.full((16,16),8.,'f')],16,np.zeros((3,3)),[1.])
+        seen=[]
+        def paint(atlas,locate):
+            seen.append(atlas[2,4].tolist())
+            atlas[2,4]=[41,66,83]
+        out=bake(xy[None],faces,[attributes],[image],size=16,limb_paint=paint,
+                 foreground=layer,limb_finish=True)
+        self.assertEqual(seen,[[37,61,82]])
+        np.testing.assert_array_equal(out[2,4],[41,66,83])
+        np.testing.assert_array_equal(out[2,3],image[2,3])
+
     def test_diffused_weight_and_padding_cannot_override_base(self):
         points=np.zeros((3,3))
         layer=PhotoLayer(np.zeros((3,1)),[np.full((3,3),20.,'f')],3,points,[1.])

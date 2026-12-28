@@ -227,7 +227,7 @@ def camera(model, photo, slot, points, n, skin, span, reference=None, *, margins
     return xy,weight,image
 
 
-def bake(coords, faces, attributes, images, fill=None, size=SIZE, *, boundary=None, underlay=None, limb_paint=None, measure=None, foreground=None):
+def bake(coords, faces, attributes, images, fill=None, size=SIZE, *, boundary=None, underlay=None, limb_paint=None, measure=None, foreground=None, limb_finish=False):
     """Triangle barycentrics in the fixed UV atlas are shared by all cameras."""
     idmap = np.full((size,size),-1,np.int32)
     for i,tri in enumerate(np.rint(coords*16).astype(np.int32)):
@@ -310,10 +310,13 @@ def bake(coords, faces, attributes, images, fill=None, size=SIZE, *, boundary=No
         else:
             underlay.composite(total,fi,bary)
         dest[yy,xx]=np.rint(total).clip(0,255).astype(np.uint8)
-    if limb_paint is not None:
+    if limb_paint is not None and not limb_finish:
         limb_paint(dest,locate)
     if foreground is not None:
         foreground.composite(dest,photo)
+    # Explicit sculpt presets sample the final skin and replace selected masks once.
+    if limb_paint is not None and limb_finish:
+        limb_paint(dest,locate)
     return pad_colors(dest,(idmap>=0).astype(np.uint8))
 
 
@@ -527,6 +530,7 @@ class BodyViews:
         atlas=bake(coords[is_skin]*SIZE-.5,skin,maps,[c[2] for c in cameras],fill,
                    boundary=boundary,underlay=underlay,foreground=foreground,
                    limb_paint=paint_limbs if self.limbs is not None else None,
+                   limb_finish=getattr(self.limbs,'preset',None)=='sculpt-v2',
                    measure=measure if gradient and (photo_preset or self.limbs is not None) else None)
         self.info['garmentBoundary']=dict(bands=len(boundary.bands),alignedTexels=boundary.changed)
         # GNM's eye, cornea and mouth components have their own overlapping UVs.
@@ -567,6 +571,8 @@ class BodyViews:
         if self.head is not None and 'mouth_sock' in model.groups:
             paint(texture, packed_uv[remap.reshape(tri.shape)]*extent-.5,
                   model.groups['mouth_sock'][tri].any(1))
+        if getattr(self.limbs,'preset',None)=='sculpt-v2':
+            self.limbs.nail_tiles(texture)
         ok,encoded=cv2.imencode('.png',texture,[cv2.IMWRITE_PNG_COMPRESSION,3])
         if not ok:raise RuntimeError('texture encoding failed')
         self.cache=(src,packed_uv,remap.reshape(tri.shape),encoded.tobytes())

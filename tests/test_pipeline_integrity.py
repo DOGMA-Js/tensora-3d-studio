@@ -24,6 +24,16 @@ def glb(indices=(0,1,2), xyz=(0,0,0,1,0,0,0,1,0)):
 
 
 class PipelineIntegrity(unittest.TestCase):
+    def test_legacy_chest_setting_does_not_start_a_new_correction(self):
+        from PIL import Image
+        image=Image.new('RGB',(256,256))
+        with patch.object(pipeline,'BODY',self.folder/'stats.json'), \
+                patch.object(pipeline,'normalize',return_value=image), \
+                patch.object(pipeline,'active',None), patch.object(pipeline.threading.Thread,'start'):
+            record=pipeline.create('body',b'photo',b'',chest=100)
+        self.assertEqual(record['chest'],0)
+        self.assertFalse((pipeline.JOBS/record['id']/'chest.json').exists())
+
     def test_gradient_requires_enabled_preset_and_integer_percentage(self):
         for mask,value in [(7,True),(7,-1),(7,101),(7,65.5),(7,'70'),(0,50)]:
             with self.subTest(mask=mask,value=value),self.assertRaisesRegex(pipeline.InputError,'프리셋'):

@@ -42,7 +42,7 @@
     <button type="button" class="wb-menu-category" id="wbCategory-settings" data-wb-category="wbSubmenu-settings" role="menuitem" tabindex="-1" aria-haspopup="menu" aria-expanded="false" aria-controls="wbSubmenu-settings"><i data-i="Settings" aria-hidden="true"></i><span>설정</span><i class="wb-menu-chevron" data-i="ChevronRight" aria-hidden="true"></i></button>
     <div class="wb-submenu" id="wbSubmenu-settings" data-wb-submenu role="menu" aria-labelledby="wbCategory-settings" hidden>
      <button type="button" class="wb-menu-back" role="menuitem" tabindex="-1" data-wb-back aria-label="전체 메뉴로 돌아가기" title="전체 메뉴로 돌아가기" hidden><i data-i="ChevronLeft" aria-hidden="true"></i><span>전체 메뉴</span></button>
-     <button type="button" role="menuitem" tabindex="-1" data-wb-action="#conn"><i data-i="Settings" aria-hidden="true"></i><span>실행 환경 및 설정</span></button><button type="button" role="menuitem" tabindex="-1" data-wb-action="#conn" data-wb-motion><i data-i="Play" aria-hidden="true"></i><span>애니메이션</span></button><button type="button" role="menuitem" tabindex="-1" data-wb-action="#themeToggle"><i data-i="CircleDot" aria-hidden="true"></i><span>라이트 / 다크 모드</span></button><div class="wb-menu-sep" role="separator"></div><button type="button" role="menuitem" tabindex="-1" data-wb-action="#photoGuide"><i data-i="Camera" aria-hidden="true"></i><span>사진 가이드</span></button><button type="button" role="menuitem" tabindex="-1" data-wb-action="#help"><i data-i="CircleHelp" aria-hidden="true"></i><span>사용 가이드</span></button>
+     <button type="button" role="menuitem" tabindex="-1" data-wb-action="#conn"><i data-i="Settings" aria-hidden="true"></i><span>실행 환경 및 설정</span></button><button type="button" role="menuitem" tabindex="-1" data-wb-action="#conn" data-wb-motion><i data-i="Play" aria-hidden="true"></i><span>애니메이션</span></button><button type="button" role="menuitem" tabindex="-1" data-wb-action="#conn" data-wb-lab><i data-i="Flask" aria-hidden="true"></i><span>실험실</span></button><button type="button" role="menuitem" tabindex="-1" data-wb-action="#themeToggle"><i data-i="CircleDot" aria-hidden="true"></i><span>라이트 / 다크 모드</span></button><div class="wb-menu-sep" role="separator"></div><button type="button" role="menuitem" tabindex="-1" data-wb-action="#photoGuide"><i data-i="Camera" aria-hidden="true"></i><span>사진 가이드</span></button><button type="button" role="menuitem" tabindex="-1" data-wb-action="#help"><i data-i="CircleHelp" aria-hidden="true"></i><span>사용 가이드</span></button>
     </div>
    </div>
   </div>
@@ -168,19 +168,7 @@
  </section>
  <section id="combined" class="photoSet" hidden></section>
  <button type="button" id="photoPrefLink" aria-haspopup="dialog"><i data-i="Settings"></i><span>프리셋 텍스처</span><output></output></button>
- <section id="limbOptions" hidden aria-labelledby="limbTitle">
-  <div class="between"><h2 id="limbTitle">손발 프리셋</h2><small>피부색 자동 맞춤</small></div>
-  <div class="limbRow" role="radiogroup" aria-labelledby="handTextureLabel"><span id="handTextureLabel">손</span><label><input type="radio" name="handTexture" value="photo" checked><span>사진 유지</span></label><label><input type="radio" name="handTexture" value="male"><span>남성 기본형</span></label><label><input type="radio" name="handTexture" value="female"><span>여성 기본형</span></label></div>
-  <div class="limbRow" role="radiogroup" aria-labelledby="footTextureLabel"><span id="footTextureLabel">발</span><label><input type="radio" name="footTexture" value="photo" checked><span>사진 유지</span></label><label><input type="radio" name="footTexture" value="male"><span>남성 기본형</span></label><label><input type="radio" name="footTexture" value="female"><span>여성 기본형</span></label></div>
-  <label class="limbSculpt"><input id="limbShape" type="checkbox" checked><span>프리셋 모양도 적용</span></label>
-  <p class="sub" id="limbHint">메시 생성 시 적용됩니다. 체크를 끄면 텍스처만 바뀝니다.</p>
- </section>
- <section id="chestOption" hidden aria-labelledby="chestTitle">
-  <div class="between"><h2 id="chestTitle"><label for="chestRange">가슴 입체 보정</label></h2><output id="chestValue" for="chestRange">100%</output></div>
-  <input id="chestRange" type="range" min="0" max="100" value="100" step="1" aria-describedby="chestHint chestStatus">
-  <p id="chestHint">정면과 옆면에서 보이는 가슴의 폭과 깊이, 중앙과 아래쪽 곡선을 반영합니다. 가려진 부분은 추정하며 단서가 부족하면 기본 형태를 유지합니다.</p>
-  <p id="chestStatus" hidden></p>
- </section>
+ <button type="button" id="labLimbLink" aria-haspopup="dialog" hidden><i data-i="Flask" aria-hidden="true"></i><span>손발 프리셋</span><output data-no-i18n></output></button>
  <section id="headOptions" hidden aria-labelledby="headTitle">
   <div class="between">
    <h2 id="headTitle">머리 위치와 각도</h2>
@@ -239,6 +227,13 @@
  <div class="floor"></div>
  <div class="aperture" aria-hidden="true"></div>
  <div id="canvas"></div>
+ <div id="labGuide" hidden aria-hidden="true"></div>
+ <div id="labDock" class="toolbar" hidden role="group" aria-label="실험실 비교">
+  <button type="button" id="labOpen" aria-label="실험실" title="실험실"><i data-i="Flask" aria-hidden="true"></i></button>
+  <button type="button" id="labBefore" aria-pressed="false">기본 보기</button>
+  <button type="button" id="labAfter" aria-pressed="false">실험 보기</button>
+  <button type="button" id="labTexture" hidden>텍스처로 전환</button>
+ </div>
  <div class="viewbar">
   <div class="material toolbar" aria-label="표면 표시 방식">
    <button data-look="clay" class="selected"><span class="ball clay"></span>클레이</button>

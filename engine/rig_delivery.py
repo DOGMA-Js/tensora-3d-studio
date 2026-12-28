@@ -323,7 +323,7 @@ def deliver(key, variant, action, mode, chunks, *, blend=False, motion=None, inc
     require(pipe.plain_local(out, directory=True))
     texts = notices(mode, normal_morphs)
     if include_obj:
-        obj = pipe.file_for(key, 'model.obj')
+        obj = pipe.display_file(key, 'model.obj')
         require(obj is not None and pipe.plain_local(obj) and obj.stat().st_size <= 64 * 1024**2)
         texts['model.obj'] = obj.read_bytes()
         texts['NOTICE.txt'] += b"model.obj is the static source mesh. Open the GLB for the pose and facial animation.\n"

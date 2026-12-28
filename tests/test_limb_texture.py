@@ -149,3 +149,65 @@ class PresetTests(unittest.TestCase):
         self.assertIs(after,v)
         with self.assertRaises(ValueError):
             _sculpt(v,tri,np.array([1]),np.array([[np.nan,0.,0.]]))
+
+
+class ForefootTests(unittest.TestCase):
+    def test_opt_in_and_toe_controls(self):
+        from engine.forefoot import enabled, template
+        job=dict(combined=True,limbPreset='sculpt-v2',limbShape=True,footTexture='male')
+        self.assertTrue(enabled(job))
+        for key,val in [('combined',False),('limbPreset',None),('limbShape',False),('footTexture','photo')]:
+            self.assertFalse(enabled({**job,key:val}))
+        data=template()
+        self.assertEqual(len(np.unique(data['remove'])),2072)
+        for side in 'RL':
+            count=len(data[side+'points'])
+            morph=data[side+'morph']
+            self.assertEqual(morph.shape,(20,count,3))
+            self.assertEqual(len(set(data[side+'names'])),20)
+            self.assertTrue(np.all(np.max(np.abs(morph),axis=(1,2))>.0001))
+            self.assertLess(np.abs(morph[:,data[side+'edge']]).max(),1e-6)
+            self.assertTrue(data[side+'tri'].max()<count)
+            self.assertTrue(np.isfinite(morph).all())
+
+    def test_plates_have_their_own_uv_islands_and_local_colours(self):
+        from engine.forefoot import template
+        data=template()
+        layer=LimbPresets('photo','female',True,preset='sculpt-v2')
+        atlas=np.full((2304,2048,3),77,'uint8')
+        layer.foot_tones={'L':np.array([65.,83.,103.]),'R':np.array([144.,170.,205.])}
+        layer.nail_tiles(atlas)
+        for i,side in enumerate('RL'):
+            plates=data[side+'plate']
+            self.assertEqual(len(plates),715)
+            chart=data[side+'chart']
+            self.assertTrue(np.all((chart>0)&(chart<1)))
+            count=np.isin(data[side+'tri'],plates).sum(1)
+            self.assertEqual(np.count_nonzero(count==3),1200)
+            self.assertFalse(np.any((count>0)&(count<3)))
+            x=1088+480*i
+            self.assertGreater(atlas[2112:2232,x:x+432].std(),1)
+        self.assertTrue(np.all(atlas[:2048]==77))
+        self.assertTrue(np.all(atlas[:, :1024]==77))
+        self.assertGreater(atlas[2112:2232,1088:1520].mean(),atlas[2112:2232,1568:2000].mean()+40)
+
+    def test_blender_join_weights_are_local_and_keep_the_seam_closed(self):
+        from engine.forefoot import template
+        d=template()
+        ids=d['joinIds']
+        self.assertTrue(np.all(np.diff(ids.astype(int))>0))
+        rings=d['joinRings']
+        self.assertEqual(np.count_nonzero(rings==0),72)
+        self.assertTrue(np.all(ids[rings==0]<37105))
+        rows,cols=d['joinRows'],d['joinCols']
+        self.assertTrue(np.all(d['joinWeights']>0))
+        np.testing.assert_allclose(np.bincount(rows,weights=d['joinWeights'],minlength=len(ids)),
+                                   (rings<=3).astype(float),atol=1e-6)
+        self.assertTrue(np.all(abs(rings[rows].astype(int)-rings[cols])<=1))
+        faces=d['joinFaces']
+        edges=np.sort(np.stack((faces.ravel(),faces[:,[1,2,0]].ravel()),axis=1),axis=1)
+        edges,counts=np.unique(edges,axis=0,return_counts=True)
+        self.assertTrue(np.all(counts[rings[edges].min(1)<=3]==2))
+        for side in 'RL':
+            edge=d[side+'edge']
+            self.assertTrue(np.isin(d[side+'driver'][edge],ids[rings==0]).all())

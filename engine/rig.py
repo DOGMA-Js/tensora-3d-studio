@@ -225,7 +225,7 @@ def fitted_directions(ref, vertices, groups, mode, frame):
     return directions, report
 
 
-def build(src,dst,mode):
+def build(src,dst,mode,*,toes=False):
     require(mode in ('face','body'))
     pack=Pack(src)
     with np.load(MODELS/('gnm_'+('head' if mode=='face' else mode)+'.npz'),allow_pickle=False) as ref:
@@ -252,11 +252,28 @@ def build(src,dst,mode):
         expr=ref['expression_names'].tolist()
         names=expr+ref['identity_names'].tolist()
         require(len(set(names))==len(names))
-        meta.update(groupNames=group_names,groups=pack.block(group),nativeCount=len(full),expressionCount=len(expr),
+        detail=None
+        count=len(full)
+        if toes:
+            from .forefoot import install
+            require(combined)
+            detail=install(pack,full,ref,g,rig=True)
+            # Keep GNM identity regression on the native vertices only. New
+            # skin vertices inherit their closest donor's controls and groups.
+            count=int(detail['native'].max())+1
+            require(count<65536)
+            donor=np.arange(count)
+            donor[detail['native']]=detail['driver']
+            group=group[:,donor]
+            meta.update(controlWeights=pack.block(ref['skinning_weights'][:,donor].astype('<f4')),
+                        toeCount=len(detail['names']))
+            maps[detail['key']]=donor[detail['native']]
+        meta.update(groupNames=group_names,groups=pack.block(group),nativeCount=count,expressionCount=len(expr),
                     parts=ref['mesh_component_names'].tolist(),maps={})
         sets={}
         for key,remap in maps.items():
-            meta['maps'][key]=pack.block(remap.astype('<u2'))
+            native=detail['native'] if detail and key==detail['key'] else remap
+            meta['maps'][key]=pack.block(native.astype('<u2'))
             w=skin[:,remap].T
             ix=np.argsort(-w,axis=1,kind='stable')
             require(np.all(np.take_along_axis(w,ix[:,8:],axis=1)==0))
@@ -292,6 +309,20 @@ def build(src,dst,mode):
                 for key,remap in maps.items():
                     ai=pack.attr(v[remap].astype('<f4'),'VEC3',morph=True)
                     sets[key][1].append({'POSITION':ai})
+        if detail:
+            names.extend(detail['names'])
+            for key,remap in maps.items():
+                targets=sets[key][1]
+                zero=np.zeros((len(remap),3),'<f4')
+                if key!=detail['key']:
+                    ai=pack.attr(zero,'VEC3',morph=True)
+                    targets.extend({'POSITION':ai} for _ in detail['names'])
+                    continue
+                for start,series in detail['offsets']:
+                    for delta in series:
+                        values=zero.copy()
+                        values[start:start+len(delta)]=delta
+                        targets.append({'POSITION':pack.attr(values,'VEC3',morph=True)})
         for m in pack.doc['meshes']:
             m.setdefault('extras',{})['targetNames']=names
             m['weights']=[0]*len(names)

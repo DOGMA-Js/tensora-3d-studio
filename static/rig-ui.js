@@ -8,8 +8,15 @@ const labels={torso:'몸통',neck:'목',head:'머리',right_arm:'오른팔',left
 const word={hips:'골반',spine:'척추',neck:'목',head:'머리',eye:'눈',arm:'위팔',leg:'허벅지',elbow:'팔꿈치',shoulder:'어깨',hand:'손목',thumb:'엄지',index:'검지',middle:'중지',ring:'약지',pinky:'새끼',knee:'무릎',foot:'발목',toe:'발가락',base:'기저부',left:'왼쪽',right:'오른쪽',brow:'눈썹',temple:'관자놀이',orbital:'눈가',zygomatic:'광대',cheek:'볼',parotid:'귀밑',infraorbital:'눈 밑',lip:'입술',upper:'위',lower:'아래',region:'영역',body:'체형',face:'얼굴',teeth:'치아',skel:'골격',pupils:'동공',tongue:'혀'};
 const label=s=>s.split('_').map(x=>t(word[x]||x)).join(' ');
 const option=(el,v,text)=>el.add(new Option(t(text),v));
-const sections=['전체','왼쪽 눈가','오른쪽 눈가','하안면','혀·동공','형태'];
+const sections=['전체','왼쪽 눈가','오른쪽 눈가','하안면','혀·동공','형태','발가락'];
+function toeLabel(name){
+ const [side,,digit,action]=name.split('_');
+ return [t(side==='Left'?'왼발':'오른발'),
+  t(({Big:'엄지발가락',Second:'둘째 발가락',Third:'셋째 발가락',Fourth:'넷째 발가락',Little:'새끼발가락'})[digit]),
+  t(({Lift:'들기',Down:'내리기',Curl:'구부리기',Spread:'벌리기'})[action])].join(' ');
+}
 function category(i,s,total){
+ if(s.includes('_Toe_'))return 6;
  if(i>=total)return 5;
  if(s.startsWith('left_eye'))return 1;
  if(s.startsWith('right_eye'))return 2;
@@ -166,7 +173,8 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  }
  function shape(){
   amount.disabled=!channel.value;
-  const skeletal=rig.names[+channel.value]?.startsWith('skel_');amount.min=skeletal?-.35:-3;amount.max=skeletal ? .35 : 3;
+  const name=rig.names[+channel.value],skeletal=name?.startsWith('skel_'),toe=name?.includes('_Toe_');
+  amount.min=toe?0:skeletal?-.35:-3;amount.max=toe?1:(skeletal ? .35 : 3);
   amount.value=channel.value?rig.weights[+channel.value]:0;
   $('rigWeight').textContent=(+amount.value).toFixed(2);
   $('rigZero').disabled=!channel.value;
@@ -176,8 +184,9 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   rig.names.forEach((s,i)=>{
    const c=category(i,s,rig.exprCount);
    if(group.value&&+group.value!==c)return;
-   if(q&&!((s+' '+label(s)+' '+t(sections[c])).toLowerCase().includes(q)))return;
-   option(channel,i,s);
+   const title=c===6?toeLabel(s):s;
+   if(q&&!((s+' '+title+' '+label(s)+' '+t(sections[c])).toLowerCase().includes(q)))return;
+   option(channel,i,title);
   });
   if(old&&[...channel.options].some(o=>o.value===old))channel.value=old;
   if(!channel.length)option(channel,'','검색 결과 없음');
@@ -200,6 +209,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   for(const o of part.options)o.text=o.value?t(labels[o.value]||label(o.value)):t('전체 메시');
   for(const o of joint.options)o.text=label(rig.joints[+o.value]);
   for(const o of group.options)o.text=t(sections[+o.value]);
+  if(rig.names.some(name=>name.includes('_Toe_')))filter();
   if(channel.options[0]?.value==='')channel.options[0].text=t('검색 결과 없음');
   stats();
  });
@@ -209,7 +219,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   part.replaceChildren();option(part,'','전체 메시');
   for(const k of rig.parts)option(part,k,labels[k]||label(k));
   joint.replaceChildren();rig.joints.forEach((s,i)=>option(joint,i,label(s)));
-  group.replaceChildren();sections.forEach((s,i)=>option(group,i||'',s));
+  group.replaceChildren();sections.forEach((s,i)=>{if(i!==6||rig.names.some(n=>n.includes('_Toe_')))option(group,i||'',s)});
   find.value='';$('rigBones').checked=false;isolate.checked=false;
   stats();
   select();bone();filter();$('rigPane').scrollTop=0;

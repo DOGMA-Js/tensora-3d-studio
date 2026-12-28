@@ -91,7 +91,7 @@ def atomic_copy(src,dest,expected):
 def deliver(key,ext,open_folder=False):
     baseline=ext=='base'
     if baseline:ext='glb'
-    src=pipe.file_for(key,'base.glb' if baseline else 'model.'+ext)
+    src=pipe.display_file(key,'base.glb' if baseline else 'model.'+ext)
     if not src:return None
     digest=hashlib.file_digest
     def sha(f):
@@ -313,7 +313,9 @@ class Handler(BaseHTTPRequestHandler):
                 return hashlib.sha256((digest+stamp).encode()).hexdigest()
             expected=version()
             if action=='preview':
-                data=mesh_edit.manual_preview(source,record['mode'],changes)
+                detail=record.get('surfaceStats')
+                options={'detail_key':detail['positionKey']} if detail else {}
+                data=mesh_edit.manual_preview(source,record['mode'],changes,**options)
                 return self.reply(200,data,'application/octet-stream',{'X-Studio-Source':expected})
             if self.headers.get_all('X-Studio-Source')!=[expected]:
                 return self.error(409,'원본이 변경되었습니다. 작업 기록에서 다시 열어 주세요.')
@@ -383,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
+                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -410,7 +412,11 @@ class Handler(BaseHTTPRequestHandler):
                 styles=('X-Studio-Hand-Texture','X-Studio-Foot-Texture')
                 hand,foot=(self.headers.get(k,'photo') for k in styles)
                 sculpt=self.headers.get('X-Studio-Limb-Shape','0')
+                preset_id=self.headers.get('X-Studio-Limb-Preset')
+                chosen=hand!='photo' or foot!='photo'
                 if (sculpt not in ('0','1') or
+                        (preset_id is not None and (not combined or preset_id!='sculpt-v2' or not chosen)) or
+                        (chosen and preset_id is None) or
                         (not combined and any(k in self.headers for k in (*styles,'X-Studio-Limb-Shape')))
                         or any(v not in ('photo','male','female') for v in (hand,foot))):
                     return self.error(400,'손발 텍스처 설정을 확인해 주세요.')
@@ -500,6 +506,7 @@ class Handler(BaseHTTPRequestHandler):
                                                         head_pitch=head_pitch,head_offset=head_offset,
                                                         identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,
                                                         hand_texture=hand,foot_texture=foot,limb_shape=sculpt=='1',
+                                                        limb_build=s.build if preset_id else None,
                                                         reuse_job=source_job,reuse_slots=reuse_map or None))
                     return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,photo_preset=int(preset),skin_gradient=int(gradient),
                                                     reuse_job=source_job,reuse_slots=reuse_map or None))
@@ -687,7 +694,7 @@ class Handler(BaseHTTPRequestHandler):
             with pipe.LOCK:r=pipe.records.get(one[1],{}).copy()
             return self.reply(200,r) if r else self.error(404)
         f=re.fullmatch(r'/api/file/(face|body|[a-f0-9]{32})/(front\.png|side\.png|view[1-7]\.png|head[0246]\.png|base\.glb|model\.glb|model\.obj)',u)
-        if f:return self.file(pipe.file_for(f[1],f[2]))
+        if f:return self.file(pipe.display_file(f[1],f[2]))
         if re.fullmatch(r'/static/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.(?:js|css|svg|woff2|jpg|png|ico)',u):
             item=BASE/u[1:]
             if pipe.plain_local(item):return self.file(item)

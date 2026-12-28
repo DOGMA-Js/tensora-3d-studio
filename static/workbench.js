@@ -121,14 +121,14 @@ function init(){
  }
  // Defer proxy clicks until the menu click has bubbled (the original app closes
  // any existing export popover on an unrelated document click).
- function proxy(target,openMotion=false){
+ function proxy(target,settingsTab){
   if(unavailable(target))return;
   setTimeout(()=>{
    if(unavailable(target))return;
    // On small screens the inspector overlays the scene, including its export menu.
    if(target.id==='save'&&window.matchMedia('(max-width: 920px)').matches)showInspector(false);
    target.click();
-   if(openMotion)one('#motionChoice')?.click();
+   if(settingsTab)one(settingsTab)?.click();
   },0);
  }
  menubar.addEventListener('click',e=>{
@@ -136,7 +136,7 @@ function init(){
   if(!b||!menu||!submenu?.sub.contains(b)||b.disabled)return;
   const target=targetFor(b);close(true);
   if(['past','reset','meshTab','rigToggle','sculptTab','addPhotos','addZip'].includes(target?.id)){if(preview)closePreview();if(target.id!=='past')showInspector(true)}
-  proxy(target,b.dataset.wbMotion!==undefined);
+  proxy(target,b.dataset.wbLab!==undefined?'#labChoice':b.dataset.wbMotion!==undefined?'#motionChoice':null);
  });
  document.addEventListener('click',e=>{if(menu&&!menubar.contains(e.target))close()});
  window.addEventListener('resize',()=>{if(menu){placeRoot();placeSubmenu()}});

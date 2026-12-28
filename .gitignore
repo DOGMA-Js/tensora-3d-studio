@@ -13,6 +13,7 @@ models/
 # Large model weights & 3D outputs
 *.npz
 # Reviewed hand and foot atlas patches and sculpt offsets only.
+!/presets/limbs/forefoot.npz
 !/presets/limbs/female-feet.npz
 !/presets/limbs/female-hands.npz
 !/presets/limbs/male-feet.npz

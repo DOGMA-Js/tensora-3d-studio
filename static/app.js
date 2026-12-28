@@ -1,4 +1,5 @@
 import {initMotion,enter,cameraMotion,settingsHeader,settingsPanel,attachSettings} from './ui-motion.js';
+import {createLab,labPanel} from './lab.js';
 import {readPhotoZip} from './photo-zip.js';
 import {installGuide} from './photo-guide.js';
 import {rigDesk} from './rig-ui.js';
@@ -162,7 +163,6 @@ function photo(f,list=urls){const u=URL.createObjectURL(f);list.push(u);return u
 function activate(sel,attr,v,cls='selected'){
  for(const b of all(sel)){const yes=b.dataset[attr]===v;b.classList.toggle(cls,yes);b.setAttribute('aria-pressed',String(yes))}
 }
-let combinedChest=100;
 // Global preference for future jobs. Reading a past job must never change it.
 const photoPrefKey='tensora.photo-preset.v1';
 let photoEnabled=true,photoAreas=7,skinGradient=70;
@@ -217,24 +217,16 @@ function bindPhotoPrefs(){
  update();
 }
 const limbLabels={photo:'사진 유지',male:'남성 기본형',female:'여성 기본형'};
-function limbStyle(part){
- return $('input[name="'+part+'Texture"]:checked').value;
-}
-function restoreLimbStyles(record){
- $('#limbShape').checked=record?.limbShape??true;
- for(const part of ['hand','foot']){
-  const key=part+'Texture',value=record?.[key];
-  const style=Object.hasOwn(limbLabels,value)?value:'photo';
-  for(const radio of all('input[name="'+key+'"]'))radio.checked=radio.value===style;
- }
-}
 function limbInfo(record){
  if(!record.combined)return '';
  const detail=[['handTexture','손'],['footTexture','발']].map(([key,label])=>{
   const style=record[key];
   return style!=='photo'&&Object.hasOwn(limbLabels,style)?' · '+t(label)+' '+t(limbLabels[style]):'';
  }).join('');
- return detail?detail+' · '+t(record.limbShape?'모양과 텍스처':'텍스처만'):'';
+ if(!detail)return '';
+ const tag=record.limbPreset==='sculpt-v2'?' · '+t('실험실')+' · '+t('손발 프리셋')+' v2'+
+  (/^[a-f0-9]{8}$/.test(record.limbBuild)?' ('+record.limbBuild+')':''):'';
+ return tag+detail+' · '+t(record.limbShape?'모양과 텍스처':'텍스처만');
 }
 function restoreHead(record){
  $('#headPitch').value=record?.headPitch??0;
@@ -246,14 +238,7 @@ on('headReset',()=>{
  reviewTools.update();
 });
 function restoreShape(nextMode,record,reset=false){
- if(mode==='combined')combinedChest=$('#chestRange').valueAsNumber;
  mode=nextMode;
- if(mode==='combined'){
-  if(reset||record)restoreLimbStyles(reset?null:record);
-  if(reset)combinedChest=100;
-  else if(record)combinedChest=record.chest??0;
-  $('#chestRange').value=combinedChest;
- }
  const shape=record?.combined||record?.portrait;
  legacyFace=mode==='face'&&!!record&&!shape;
  $('#identityRange').value=shape?(record.identity??0):100;
@@ -299,10 +284,10 @@ function inputs(){
  $('#emptyHint').textContent=t(busy?'메시를 만드는 동안 잠시 기다려 주세요.':hint);
  $('#portrait').hidden=!face;$('#combined').hidden=!dual;$('#bodyHistory').hidden=!archived;
  $('#reset').hidden=$('#identityOptions').hidden=archived;
- $('#headOptions').hidden=$('#limbOptions').hidden=$('#chestOption').hidden=$('#skinOption').hidden=!dual;
- for(const control of all('#limbOptions input'))control.disabled=!!busy||!dual;
+ $('#headOptions').hidden=$('#skinOption').hidden=!dual;
+ lab.syncLink(dual);
  $('#headPitch').disabled=$('#headOffset').disabled=!!busy||!dual;
- $('#chestRange').disabled=$('#skinCheck').disabled=!!busy||!dual;
+ $('#skinCheck').disabled=!!busy||!dual;
  $('#reset').disabled=$('#demo').disabled=!!busy;
  $('#demo').hidden=!samples.face;
  all('.modes button').forEach(b=>b.disabled=!!busy);
@@ -333,13 +318,16 @@ try{
   if(state.enabled===true)reliefLevel=lastRelief;
  }
 }catch{}
+const lab=createLab(showRelief);
 function shadowPanel(open){
  $('#shadowPanel').hidden=!open;
  $('#shadowOptions').setAttribute('aria-expanded',String(open));
 }
 function showRelief(){
  const active=look==='texture'&&!!item;
- $('#relief').hidden=!active;
+ const preview=lab.preview({item,look,selected,reliefLevel,build:appBuild||appVersion});
+ $('#relief').hidden=!active||preview.override;
+ if(preview.override)shadowPanel(false);
  if(!active)shadowPanel(false);
  $('#shadowToggle').setAttribute('aria-pressed',String(reliefLevel>0));
  $('#shadowToggle').title=t(reliefLevel?'그림자 완화 끄기':'그림자 완화 켜기 · {0}%',lastRelief);
@@ -347,7 +335,7 @@ function showRelief(){
  $('#shadowRange').value=String(reliefLevel);
  $('#shadowRange').setAttribute('aria-valuetext',reliefLevel+'%');
  $('#shadowValue').value=reliefLevel+'%';
- viewer?.setShadowRelief(reliefLevel/100);
+ viewer?.setShadowRelief(preview.level/100);
 }
 function adjustRelief(n){
  reliefLevel=n;if(n)lastRelief=n;
@@ -425,11 +413,12 @@ function artState(){
  $('#scene').querySelectorAll('[data-look],.tools button,.directions button').forEach(b=>b.disabled=!item);
  if(!item)return;
  $('#kind').textContent=item.editInfo?revisionName(item):t(item.id===mode?'예시':'완료');
- if(mode==='body')$('#bodySettings').textContent=t('가슴 입체 보정')+' '+Number(item.chest??0)+'% · '+t('자동 보정')+' '+t(item.auto?'켬':'끔')+' · '+t('피부 채우기')+' '+t(item.skinFill?'켬':'끔');
+ if(mode==='body')$('#bodySettings').textContent=t('자동 보정')+' '+t(item.auto?'켬':'끔')+' · '+t('피부 채우기')+' '+t(item.skinFill?'켬':'끔');
  const label=resultLabel(item,selected==='base');
  $('.popover [data-export=rig] small').textContent=comparesShape(item)?label+' · '+t('포즈와 표정 포함'):t('포즈 · 표정 · 스키닝 포함');
  $('#modelTitle').textContent=t(titles[mode])+' · '+(comparesShape(item)?label:t(item.compare&&selected==='model'?'보정 메시':'메시'));
- $('#dimensions').textContent=t('정점 {0}   ·   삼각형 {1}',fmt(item.stats.vertices),fmt(item.stats.triangles));
+ const geometry=item.surfaceStats||item.stats;
+ $('#dimensions').textContent=t('정점 {0}   ·   삼각형 {1}',fmt(geometry.vertices),fmt(geometry.triangles));
  $('#titleplate').title=t(item.stats.note||'');
  activate('[data-compare]','compare',selected);
 }
@@ -621,7 +610,7 @@ async function chooseExample(){
   if(!current())return;
   const next=assign([],photos,-1,validate);
   restoreHead();
-  restoreShape('combined',{combined:true,identity:100,earDetail:true,chest:0});
+  restoreShape('combined',{combined:true,identity:100,earDetail:true});
   $('#autoCheck').checked=true;$('#skinCheck').checked=true;
   files=next;demo=true;
   dirty();
@@ -780,10 +769,7 @@ on('create',async()=>{
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';
   headers['X-Studio-Head-Pitch']=$('#headPitch').value;
   headers['X-Studio-Head-Offset']=$('#headOffset').value;
-  headers['X-Studio-Chest']=$('#chestRange').value;
-  headers['X-Studio-Hand-Texture']=limbStyle('hand');
-  headers['X-Studio-Foot-Texture']=limbStyle('foot');
-  headers['X-Studio-Limb-Shape']=$('#limbShape').checked?'1':'0';
+  Object.assign(headers,lab.generationHeaders());
  }
  headers['X-Studio-Views']=ids.map((i,idx)=>(hasReuse&&reuseList[idx+1])?'0':String(files[i]?.size||0)).join(',');
  for(let idx=0;idx<ids.length;idx++){
@@ -820,12 +806,12 @@ on('past',async()=>{
    if(parts.length)sideNotes=' ('+parts.join(' · ')+')';
   }
   const profile=t(used===0?'측면 보정 생략':r.profileSide==='auto'&&used===2?'자동 · 좌측 02':r.profileSide==='auto'&&used===6?'자동 · 우측 06':r.profileSide==='2'?'좌측 02':r.profileSide==='6'?'우측 06':r.profileSide==='auto'?'자동(한쪽만)':'이전 방식 · 재생성 시 자동')+sideNotes;
-  const chest=r.mode==='body'?'<small>'+t('가슴 입체 보정')+' '+Number(r.chest??0)+'%'+(r.stats?.chestApplied===false?' · '+t('기본 형태 유지'):'')+'</small>':'';
-  const shape=chest+((r.combined||r.portrait)?'<small>'+t('얼굴 형상')+' '+Number(r.identity??0)+'% · '+t('귀 정밀 보정')+' '+t(r.earDetail?'켬':'끔')+'<br>'+t('형상 기준 측면')+' · '+profile+'</small>':'');
+  const shape=((r.combined||r.portrait)?'<small>'+t('얼굴 형상')+' '+Number(r.identity??0)+'% · '+t('귀 정밀 보정')+' '+t(r.earDetail?'켬':'끔')+'<br>'+t('형상 기준 측면')+' · '+profile+'</small>':'');
   const views=r.combined?'':' · '+(r.views?.length?t('{0}방향',1+r.views.length):t(r.side?'정면과 옆면':'정면'));
   const name=(r.editInfo?revisionName(r)+' · ':'')+t(r.combined?'전신 8 + 얼굴 4':titles[r.mode])+views+(r.auto?' · '+t('자동 보정'):'')+(r.skinFill?' · '+t('피부 채우기'):'');
   const status=t(({done:'완료',failed:'실패',running:'생성 중',cancelled:'취소됨'})[r.status]);
   b.innerHTML='<img alt=""><div>'+name+limbInfo(r)+(r.photoPreset?' · '+t('프리셋 텍스처')+(r.skinGradient?' · '+t('피부 그라데이션')+' '+r.skinGradient+'%':''):'')+shape+'<small>'+when+'  ·  '+status+'</small></div><i data-i="ChevronRight"></i>';
+  lab.annotate(b.querySelector('div'),r.id);
   drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();if(!await confirmUnsavedEdit())return;await loadRecord(r)});$('#records').append(b);
   get(r.id,'front.png').then(res=>res.blob()).then(blob=>{if(b.isConnected)b.querySelector('img').src=photo(blob,modalUrls)}).catch(()=>{});
  }
@@ -845,8 +831,6 @@ on('help',()=>studioDialog('사용 가이드',`
 <p class="sub">정면과 한쪽 옆모습으로 좌우 형상을 대칭으로 맞춥니다. 자동은 추적이 더 안정적인 쪽을 고릅니다. 직접 고르려면 코가 화면 왼쪽을 향하는 좌측 02 또는 오른쪽을 향하는 우측 06을 넣으세요. 선택한 측면에서 추적이 어려우면 정면을 중심으로 맞춥니다. 좌우 텍스처에는 각 방향 사진을 사용합니다.</p>
 <h3>귀 정밀 보정</h3>
 <p class="sub">좌측 02와 우측 06이 모두 있으면 얼굴 형상 반영률이 0%여도 귀를 따로 보정할 수 있습니다. 기준 측면의 귀 굴곡은 양쪽에 대칭으로 반영하고, 고해상도 귀 텍스처에는 각각의 측면 사진을 사용합니다.</p>
-<h3>가슴 입체 보정 · 전신+얼굴</h3>
-<p class="sub">정면과 옆면에서 보이는 가슴의 폭과 깊이, 중앙과 아래쪽 곡선을 반영합니다. 가려진 부분은 추정하고 단서가 부족하면 기본 형태를 유지합니다. 0%는 기본 형태를 유지하고, 100%는 확인한 형태를 최대한 반영합니다. 새 작업은 100%로 시작하고 설정이 없는 이전 기록은 0%로 열립니다. 자동 보정이나 피부 채우기와 별개로 적용됩니다.</p>
 <h3>사진과 출력</h3>
 <p class="sub">JPG · PNG · WebP, 각 16MB와 2,600만 화소 이하, 한 변 192~10,000px을 지원합니다. GLB는 텍스처를, OBJ는 형상을 담습니다. 관절과 표정까지 보존하려면 리깅 GLB를 선택하세요. 머리카락과 의상은 별도 메시로 분리되지 않으며 보이지 않는 부분과 실제 치수는 추정합니다.</p>
 <h3>리깅 GLB · 정밀 법선</h3><p class="sub">표정 변형의 법선 데이터를 함께 저장합니다. 지원하는 뷰어에서 조명 표현을 보완하지만 파일이 커지고 저장 시간이 늘어납니다. Blender는 가져오기 방식에 따라 법선 변형을 다르게 처리할 수 있습니다.</p><h3>부위 · 리깅</h3>
@@ -904,9 +888,10 @@ on('conn',()=>{
   <div class="actionRow" style="justify-content:flex-start"><button class="cancelDim" id="checkUpdate">업데이트 확인</button><span class="sub" id="updateStatus" role="status"></span></div>
   <div id="updateBox" hidden></div>
   ${makerLinks}</section>
-  ${settingsPanel()}
+  ${settingsPanel()}${labPanel()}
   <div class="actionRow"><button class="cancelDim" id="end"><i data-i="Power"></i>실행기 종료</button>${recoveryBtn}<button class="${recoveryBtn?'cancelDim':'primary'}" id="done">확인</button></div>`);
  attachSettings();
+ lab.attach();
  bindPhotoPrefs();
  const select=$('#language');
  select.value=current();

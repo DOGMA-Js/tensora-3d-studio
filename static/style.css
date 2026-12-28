@@ -157,19 +157,6 @@ aside.editing>.fields,aside.editing>.execute{display:none!important}
 #identityOptions #profileResult{margin-top:6px;color:var(--hi);font-weight:600}
 #identityOptions #profileLegacy{margin-top:6px;color:#8b401e}
 @media(max-width:670px){#profileSide{height:38px}}
-#chestOption{grid-column:1/-1;min-width:0;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
-#chestTitle{font-size:14px}
-#chestValue{color:var(--hi);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
-#chestRange{width:100%;height:22px;margin:4px 0 5px}
-#chestRange:disabled{cursor:default;opacity:.65}
-#chestHint,#chestStatus{font-size:12px;line-height:1.55;color:var(--sub);word-break:keep-all}
-#chestStatus{margin-top:5px;color:#8b401e}
-@media(max-width:670px){
- #chestOption{margin-bottom:4px}
- #chestRange{height:28px}
- .fields:not(.dual) #chestOption{grid-row:6;margin:4px 0 0;padding:12px 0 0;border-top:1px solid var(--line);border-bottom:none}
-}
-
 /* First Light · TENSORA 3D Studio. 모델 조명과 분리된 작업대와 도구. */
 :root{--radius:8px;--shine:linear-gradient(90deg,#af8a4c,#e1c78c 54%,#97703a);--rim:0 0 0 1px #92714233,0 3px 13px #7157250d}
 body,select,textarea,button,input,output,code,pre{font-family:Manrope,"Noto Sans KR Variable","Malgun Gothic",sans-serif}
@@ -209,7 +196,7 @@ aside{background:var(--paper);box-shadow:4px 0 24px #60431306}
 .photoSet .viewNumber{background:#fffdf5ed;color:#67481b;font-weight:700}
 .photoSet .rm{background:#fffdf7ed;box-shadow:0 1px 3px #44301521;top:3px;right:3px}
 .photoSet .rm:hover{background:#493922;color:var(--paper)}
-#identityOptions h2,#chestOption h2{font-size:15px}
+#identityOptions h2{font-size:15px}
 #profileSide,#rigPane select,#rigSearch,.rigRow button,.rigAmount button{background-color:#fffefa;border-color:#cfc1a8;border-radius:6px}
 input[type=range],input[type=checkbox]{accent-color:var(--gold)}
 input[type=range]{cursor:pointer}
@@ -296,7 +283,7 @@ input[type=range]::-moz-range-thumb{background:var(--gold);border:2px solid var(
 [data-theme=dark] :is(#usage,#dimensions){color:var(--sub)}
 [data-theme=dark] #modal{border-color:var(--line)}
 [data-theme=dark] dialog::backdrop{background:#05040292}
-[data-theme=dark] :is(#faceLegacy,#identityOptions #profileLegacy,#chestStatus,.bad){color:#ffb89a}
+[data-theme=dark] :is(#faceLegacy,#identityOptions #profileLegacy,.bad){color:#ffb89a}
 [data-theme=dark] .reviewCard.live,[data-theme=dark] #reviewOpen.paired #reviewAlert{color:#bce7cb;background:#263932;border-color:#46715e}
 [data-theme=dark] .reviewCard.live strong{color:#bce7cb}
 [data-theme=dark] :is(#message,#toast){background:#c9bfb1;color:#2a2218}
@@ -309,7 +296,7 @@ input[type=range]::-moz-range-thumb{background:var(--gold);border:2px solid var(
 :lang(ja):root{font-family:Manrope,"Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif}
 :lang(zh-CN):root{font-family:Manrope,"Microsoft YaHei UI","PingFang SC","Noto Sans SC",sans-serif}
 :root:not(:lang(ko)) :is(body,button,select,input,output,textarea,code,pre,#rigPane #rigKey){font-family:inherit}
-:root:not(:lang(ko)) :is(.sub,.note,#identityOptions p,#chestOption p,#emptyHint){word-break:normal;overflow-wrap:anywhere}
+:root:not(:lang(ko)) :is(.sub,.note,#identityOptions p,#emptyHint){word-break:normal;overflow-wrap:anywhere}
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #conn{position:relative;gap:6px;font-size:13px}
 #conn .led{height:6px;width:6px;box-shadow:0 0 0 2px var(--paper)}

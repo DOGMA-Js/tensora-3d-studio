@@ -37,3 +37,7 @@ CHIEFLEE generated the adult characters A, B and C with ChatGPT. This includes t
 ## Walking comparison
 
 CHIEFLEE generated the fictional runway reference with [Google Flow](https://labs.google/flow/about). The [comparison](docs/media/tracked-walk.mp4) and [animated preview](docs/media/tracked-walk.gif) label the edited reference as AI-generated. The [orbit](docs/media/tracked-orbit.mp4) shows character C with motion derived from that reference. See the [demo credits](docs/dependencies.md#demo-media-inputs-and-exports).
+
+## Humanoit
+
+The fitted nail and toe assets in `presets/limbs` were prepared with Studio's local sculpting tools, which adapt corrective and nail-bed routines from Humanoit revision `7c9c8984a696cb7cc65d9bc0a5bf421b79cc6da4`. Copyright (c) 2026 Avetis Zakharyan and Humanoit contributors. See [the MIT notice](LICENSES/Humanoit-MIT.txt).

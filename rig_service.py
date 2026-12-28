@@ -21,7 +21,10 @@ def materialize(key,variant):
     folder=tempfile.TemporaryDirectory(prefix='rig-',dir=tmp)
     try:
         path=Path(folder.name)/'rig.glb'
-        build(src,path,mode)
+        if pipe.records.get(key,{}).get('surfaceStats'):
+            build(src,path,mode,toes=True)
+        else:
+            build(src,path,mode)
     except Exception:
         folder.cleanup()
         raise
@@ -77,7 +80,7 @@ def package(handler,key,variant,action,body):
                         for node,tr in zip(joints,t):doc['nodes'][node]['translation']=tr
                     for node,quat in zip(joints,q):doc['nodes'][node]['rotation']=quat
                     for mesh in doc['meshes']:mesh['weights']=v
-                    md=doc['extras']['gnm'];shape=v[md['expressionCount']:]
+                    md=doc['extras']['gnm'];shape=v[md['expressionCount']:len(v)-md.get('toeCount',0)]
                     if any(shape):
                         import numpy as np
                         basis_id = md['jointIdentity'] if md['mode']=='face' else md['fittedJointIdentity']

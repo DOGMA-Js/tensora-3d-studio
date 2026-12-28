@@ -16,6 +16,7 @@ PINNED = {
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
+    "LICENSES/Humanoit-MIT.txt": "9383f48cce69ddbcb58f54a24a61bb4b6a9602b239a4b60c7ef98a276a7b7a5e",
     "LICENSES/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
 }
 # SHA-256 over sorted "<file sha256>  <relative POSIX path>\n" lines.
@@ -29,10 +30,11 @@ BINARIES = {
     "presets/skin/arms.png": "e1e59d7951255884240314e1f7f1a48ab60806ac1639898342c825e46f7a5344",
     "presets/skin/crown.png": "5cfe22365a58f67363a310dd3092ea7bc5a4e46d4125864e01db12f3c6e5fd46",
     "presets/skin/legs.png": "1badfc327a6364a7d7eb7ee1bdf2bf36cca4defedd96099ab0df294b948330cb",
-    "presets/limbs/female-feet.npz": "135dc1fe866ff203a2554fc5fb1fcf88b508ebb0be20c9a3dfd85ea73ccad6bf",
-    "presets/limbs/female-hands.npz": "a5c91a3e9b0ae0be5422fdb91f1f1140f65e64b313f7575748d90bca304328b1",
-    "presets/limbs/male-feet.npz": "b03e6bb6ed78108f9dcaeef9073414c09ef73ec145a0fcb3a7aacebde7c891f9",
-    "presets/limbs/male-hands.npz": "d3acd090165d307f38f96c17054a58e8483771fa5167c2d2766b828eec3de09a",
+    "presets/limbs/forefoot.npz": "b5b29721c6a136aba99709f432254e5c01dd9dc1720bebdbc26ed8530d90f136",
+    "presets/limbs/female-feet.npz": "79ff0ed6e41f729343363dd9bc8879bff6826a2beb6e9bb2eb95ea2e8c23efb8",
+    "presets/limbs/female-hands.npz": "3a52955b1a912f119dee5e2e538aabb27d888b023ca24b9e36e184c53f36001e",
+    "presets/limbs/male-feet.npz": "18bd833d247b97f91bce107c3edf9d3c097d161721bc1ef18c4131703b87c59d",
+    "presets/limbs/male-hands.npz": "62fd4aaca5a82acbdd5df47f33867a41e4b8676b76b63c1ba1655353d01f34ea",
     "static/tensora.ico": "071d0fd2f633731b251f4672396a1e26f50953de7c480e8119654b2880175900",
 }
 REQUIRED = set("""
@@ -55,7 +57,7 @@ for folder, names in {
         shoulder_profile.py upper_atlas.py upper_contours.py waistband.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py sculpt_detail.py photo_hull.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
-        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py surface_detail.py toe_caps.py t_face.py
+        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py forefoot.py surface_detail.py toe_caps.py t_face.py
         alar_fit.py body_ear_detail.py body_head_camera.py body_portrait.py body_portrait_surface.py
         body_posture.py body_skull.py bridge_fit.py dental_shading.py ear_fit.py
         expression_fit.py eyelid_contact.py eyelid_fit.py face_detail.py feature_fit.py
@@ -69,8 +71,8 @@ for folder, names in {
     "launcher_app": "__init__.py README.md updater.py startup.py startup-errors.json",
     "src/viewport": "ambient.js body-contact.js heel-shoes.js pocket-fit.js finish.js model.js rig.js sculpt.js viewer.js photo-hull.js",
     "static": """body-motion.js motion-panel.js motion-panel.css app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
-        photo-guide.css photo-guide.js photo-zip.js photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js workbench.css workbench.js""",
-    "tests": """__init__.py test_body_camera.py test_upper_contours.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs
+        photo-guide.css photo-guide.js photo-zip.js photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js lab.js workbench.css workbench.js""",
+    "tests": """__init__.py test_body_camera.py test_upper_contours.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_lab.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs
         photo_cornea.test.mjs profile_light.test.mjs test_body_posture.py test_body_skull.py test_bridge_fit.py
         test_ear_fit.py test_eyelid_contact.py test_eyelid_fit.py test_feature_fit.py test_lip_curve.py
         test_lip_fit.py test_nose_fit.py test_oral_alignment.py test_oral_atlas.py test_oral_clearance.py

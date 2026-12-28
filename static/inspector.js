@@ -10,7 +10,7 @@ function describe(r){
 
 export function installReview({req,modal,closeModal,toast,createViewport,current,reviewTarget,epoch,busy,showRevision}){
  const auto=$('#autoCheck'),launch=$('#reviewOpen'),alert=$('#reviewAlert'),info=$('#autoInfo');
- const identity=$('#identityRange'),ear=$('#earCheck'),profile=$('#profileSide'),chest=$('#chestRange');
+ const identity=$('#identityRange'),ear=$('#earCheck'),profile=$('#profileSide');
  const pitch=$('#headPitch'),offset=$('#headOffset');
  function headValue(input,unit,negative,positive){
    const value=input.valueAsNumber;
@@ -28,19 +28,11 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
  const bind=(sel,fn)=>{const el=$(sel);if(el)el.onclick=async()=>{try{await fn(el)}catch(e){fail(e)}}};
  function update(){
    const r=current();
-   const chestPercent=chest.value+'%';
-   $('#chestValue').textContent=chestPercent;
-   chest.setAttribute('aria-valuetext',chestPercent);
    const bodyResult=ready(r)&&r.combined;
    headValue(pitch,'°','들기','숙이기');
    headValue(offset,' mm','뒤로','앞으로');
    $('#headReset').disabled=busy()||$('#headOptions').hidden||(!pitch.valueAsNumber&&!offset.valueAsNumber);
    const headChanged=bodyResult&&((r.headPitch??0)!==pitch.valueAsNumber||(r.headOffset??0)!==offset.valueAsNumber);
-   const chestChanged=bodyResult&&(r.chest??0)!==chest.valueAsNumber;
-   const chestStatus=$('#chestStatus');
-   const skipped=bodyResult&&r.stats?.chestApplied===false;
-   chestStatus.hidden=!bodyResult||(!chestChanged&&r.chest!=null&&!skipped);
-   chestStatus.textContent=chestChanged?R('changed',r.chest??0):skipped?R('kept'):bodyResult&&r.chest==null?R('legacy'):'';
    const percent=identity.value+'%';
    $('#identityValue').textContent=percent;
    identity.setAttribute('aria-valuetext',percent);
@@ -69,11 +61,10 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    auto.disabled=busy();info.firstChild.nodeValue=R(r?.autoReport?'result':'criteria');
    info.classList.toggle('hasMetrics',!!r?.autoReport);
    $('#create span').textContent=ready(r)&&((r.auto!==undefined&&Boolean(r.auto)!==auto.checked)||
-      (r.mode==='body'&&Boolean(r.skinFill)!==$('#skinCheck').checked)||shapeChanged||chestChanged||headChanged)?R('redo'):!$('#combined').hidden?R('both'):!$('#faceLegacy').hidden?R('four'):R('build');
+      (r.mode==='body'&&Boolean(r.skinFill)!==$('#skinCheck').checked)||shapeChanged||headChanged)?R('redo'):!$('#combined').hidden?R('both'):!$('#faceLegacy').hidden?R('four'):R('build');
  }
  auto.onchange=update;
  $('#skinCheck').onchange=update;
- chest.oninput=chest.onchange=update;
  pitch.oninput=pitch.onchange=offset.oninput=offset.onchange=update;
  identity.oninput=identity.onchange=ear.onchange=profile.onchange=update;
  function metricName(label){

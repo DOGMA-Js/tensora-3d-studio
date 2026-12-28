@@ -159,10 +159,11 @@ test('global menu labels use Main menu / 전체 메뉴 and an accessible return 
  assert.equal(back.length,4);
  assert.deepEqual([...menu.matchAll(/class="wb-menu-category"[^>]+><i[^>]+><\/i><span>([^<]+)<\/span>/g)].map(x=>x[1]),['파일','편집','보기','설정']);
  const actions=[...menu.matchAll(/data-wb-action="([^"]+)"/g)].map(m=>m[1]);
- assert.equal(actions.length,27);
+ assert.equal(actions.length,28);
  assert.equal(new Set(actions).size,26);
  assert.equal(actions.filter(id=>id==='#sculptTab').length,1);
- assert.equal(actions.filter(id=>id==='#conn').length,2);
+ assert.equal(actions.filter(id=>id==='#conn').length,3);
+ assert.match(menu,/data-wb-action="#conn" data-wb-lab>.*?<span>실험실<\/span>/);
  assert.match(menu,/data-wb-action="#conn" data-wb-motion>.*?<span>애니메이션<\/span>/);
  assert.match(i18n,/"전체 메뉴":\["Main menu", "メインメニュー", "主菜单"\]/);
  assert.match(i18n,/"전체 메뉴로 돌아가기":\["Back to main menu", "メインメニューに戻る", "返回主菜单"\]/);

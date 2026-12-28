@@ -720,7 +720,8 @@ def main(job, head=None):
         if presets.is_file() and head is not None:
             texture=json.loads(presets.read_text('utf-8'))
             from limb_texture import LimbPresets
-            multi.limbs=LimbPresets(texture['hands'],texture['feet'],texture.get('sculpt',False))
+            multi.limbs=LimbPresets(texture['hands'],texture['feet'],texture.get('sculpt',False),
+                                    preset=texture.get('preset'))
         side=photos.get(2) or photos.get(6) or side
         progress(15,f"{len(photos)}방향 전신 윤곽 추출")
     else:
