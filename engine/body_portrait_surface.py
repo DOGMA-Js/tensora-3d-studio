@@ -263,7 +263,11 @@ def bake_ears(head,src,uv,faces,texture,*,native_head=False):
         local-=(local.min(0)+local.max(0))*.5
         local*=(TILE-40.)/np.ptp(local,axis=0).max()
         local+=TILE*.5
-        tile,stats=profile_tile(head,slot,sign,ids[vertices],idx.reshape(-1,3),local)
+        if ('L' if sign==1 else 'R') in getattr(head,'pending_ears',()):
+            from ear_projection import blank_tile
+            tile,stats=blank_tile(head,ids[vertices],idx.reshape(-1,3),local,TILE)
+        else:
+            tile,stats=profile_tile(head,slot,sign,ids[vertices],idx.reshape(-1,3),local)
         left=(chart-1)*TILE
         out[row:row+TILE,left:left+TILE]=tile
         stats['bounds']=[left,row,TILE,TILE]

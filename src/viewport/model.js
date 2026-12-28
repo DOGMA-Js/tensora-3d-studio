@@ -24,7 +24,7 @@ export function release(model){
   for(const r of resources) r.dispose();
   for(const img of images) img?.close?.();
 }
-export async function decode(buffer,mode,anisotropy=1,reference=null) {
+export async function decode(buffer,mode,anisotropy=1,reference=null,smoothEars=false) {
   const manager = new T.LoadingManager();
   manager.setURLModifier(url=>{
     if(!url.startsWith('blob:')) throw Error('External resources disabled');
@@ -63,7 +63,7 @@ export async function decode(buffer,mode,anisotropy=1,reference=null) {
     scene.position.sub(model.frame.center);
     root.scale.setScalar(1/model.frame.height);
     root.updateMatrixWorld(true);
-    bakeAmbient(items.filter(i=>!i.cornea),body);
+    bakeAmbient(items.filter(i=>!i.cornea),body,smoothEars);
     for(const item of items) {
       prepare(item,rotation,anisotropy,body);
       display(item,'clay');

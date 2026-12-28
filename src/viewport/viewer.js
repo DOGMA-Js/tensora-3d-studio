@@ -232,13 +232,13 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     zoom(Math.exp(limit(-delta*(e.ctrlKey?.008:.0014),-.55,.55)),...focus(e.clientX,e.clientY));
   },{passive:false});
   listen(canvas,'dblclick',()=>{if(!gestures)home()});
-  async function load(buffer,kind,{preserveView=false,isCurrent=()=>true}={}) {
+  async function load(buffer,kind,{preserveView=false,isCurrent=()=>true,smoothEars=false}={}) {
     if(disposed)throw new Error('Disposed');
     const id=++generation;
     const reference=preserveView && model?.body===(kind==='body') ? model?.frame : null;
     let candidate;
     try {
-      candidate=await decode(buffer,kind,Math.min(8,renderer.capabilities.getMaxAnisotropy()),reference);
+      candidate=await decode(buffer,kind,Math.min(8,renderer.capabilities.getMaxAnisotropy()),reference,smoothEars);
     } catch {
       if(id!==generation||!isCurrent())return false;
       onError(failLoad);throw new Error(failLoad);

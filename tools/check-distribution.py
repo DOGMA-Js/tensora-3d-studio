@@ -12,7 +12,7 @@ PINNED = {
     "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
     "mcp/server.mjs": "77be951010f5728126590b34319d9ce5aef7052dcde4af03bf5f26db6a7c98f7",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "6bdbda9979aaa5b1a0fea4b922b6717edd351eaa1e775183addc137007e1c4a6",
+    "static/viewport/index.js": "683824545f0332e9986ee4a815d228c22759c7d88a8c422fbe8c3a4e028899f6",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
@@ -56,7 +56,7 @@ for folder, names in {
         arm_curve.py body_camera.py body_guard.py body_pose_guard.py body_projection.py chest_profile.py
         shoulder_profile.py upper_atlas.py upper_contours.py waistband.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
-        identity.py mesh_edit.py region.py sculpt_detail.py photo_hull.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
+        identity.py mesh_edit.py region.py sculpt_detail.py photo_hull.py ear_trace.py ear_projection.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py forefoot.py surface_detail.py toe_caps.py t_face.py
         alar_fit.py body_ear_detail.py body_head_camera.py body_portrait.py body_portrait_surface.py
         body_posture.py body_skull.py bridge_fit.py dental_shading.py ear_fit.py

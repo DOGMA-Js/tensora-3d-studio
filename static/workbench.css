@@ -367,6 +367,7 @@ body>.topbar{gap:13px}
 #labLimbLink output{margin-left:auto;font-size:11px}
 #labPrefs #labLimbOptions{padding-bottom:14px}
 #labPrefs .labGeneration{margin-top:12px}
+#labPrefs #manualEarRow[hidden]{display:none}
 .labPreviewTitle{display:block;font-size:15px;margin-top:18px}
 #labPrefs #labLimbOptions .sub{margin-bottom:0}
 #labPrefs .labGeneration .labRow{padding-bottom:13px}
@@ -437,3 +438,8 @@ body>.topbar{gap:13px}
  #labDock{bottom:72px}
 }
 @media(max-width:500px){#modal .motionTabs button{font-size:12px;padding:0 3px}}
+
+#earHoldNotice{grid-column:1/-1;padding:12px 14px;margin:10px 0;border:1px solid var(--line);border-left:3px solid var(--wb-accent);background:var(--wb-inset);border-radius:7px}
+#earHoldNotice strong{font-size:13px;color:var(--fg)}
+#earHoldNotice p{font-size:12px;line-height:1.6;color:var(--sub);margin:5px 0 9px}
+#earHoldNotice button{padding:7px 12px;border:1px solid var(--line);background:var(--wb-select);color:var(--fg);border-radius:5px;font-weight:650}

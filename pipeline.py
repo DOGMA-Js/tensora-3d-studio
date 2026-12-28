@@ -268,7 +268,7 @@ def _finish_surface(base,record):
 def _required_reports(record):
     names=[]
     if record.get("auto"):names.append("auto-report.json")
-    if (record.get("combined") or record.get("portrait")) and (record.get("identity") or record.get("earDetail")):
+    if (record.get("combined") or record.get("portrait")) and (record.get("identity") or record.get("earDetail") or record.get("deferEars")):
         names.append("portrait-report.json" if record.get("portrait") else "body-views.json")
     return names
 
@@ -280,6 +280,8 @@ def _completion_files(base, record):
         names.extend(['detail-model.glb','detail-model.obj'])
         if record.get('compare'):names.append('detail-base.glb')
     names.extend(_required_reports(record))
+    if record.get('autoEarSides') and not record.get('editOf'):
+        names.extend(('ear-before.glb','ear-before.obj'))
     if record.get('regionMaskVersion')==1:names.append('region-mask.png')
     if record.get('editOf') and record.get('revisionEvidence')==1:
         names.extend(name for name in sorted(REUSE_PNG_SLOTS) if _local(base/name))
@@ -494,6 +496,8 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     guided=any(k in mesh_edit.GUIDED for k in changes.get('values',changes))
     align_waist = manual and mesh_edit.align_hips(changes, record['mode'])
     origin={'guide_source':source} if guided or align_waist or record.get('regionPaint') else {}
+    if record.get('pendingEars'):
+        origin['pending_ears']=record['pendingEars']
     info=mesh_edit.write_copy(base,folder,record['mode'],changes,manual=manual,**origin)
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
@@ -503,6 +507,10 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
     if manual:new['editInfo']['manual']=True
+    if record.get('deferEars'):
+        new['deferEars']=True
+        new['earHoldSides']=record.get('earHoldSides',record.get('pendingEars',[]))
+        new['pendingEars']=[s for s in record.get('pendingEars',[]) if s not in info.get('projectedEars',[])]
     new['revisionEvidence']=1
     _finish_surface(folder,new)
     if record.get('regionPaint'):
@@ -561,9 +569,14 @@ def check_head_controls(mode, head_pitch, head_offset):
     if mode != 'combined' and (head_pitch or head_offset):
         raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0):
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,defer_ears=False,auto_ears=False):
     global active
     check_head_controls(mode,head_pitch,head_offset)
+    if type(auto_ears) is not bool or type(defer_ears) is not bool:
+        raise InputError('귀 텍스처 대기 설정을 확인해 주세요.')
+    defer_ears=defer_ears or auto_ears
+    if defer_ears and mode not in ('combined','portrait'):
+        raise InputError('귀 텍스처 대기 설정을 확인해 주세요.')
     reuse_slots = dict(reuse_slots) if reuse_slots else {}
     if reuse_slots:
         if not isinstance(reuse_job, str) or (reuse_job not in ("face", "body") and not VALID_ID.fullmatch(reuse_job)):
@@ -683,6 +696,8 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side)
             if portrait:r['portrait']=True
             if combined:options.update(headPitch=head_pitch,headOffset=head_offset)
+            if defer_ears:options['deferEars']=True
+            if auto_ears:r['autoEars']=True
             options['photoPreset']=photo_preset
             options['skinGradient']=skin_gradient
             r.update(options)
@@ -795,6 +810,69 @@ def _extract_profile_sides(shape, selected):
     return out or None
 
 
+def _auto_fit_ears(base, record, stats):
+    """Finish the same photo fit used by Sculpt before publishing a new job."""
+    from engine import mesh_edit, photo_hull
+    import numpy as np
+    import cv2
+
+    pending=record['pendingEars']
+    source=base/'model.glb'
+    with LOCK:
+        if record.get('cancelled'):return
+        record.update(progress=99,message='뾰족한 귀를 사진에 맞추는 중')
+    try:
+        guide=photo_hull.get(source,record['mode'],trace_ears=True)
+    except (ValueError,ArithmeticError,cv2.error):
+        return  # No reliable alignment. Keep the manual fitting route.
+
+    # Evaluate each side independently. One ear must not reduce the other
+    # ear's displacement via the common orientation guard.
+    eligible=[]
+    for side in pending:
+        key='guideEar'+side
+        if key not in guide.controls:continue
+        _,i,d,_,_=guide.controls[key]
+        try:
+            fitted,_=guide.deform(guide.v*.001,{key:100})
+        except (ValueError,ArithmeticError):
+            continue
+        if np.linalg.norm(fitted[i]*1000-guide.v[i]-d)<=1.5:
+            eligible.append(side)
+    if not eligible:return
+
+    # A joint fit normally needs only one bake. Retry individual ears only
+    # if a side could not be sampled or the combined shape was constrained.
+    attempts=[eligible]+([[s] for s in eligible] if len(eligible)>1 else [])
+    with LOCK:
+        if record.get('cancelled'):return
+        record['message']='맞춘 귀에 텍스처를 입히는 중'
+    for sides in attempts:
+        if record.get('cancelled'):return
+        changes=dict(values={'guideEar'+s:100 for s in sides},strokes=[],traceEars=True)
+        with revision_workspace() as stage:
+            try:
+                info=mesh_edit.write_copy(source,stage,record['mode'],changes,
+                                          manual=True,guide_source=source,pending_ears=sides)
+            except (ValueError,ArithmeticError,cv2.error):
+                continue
+            if info.get('projectedEars')!=sides:continue
+            _validate_glb(stage/'model.glb',stats['triangles'])
+            _validate_obj(stage/'model.obj',stats['vertices'],stats['triangles'])
+            # Existing base.glb is reserved for the independent body/face
+            # auto-correction comparison. Keep it and the pre-fit pair intact.
+            with LOCK:
+                if record.get('cancelled'):return
+                for extension in ('glb','obj'):
+                    name='model.'+extension
+                    original=base/('ear-before.'+extension)
+                    if os.path.lexists(original):raise ValueError('Duplicate ear snapshot')
+                    (base/name).rename(original)
+                    (stage/name).rename(base/name)
+                record.update(autoEarSides=list(sides),pendingEars=[s for s in pending if s not in sides])
+            return
+
+
 def run(key):
     global active,process
     r=records[key];base=JOBS/key
@@ -828,6 +906,13 @@ def run(key):
                 if line.startswith('ERROR '):err=line[6:].strip()[:160]
         if proc.wait()==0 and not r.get('cancelled'):
             data=validate(base)
+            if r.get('deferEars'):
+                source='portrait-report.json' if r.get('portrait') else 'body-views.json'
+                body=json.loads(_checked_file(base/source).read_bytes())
+                held=body.get('head',{}).get('pendingEars',[])
+                if held not in ([],['L'],['R'],['L','R']):raise ValueError('Invalid ear hold')
+                r['pendingEars']=held
+                if held:r['earHoldSides']=held.copy()
             if (r.get('combined') or r.get('portrait')) and (r.get('identity') or r.get('earDetail')):
                 report='portrait-report.json' if r.get('portrait') else 'body-views.json'
                 shape=json.loads(_checked_file(base/report).read_bytes())['portraitShape']
@@ -842,6 +927,8 @@ def run(key):
                 from review import ratings
                 r['autoReport']=ratings(json.loads(_checked_file(base/'auto-report.json').read_text('utf-8-sig')))
                 if not r['compare'] or not r['autoReport']:raise ValueError("Missing auto report")
+            if r.get('autoEars') and r.get('pendingEars'):
+                _auto_fit_ears(base,r,data)
             _finish_surface(base,r)
             success=True
     except Exception as exc:

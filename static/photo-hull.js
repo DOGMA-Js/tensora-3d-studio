@@ -157,12 +157,12 @@ const el=(tag,cls,parent,txt='')=>{
  const n=document.createElement(tag);n.className=cls;n.textContent=txt;
  if(tag==='button')n.type='button';parent.append(n);return n;
 };
-export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore,history,step}){
+export function mountHull({req,viewport,traceEars=false,current,get,set,frame,lock,enter,restore,history,step}){
  const tab=document.getElementById('hullTab'),pane=document.getElementById('hullPanel');
  const ranges=document.getElementById('sculptMain');
  const i18n=key=>(translations[window.GNM_LANG?.current()]||translations.en)[key];
  let data=null,active=false,token=0,part='head',opacity=74,visible=true,selected='',showOriginal=false;
- const controls=()=>data?.handles.filter(h=>h.group===part)||[];
+ const controls=()=>data?.handles.filter(h=>h.group===part||(traceEars&&part==='body'&&h.key.startsWith('guideEar')))||[];
  function sync(){
   if(!active)return;
   pane.inert=lock();tab.disabled=lock();
@@ -212,6 +212,10 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
    el('button','',directions,i18n(id)).onclick=()=>camera(id);
   }
   const partial=data.partial.includes(part);
+  if(traceEars){
+   const count=data.handles.filter(h=>h.key.startsWith('guideEar')).length;
+   el('p','hullNote',pane,window.GNM_LANG.t('귀 윤곽 추적 · 자동 조절 가능 {0}/2',count));
+  }
   const historyRow=el('div','hullHistory',pane);
   for(const name of ['undo','redo']){
    const btn=el('button',name==='undo'?'hullUndo':'hullRedo',historyRow,i18n(name));
@@ -222,10 +226,14 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
   if(partial||controls().length)el('p','hullNote',pane,i18n(partial?'partial':'help'));
   if(!controls().length){if(!partial)el('p','hullNote',pane,i18n('close'));sync();return}
   const actions=el('div','hullActions',pane);
-  const fit=el('button','primary hullAuto',actions,i18n('fit'));
+  const pending=current()?.pendingEars||[];
+  const waiting=controls().filter(h=>pending.includes(h.key.slice(-1))&&h.key.startsWith('guideEar'));
+  const fit=el('button','primary hullAuto',actions,waiting.length?window.GNM_LANG.t('귀만 사진에 맞추기'):i18n('fit'));
+  if(pending.length)el('p','hullNote',pane,window.GNM_LANG.t('귀 모양을 사진에 맞추고 조형 사본을 저장하세요. 맞춤이 끝난 귀에만 사진이 적용됩니다.'));
   fit.onclick=()=>{
    showOriginal=false;
-   set(Object.fromEntries(controls().map(h=>[h.key,h.evidence>=2?100:65])));
+   const targets=waiting.length?waiting:controls();
+   set(Object.fromEntries(targets.map(h=>[h.key,h.evidence>=2?100:65])));
    sync();
   };
 
@@ -262,7 +270,7 @@ export function mountHull({req,viewport,current,get,set,frame,lock,enter,restore
   if(!data){
    pane.replaceChildren();el('p','hullNote',pane,i18n('loading'));
    try{
-    const response=await req('sculpt/'+current().id+'/guide',{method:'POST',body:'{}',headers:{'Content-Type':'application/json'}});
+    const response=await req('sculpt/'+current().id+'/guide',{method:'POST',body:JSON.stringify(traceEars?{traceEars:true}:{}),headers:{'Content-Type':'application/json'}});
     const payload=await response.json();
     if(!active||stamp!==token)return;
     data=payload;

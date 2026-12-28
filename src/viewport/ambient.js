@@ -1,10 +1,10 @@
-﻿import * as T from 'three';
+import * as T from 'three';
 
 // Object-space ambient visibility. Rasterize a fibonacci sphere ONCE per static
 // mesh, keeping the first lighting moment as well as total occlusion. Because
 // this is view-independent, the ears and nostrils stay shaded while orbiting.
 // All distances below are in units of normalized model height.
-export function bakeAmbient(items, body = false) {
+export function bakeAmbient(items, body = false, smoothEars = false) {
   const count = items.reduce((n, {mesh}) => n + mesh.geometry.attributes.position.count, 0);
   const nIdx = items.reduce((n, {mesh}) => n + (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count), 0);
   if (!count || count > 450000 || nIdx > 2700000) throw new Error('Mesh outside viewer limits');
@@ -88,9 +88,41 @@ export function bakeAmbient(items, body = false) {
     if (!weight[i]) continue;
     for(let j=4*i;j<4*i+4;++j) moment[j]=.34*moment[j]+.66*avg[j]/weight[i];
   }
+  if(smoothEars)joinEarLight(items,body,moment);
   for(const {mesh,start} of items) {
     const geo=mesh.geometry, n=geo.attributes.position.count;
     geo.setAttribute('ambientField', new T.BufferAttribute(moment.slice(4*start,4*(start+n)),4));
   }
   return moment;
+}
+
+// The high-resolution ear tiles duplicate vertices at their UV boundary.
+// Join the illumination samples across that cut, without changing the mesh,
+// the photographs, or unrelated creases such as lips and eyelids.
+export function joinEarLight(items,body,moment) {
+  const item=items[0];
+  if(!item)return;
+  const g=item.mesh.geometry, {position,normal,uv}=g.attributes;
+  const height=item.original?.map?.image?.height;
+  const row=body?2304:2048;
+  if(!uv||!normal||!g.index||!height||height<row+1024)return;
+  const byPosition=new Map(),keys=[];
+  const key=i=>[position.getX(i),position.getY(i),position.getZ(i)].join(',');
+  const indexes=g.index.array;
+  for(const i of new Set(indexes)){
+    if(uv.getY(i)*height<row)continue;
+    byPosition.set(key(i),i);
+  }
+  if(!byPosition.size)return;
+  for(const i of new Set(indexes)){
+    if(uv.getY(i)*height>=row)continue;
+    const j=byPosition.get(key(i));
+    if(j===undefined)continue;
+    if(normal.getX(i)*normal.getX(j)+normal.getY(i)*normal.getY(j)+normal.getZ(i)*normal.getZ(j)<.99)continue;
+    keys.push([i,j]);
+  }
+  for(const [i,j] of keys){
+    const a=4*(item.start+i),b=4*(item.start+j);
+    for(let k=0;k<4;k++)moment[a+k]=moment[b+k]=(moment[a+k]+moment[b+k])*.5;
+  }
 }

@@ -299,14 +299,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,catalog(source,record['mode']))
             from engine import photo_hull
             if action=='guide':
-                if changes!={}:return self.error(422)
-                guide=photo_hull.get(source,record['mode'])
+                if changes=={}:
+                    guide=photo_hull.get(source,record['mode'],trace_ears=bool(record.get('pendingEars')))
+                elif set(changes)=={'traceEars'} and changes['traceEars'] is True:
+                    guide=photo_hull.get(source,record['mode'],trace_ears=True)
+                else:return self.error(422)
                 if not guide.views:return self.error(422,'사진에서 외곽을 찾지 못했습니다.')
                 return self.reply(200,guide.payload())
             try:mesh_edit.validate_manual(changes,record['mode'])
             except ValueError:return self.error(422,'이 모델의 조형 항목과 범위를 확인해 주세요.')
             digest=review.digest(source)
-            guided=bool(mesh_edit.split_guided(changes)[1])
+            guided_values=mesh_edit.split_guided(changes)[1]
+            if record.get('pendingEars') and any(k.startswith('guideEar') for k in guided_values) and not changes.get('traceEars'):
+                return self.error(422,'귀 윤곽을 다시 확인한 뒤 저장해 주세요.')
+            guided=bool(guided_values)
             def version():
                 if not guided:return digest
                 stamp=photo_hull.fingerprint(source.parent,record['mode'])
@@ -385,10 +391,13 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
+                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
+                hold=self.headers.get('X-Studio-Defer-Ears','0')
+                if hold not in ('0','1','auto') or ('X-Studio-Defer-Ears' in self.headers and not (combined or portrait)):
+                    return self.error(400,'귀 텍스처 대기 설정을 확인해 주세요.')
                 if not combined and ('X-Studio-Head-Pitch' in self.headers or 'X-Studio-Head-Offset' in self.headers):
                     return self.error(400,'고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
                 pitch=self.headers.get('X-Studio-Head-Pitch','0')
@@ -503,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
                             views.append(b[start:start+size])
                             start+=size
                         return self.reply(202,pipe.create(mode,a,b'',views,cfg,auto=auto,skin_fill=fill=='1',photo_preset=int(preset),skin_gradient=int(gradient),
-                                                        head_pitch=head_pitch,head_offset=head_offset,
+                                                        head_pitch=head_pitch,head_offset=head_offset,defer_ears=hold=='1',auto_ears=hold=='auto',
                                                         identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,
                                                         hand_texture=hand,foot_texture=foot,limb_shape=sculpt=='1',
                                                         limb_build=s.build if preset_id else None,

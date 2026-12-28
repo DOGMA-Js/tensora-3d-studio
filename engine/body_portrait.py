@@ -30,6 +30,7 @@ def portrait(job):
     subject = Portrait(folder,fit,opts.get('identity',0),opts.get('earDetail',False),
                        opts.get('profileSide','auto'), automatic=automatic,
                        photo_preset=opts.get('photoPreset',0), skin_gradient=opts.get('skinGradient',0))
+    subject.defer_ears = opts.get('deferEars') is True
     subject.head_pitch = opts.get('headPitch', 0)
     subject.head_offset = opts.get('headOffset', 0)
     return subject
@@ -636,6 +637,9 @@ class Portrait:
         if not np.array_equal(src[faces],model.tri):
             raise ValueError("전신 정점 순서를 확인해 주세요.")
         weights,neck,fill=self.head_sources(ids,head)
+        if getattr(self,'pending_ears',None):
+            from ear_projection import underlay
+            underlay(self,weights,neck,fill)
         attrs=[np.column_stack([xy-.5,neck[ids]]).astype('f')]
         images=[texture]
         for (image,pt,_),weight in zip(self.cameras,weights.T):
@@ -643,6 +647,9 @@ class Portrait:
             attrs.append(np.column_stack((pt[ids],weight[ids])).astype('f'))
         from profile_color import append_crown_detail
         append_crown_detail(self, ids, attrs, images)
+        if getattr(self,'pending_ears',None):
+            for a in attrs[1+len(self.cameras):]:
+                a[:,2]*=1-self.ear_mask[ids]
         from front_color import bake_front
         from nostril_texture import bake_nose
         chart = (xy[tris]*2-.5).astype('f')

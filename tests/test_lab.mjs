@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeLab,labView,labPanel,normalizeLimbs,limbHeaders} from '../static/lab.js';
+import {normalizeLab,labView,labPanel,normalizeLimbs,limbHeaders,earMode} from '../static/lab.js';
 
 test('only known, explicitly enabled experiments survive a restart',()=>{
  for(const bad of [undefined,null,[],{light:1,guide:'true',other:true}]){
@@ -49,4 +49,22 @@ test('region repair starts off and does not add generation or preview flags',()=
  assert.doesNotMatch(row,/checked/);
  assert.deepEqual(normalizeLab({region:true}),{guide:false,light:false});
  assert.deepEqual(limbHeaders(normalizeLimbs({region:true})),{});
+});
+
+test('delayed ear photography is opt-in and is independent of preview flags',()=>{
+ const row=labPanel().match(/<input id="lab-deferEars"[^>]*>/)?.[0];
+ assert.match(row,/role="switch"/);
+ assert.doesNotMatch(row,/checked/);
+ assert.deepEqual(normalizeLab({deferEars:true}),{guide:false,light:false});
+});
+
+test('automatic ear fitting is opt-in and temporarily takes priority over manual holding',()=>{
+ assert.equal(earMode({}),null);
+ assert.equal(earMode({autoEars:'true'}),null);
+ assert.equal(earMode({deferEars:true}),'1');
+ assert.equal(earMode({deferEars:true,autoEars:true}),'auto');
+ assert.equal(earMode({autoEars:true}),'auto');
+ const row=labPanel().match(/<input id="lab-autoEars"[^>]*>/)?.[0];
+ assert.match(row,/role="switch"/);
+ assert.doesNotMatch(row,/checked/);
 });

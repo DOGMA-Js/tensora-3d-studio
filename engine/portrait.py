@@ -41,7 +41,10 @@ def texture(head, uv, skin):
     coords = uv[skin].copy()
     coords[:, :, 1] = 1 - coords[:, :, 1]
     native = np.arange(len(template))
-    weights, _, fill = head.head_sources(native, groups['skin'])
+    weights, neck, fill = head.head_sources(native, groups['skin'])
+    if getattr(head,'pending_ears',None):
+        from ear_projection import underlay
+        underlay(head,weights,neck,fill)
     attrs, images = [], []
     for slot in head.slots:
         index = slot // 2
@@ -110,7 +113,12 @@ def run(job):
         uv, quads = ref['triangle_uvs'].copy(), ref['quads']
     skin, eyes, cornea = [groups[k][faces].all(1) for k in ('skin', 'eye_interiors', 'eye_exteriors')]
     progress(73, '얼굴과 목의 텍스처 합성')
+    if json.loads((job/'portrait.json').read_text('utf8')).get('deferEars') is True:
+        from ear_projection import identify
+        identify(head,job,'face',vertices,faces,groups)
     image, info = texture(head, uv, skin)
+    if getattr(head,'pending_ears',None):
+        info['pendingEars']=head.pending_ears
     projection = inner_projection(head, np.unique(faces[~skin]))
     write_info(job, 'portrait-report.json', dict(portraitShape=shape, head=info))
 

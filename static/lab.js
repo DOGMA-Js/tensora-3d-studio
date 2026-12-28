@@ -1,4 +1,11 @@
 // Preview controls are transient. Generation settings are snapshotted only on Create.
+const earKey='tensora.lab.ear-trace.v1';
+export function earMode(settings){
+ return settings?.autoEars===true?'auto':settings?.deferEars===true?'1':null;
+}
+export function earTraceEnabled(){
+ try{return JSON.parse(localStorage.getItem(earKey))===true}catch{return false}
+}
 const settingsKey='tensora.lab.settings.v1',historyKey='tensora.lab.comparisons.v1';
 const by=id=>document.getElementById(id);
 const t=(...args)=>window.GNM_LANG.t(...args);
@@ -50,6 +57,20 @@ export function labPanel(){
     <p class="sub" id="labRegionHint">완성된 모델에서 필요한 부분만 선택해 보정합니다. 메시 생성 탭에서 부분 보정을 여세요.</p></div>
    <input id="lab-region" type="checkbox" role="switch" aria-describedby="labRegionHint">
   </div></div>
+  <div class="labOptions labGeneration"><div class="labRow">
+   <div><label for="lab-earTrace">귀 윤곽 추적</label><span>다음 조형부터</span>
+    <p class="sub" id="earTraceHint">사진에 맞추기에서 측면 사진의 귀 끝과 귓바퀴를 찾습니다. 귀 끝이 불분명하면 자동으로 늘리지 않습니다.</p></div>
+   <input id="lab-earTrace" type="checkbox" role="switch" aria-describedby="earTraceHint">
+  </div></div>
+  <div class="labOptions labGeneration"><div class="labRow">
+   <div><label for="lab-autoEars">뾰족귀 자동 복원</label><span>다음 생성부터</span>
+    <p class="sub" id="autoEarsHint">뾰족한 귀를 감지하면 먼저 모양을 맞춘 뒤 귀에만 사진을 입힙니다. 자동으로 맞추기 어려운 귀는 직접 조절할 수 있습니다.</p></div>
+   <input id="lab-autoEars" type="checkbox" role="switch" aria-describedby="autoEarsHint">
+  </div><div class="labRow" id="manualEarRow">
+   <div><label for="lab-deferEars">귀 맞춤 후 텍스처 입히기</label><span>다음 생성부터</span>
+    <p class="sub" id="deferEarsHint">뾰족한 귀를 감지하면 귀 사진을 보류합니다. 사진에 맞춘 뒤 사본을 저장하면 해당 귀에만 텍스처를 입힙니다.</p></div>
+   <input id="lab-deferEars" type="checkbox" role="switch" aria-describedby="deferEarsHint">
+  </div></div>
   <strong class="labPreviewTitle">미리보기 실험</strong>
   <p class="sub">다시 생성할 필요 없이 바로 적용됩니다. 원본과 내보내기는 그대로 유지됩니다.</p>
   <div class="labOptions">${features.map(f=>`<div class="labRow">
@@ -78,6 +99,7 @@ export function createLab(refresh){
   write(regionKey,value);refresh();render();
  }
  const prefs=read(settingsKey);
+ let deferEars=prefs?.deferEars===true,autoEars=prefs?.autoEars===true;
  let flags=normalizeLab(prefs),limbs=normalizeLimbs(prefs?.limbs),after=true,combined=false;
  function syncLink(dual){
   combined=dual;
@@ -109,7 +131,12 @@ export function createLab(refresh){
   }
   for(const {id} of features)by('lab-'+id).checked=flags[id];
   by('lab-region').checked=regionEnabled;
-  by('labReset').disabled=!regionEnabled&&!enabled()&&!limbs.enabled;
+  by('lab-earTrace').checked=earTraceEnabled();
+  by('lab-autoEars').checked=autoEars;
+  by('manualEarRow').hidden=autoEars;
+  by('lab-deferEars').disabled=autoEars;
+  by('lab-deferEars').checked=deferEars;
+  by('labReset').disabled=!autoEars&&!deferEars&&!earTraceEnabled()&&!regionEnabled&&!enabled()&&!limbs.enabled;
   by('labNote').textContent=t(error?'이 브라우저에서는 실험 설정이나 기록을 저장할 수 없습니다.':
    enabled()?'모델 화면에서 기본 보기와 실험 보기를 전환하세요.':'비교할 기능을 켜면 모델 화면에 비교 버튼이 나타납니다.');
   const list=by('labLog').querySelector('ol');
@@ -124,18 +151,22 @@ export function createLab(refresh){
  }
  function update(next){
   flags=normalizeLab(next);after=true;
-  write(settingsKey,{...flags,limbs});refresh();render();
+  write(settingsKey,{...flags,limbs,deferEars,autoEars});refresh();render();
  }
  function attach(){
   for(const {id} of features)by('lab-'+id).onchange=e=>update({...flags,[id]:e.target.checked});
-  function change(part){limbs=normalizeLimbs({...limbs,...part});write(settingsKey,{...flags,limbs});render()}
+  function saveGeneration(){write(settingsKey,{...flags,limbs,deferEars,autoEars});render()}
+  function change(part){limbs=normalizeLimbs({...limbs,...part});saveGeneration()}
   by('lab-limbs').onchange=e=>change({enabled:e.target.checked});
   by('labLimbShape').onchange=e=>change({shape:e.target.checked});
   for(const input of by('labLimbOptions').querySelectorAll('input[type=radio]')){
    input.onchange=()=>change({[input.name.slice(4)]:input.value});
   }
   by('lab-region').onchange=e=>setRegion(e.target.checked);
-  by('labReset').onclick=()=>{regionEnabled=false;write(regionKey,false);limbs=normalizeLimbs();update({})};
+  by('lab-earTrace').onchange=e=>{write(earKey,e.target.checked);render()};
+  by('lab-autoEars').onchange=e=>{autoEars=e.target.checked;saveGeneration()};
+  by('lab-deferEars').onchange=e=>{deferEars=e.target.checked;saveGeneration()};
+  by('labReset').onclick=()=>{autoEars=false;deferEars=false;write(earKey,false);regionEnabled=false;write(regionKey,false);limbs=normalizeLimbs();update({})};
   render();
  }
  function preview({item,look,selected,reliefLevel,build}){
@@ -173,5 +204,5 @@ export function createLab(refresh){
  by('labAfter').onclick=()=>{after=true;refresh()};
  by('labTexture').onclick=()=>{after=true;document.querySelector('[data-look="texture"]').click()};
  window.addEventListener('gnm:language',render);
- return {attach,preview,annotate,regionEnabled:()=>regionEnabled,syncLink,generationHeaders:()=>limbHeaders(limbs)};
+ return {attach,preview,annotate,earMode:()=>earMode({autoEars,deferEars}),regionEnabled:()=>regionEnabled,syncLink,generationHeaders:()=>limbHeaders(limbs)};
 }

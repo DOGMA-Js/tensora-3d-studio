@@ -6,7 +6,8 @@ import math
 import cv2
 import numpy as np
 from PIL import Image
-from .rig import require
+if __package__:from .rig import require
+else:from rig import require
 
 # Positive percentages interpolate toward measured limits, including inward fits.
 HEAD_KEYS=('guideEarL','guideEarR','guideNose','guideBack','guideCrown')
@@ -220,7 +221,7 @@ def _ramp(x,a,b):
     return u*u*(3-2*u)
 
 
-def _preserve_folds(vertices,tri,field,delta,peak,allowed):
+def _preserve_folds(vertices,tri,field,delta,peak,allowed,*,iterations=40):
     """Adjust the influence field locally, without blunting the tip.
 
     For a single drag, each vertex moves parallel to delta. Signed area
@@ -239,7 +240,7 @@ def _preserve_folds(vertices,tri,field,delta,peak,allowed):
     adjust=coef*movable[tri]
     den=(adjust*adjust).sum(1)
     out=field.copy()
-    for _ in range(40):
+    for _ in range(iterations):
         signed=1.+(coef*out[tri]).sum(1)
         bad=np.flatnonzero((signed<.27)&(den>1.e-10))
         if not len(bad):break
@@ -252,7 +253,10 @@ def _preserve_folds(vertices,tri,field,delta,peak,allowed):
 
 
 class Guide:
-    def __init__(self,root,mode,vertices,tri,g):
+    def __init__(self,root,mode,vertices,tri,g,*,trace_ears=False,head_files=None):
+        self.trace_ears=trace_ears
+        self.ear_residuals={}
+        self.ear_registration={}
         self.v=vertices.astype(float)*1000
         self.tri=tri
         self.g=g
@@ -263,7 +267,8 @@ class Guide:
         self.loops={}
         self.notes=[]
         self.pictures={}
-        files=sources(root,mode)
+        files=sources(root,mode) if head_files is None else head_files
+        self.ear_scan=head_files is not None
         for part in ('head','body'):
             data={}
             for tag,k,p in files:
@@ -386,6 +391,39 @@ class Guide:
                     tips.append((width[j],np.median(q[width>=width[j]-2.])))
             if not tips:continue
             tx,ty=np.median(tips,axis=0)
+            if getattr(self,'trace_ears',False):
+                if __package__:from .ear_trace import profile_tip, influence
+                else:from ear_trace import profile_tip, influence
+                slot=2 if sign==1 else 6
+                cam=cams.get(slot)
+                if cam is None or np.ptp(np.array(tips)[:,0])>14 or np.ptp(np.array(tips)[:,1])>20:
+                    continue
+                trace=profile_tip(self.pictures.get(('head',slot)),cam,np.array([cx,cy,cz]),ty,sign)
+                if trace is None:continue
+                tip_y,tz=trace[0]
+                # Fuse the observed heights, keeping lateral width and
+                # posterior reach independent. No width-to-depth multiplier.
+                target=np.array([sign*tx,.60*ty+.40*tip_y,tz])
+                if tz>z[peak]+5 or np.linalg.norm(target-v[peak])>155:continue
+                allowed=m.copy();allowed[rim]=False
+                strength=influence(v,m,rim,peak,score,low,trace)
+                # Distribute the pull across adjacent helix vertices before
+                # enforcing face orientation. Root, lobe and tip stay pinned.
+                local=self.tri[m[self.tri].all(1)]
+                a,b=local.ravel(),local[:,[1,2,0]].ravel()
+                degree=np.maximum(1,np.bincount(a,minlength=len(v)))
+                movable=allowed&(strength>.02)
+                movable[peak]=False
+                for _ in range(3):
+                    mean=np.bincount(a,weights=strength[b],minlength=len(v))/degree
+                    strength[movable]=.7*strength[movable]+.3*mean[movable]
+                strength=_preserve_folds(v,self.tri,strength,target-v[peak],peak,allowed,iterations=350)
+                self.add(key,'head',peak,target,strength,len(tips)+1,155.)
+                if key in self.controls:
+                    # Keep profile-to-front height differences out of the head
+                    # registration. Restrict the photo correction to this ear.
+                    self.ear_registration[slot]=(key,peak,trace[0],strength)
+                continue
             lo=depth(ty,False)
             if lo is None:continue
             reach=tx-abs(x[peak])
@@ -406,6 +444,7 @@ class Guide:
             allowed=m.copy();allowed[rim]=False
             strength=_preserve_folds(v,self.tri,strength,target-v[peak],peak,allowed)
             self.add(key,'head',peak,target,strength,len(tips)+int(cam is not None),125.)
+        if getattr(self,'ear_scan',False):return
         nz=depth(y[tip],True)
         if nz is not None:
             field=np.exp(-.5*np.sum(((v-v[tip])/[16.,18.,22.])**2,axis=1))
@@ -468,6 +507,20 @@ class Guide:
         current=vertices.astype(float)*1000
         residual={}
         for key,(part,i,d,field,count) in self.controls.items():
+            if getattr(self,'trace_ears',False) and key.startswith('guideEar'):
+                # Older revisions may have overshot on a different axis.
+                # Restore only the moving ear, keeping its attachment fixed.
+                target=self.v[i]+d
+                step=target-current[i]
+                if np.linalg.norm(step)>=.45:
+                    delta=self.v+field[:,None]*d-current
+                    active=self.g['ears'] & (self.v[:,0]*self.v[i,0]>0)
+                    boundary=self.tri[active[self.tri].any(1)&~active[self.tri].all(1)]
+                    active[np.unique(boundary)]=False
+                    delta[~active]=0.
+                    self.ear_residuals[key]=delta
+                    residual[key]=(part,i,step,field,count)
+                continue
             remaining=1.-np.dot(current[i]-self.v[i],d)/np.dot(d,d)
             step=d*np.clip(remaining,0.,1.)
             if np.linalg.norm(step)>=.45:
@@ -484,7 +537,9 @@ class Guide:
             part,i,d,field,_=self.controls[key]
             # A slider may already have moved this handle towards its target.
             remaining=1.-np.dot(start[i]-self.v[i],d)/np.dot(d,d)
-            delta+=field[:,None]*d*(np.clip(remaining,0.,1.)*value/100.)
+            field_delta=getattr(self,'ear_residuals',{}).get(key)
+            if field_delta is None:field_delta=field[:,None]*d
+            delta+=field_delta*(np.clip(remaining,0.,1.)*value/100.)
         norm=lambda v: np.cross(v[self.tri[:,1]]-v[self.tri[:,0]],v[self.tri[:,2]]-v[self.tri[:,0]])
         before=norm(start)
         mass=np.sum(before**2,1)
@@ -496,14 +551,14 @@ class Guide:
         raise ValueError('Unsafe contour')
 
 @lru_cache(maxsize=1)
-def _cached(source,mode,reference,stamp):
+def _cached(source,mode,reference,stamp,trace_ears=False):
     from .mesh_edit import BODY,HEAD,Pack,correspondence
     pack=Pack(source)
     with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
         g=dict(zip(ref['vertex_group_names'].tolist(),ref['vertex_groups']>.5))
         v,_=correspondence(pack,mode,ref,g)
         registered=v if reference==source else correspondence(Pack(reference),mode,ref,g)[0]
-        guide=Guide(source.parent,mode,registered,ref['triangles'].copy(),g)
+        guide=Guide(source.parent,mode,registered,ref['triangles'].copy(),g,trace_ears=trace_ears)
         return guide if reference==source else guide.for_revision(v)
 
 
@@ -519,6 +574,11 @@ def reference_mesh(source,mode,photos):
         seen.add(current)
         record=pipe.records.get(current)
         if not record or record.get('mode')!=mode:break
+        if record.get('autoEarSides') and not record.get('editOf'):
+            before=pipe.JOBS/current/'ear-before.glb'
+            if pipe._local(before) and fingerprint(before.parent,mode)==photos:
+                reference=before
+            break
         parent=record.get('editOf')
         if not isinstance(parent,str) or not (pipe.VALID_ID.fullmatch(parent) or parent in ('face','body')):break
         snap=pipe.file_for(current,'base.glb')
@@ -529,9 +589,9 @@ def reference_mesh(source,mode,photos):
     return reference
 
 
-def get(source,mode):
+def get(source,mode,*,trace_ears=False):
     photos=fingerprint(source.parent,mode)
     ref=reference_mesh(source,mode,photos)
     def digest(path):
         with path.open('rb') as f:return file_digest(f,'sha256').hexdigest()
-    return _cached(source,mode,ref,(digest(source),None if ref==source else digest(ref),photos))
+    return _cached(source,mode,ref,(digest(source),None if ref==source else digest(ref),photos),trace_ears)

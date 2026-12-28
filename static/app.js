@@ -379,6 +379,11 @@ function canExport(ext){
  if(ext==='rig'||ext==='rig-normal'||ext==='blend')return !savingLook;
  return (desk.motion?!savingLook:!desk.posed)&&(ext==='glb'||(ext==='obj'&&selected==='model'));
 }
+function pendingEarTitle(record){
+ const sides=record?.pendingEars||[];
+ if(!sides.length)return '';
+ return t(sides.length===2?'양쪽 귀 텍스처 대기':sides[0]==='L'?'왼쪽 귀 텍스처 대기':'오른쪽 귀 텍스처 대기');
+}
 function syncActions(){
  const whole=item?.status==='done'&&item.mode==='body'&&selected==='model';
  $('#bodyMotionTab').disabled=!whole||!!busy||sculpt.saving||savingLook||checkingZip||(!bodyMotion.active&&desk.loading);
@@ -389,6 +394,10 @@ function syncActions(){
  $('#sculptTab').title=t(selected==='base'?'결과 메시로 전환한 뒤 조형하세요.':!item?'완성된 모델을 열면 조형할 수 있습니다.':'형태 조절');
  $('#meshTab').disabled=$('#past').disabled=sculpt.saving;
  $('#reviewOpen').disabled=sculpt.active||bodyMotion.active;
+ const waitingEar=pendingEarTitle(item);
+ $('#earHoldNotice').hidden=!waitingEar||selected!=='model'||sculpt.active||bodyMotion.active;
+ $('#earHoldTitle').textContent=waitingEar;
+ $('#fitHeldEars').disabled=!displayed()||savingLook||checkingZip;
  $('#openRepair').hidden=!lab.regionEnabled();
  $('#openRepair').disabled=!repairReady();
  if(sculpt.active)$('#rigToggle').disabled=sculpt.saving;
@@ -448,7 +457,7 @@ async function show(record,which='model',preserve=false){
  try{
   const buf=await (await get(record.id,which+'.glb')).arrayBuffer();
   if(!valid())return false;
-  const loaded=await viewport().load(buf,record.mode,{preserveView:preserve,isCurrent:valid});
+  const loaded=await viewport().load(buf,record.mode,{preserveView:preserve,isCurrent:valid,smoothEars:!!(record.earHoldSides?.length||record.pendingEars?.length||record.editInfo?.projectedEars?.length)});
   if(!valid())return false;
   if(!loaded)throw Error('3D 모델을 열 수 없습니다. 결과 파일을 확인해 주세요.');
   if((record.combined||record.portrait)&&!preserve){look='texture';activate('[data-look]','look',look)}
@@ -741,7 +750,8 @@ async function poll(){
  busy='';waiting(false);const stamp=token;await sync();
  if(stamp!==token||busy)return;
  if(r.status==='done'){
-  if(await show(r))toast(t('생성 완료 · {0}초',r.elapsed)+(r.reused?' · '+t('정면 피팅 재사용'):''));
+  if(await show(r))toast(pendingEarTitle(r)||(r.autoEarSides?.length?t('뾰족귀 자동 복원 완료'):
+   t('생성 완료 · {0}초',r.elapsed)+(r.reused?' · '+t('정면 피팅 재사용'):'')));
  }else{note('');toast(r.message,6500)}
  }catch(e){error(e);if(busy)polling=setTimeout(poll,4000)}
 }
@@ -765,6 +775,8 @@ on('create',async()=>{
   'X-Studio-Photo-Preset':String(photoMask()),
   'X-Studio-Skin-Gradient':String(photoMask()?skinGradient:0)
  };
+ const earMode=lab.earMode();
+ if(earMode)headers['X-Studio-Defer-Ears']=earMode;
  if(hasReuse){
   headers['X-Studio-Source-Job']=sourceJob;
   headers['X-Studio-Reuse']=reuseList.join(',');
@@ -815,6 +827,12 @@ on('past',async()=>{
   const name=(r.editInfo?revisionName(r)+' · ':'')+t(r.combined?'전신 8 + 얼굴 4':titles[r.mode])+views+(r.auto?' · '+t('자동 보정'):'')+(r.skinFill?' · '+t('피부 채우기'):'');
   const status=t(({done:'완료',failed:'실패',running:'생성 중',cancelled:'취소됨'})[r.status]);
   b.innerHTML='<img alt=""><div>'+name+limbInfo(r)+(r.photoPreset?' · '+t('프리셋 텍스처')+(r.skinGradient?' · '+t('피부 그라데이션')+' '+r.skinGradient+'%':''):'')+shape+'<small>'+when+'  ·  '+status+'</small></div><i data-i="ChevronRight"></i>';
+  if(r.autoEars||r.pendingEars?.length||r.editInfo?.projectedEars?.length){
+   const ear=document.createElement('small');
+   ear.textContent=pendingEarTitle(r)||(r.autoEarSides?.length?t('뾰족귀 자동 복원 완료'):
+    r.autoEars?t('뾰족귀 자동 복원 · 대상 없음'):t('귀 텍스처 적용 완료'));
+   b.querySelector('div').append(ear);
+  }
   lab.annotate(b.querySelector('div'),r.id);
   drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();if(!await confirmUnsavedEdit())return;await loadRecord(r)});$('#records').append(b);
   get(r.id,'front.png').then(res=>res.blob()).then(blob=>{if(b.isConnected)b.querySelector('img').src=photo(blob,modalUrls)}).catch(()=>{});
@@ -985,7 +1003,7 @@ const sculpt=sculptDesk({
   demo=false;
   const shown=await show(copy,'model',true);
   await sync();
-  if(shown){inputs();toast(photoFitted(copy)?'사진에 맞춘 모델을 작업 기록에 저장했습니다.':'조형 결과를 작업 기록에 저장했습니다.')}
+  if(shown){inputs();toast(pendingEarTitle(copy)||(copy.editInfo?.projectedEars?.length?t('귀 텍스처 적용 완료'):photoFitted(copy)?'사진에 맞춘 모델을 작업 기록에 저장했습니다.':'조형 결과를 작업 기록에 저장했습니다.'))}
  })
 });
 function repairReady(){
@@ -1000,6 +1018,13 @@ on('openRepair',async()=>{
   demo=false;await sync();await loadRecord(copy);
   if(item?.id===copy.id)toast(t('부분 텍스처를 사본으로 저장했습니다.'));
  });
+});
+on('fitHeldEars',async()=>{
+ const target=displayed();
+ if(!target?.pendingEars?.length||selected!=='model'||!await confirmUnsavedEdit()||displayed()!==target)return;
+ ++token;desk.close();desk.enable(true);
+ await sculpt.open(target,'head');
+ if(item===target&&sculpt.active)$('#hullTab')?.click();
 });
 on('sculptTab',async()=>{
  const area=$('#sculptTab').dataset.requestArea;

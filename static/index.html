@@ -155,6 +155,11 @@
 <div class="fields">
  <div class="between"><h1 id="modeHeading">전신 모델링</h1><button class="quiet" id="reset" title="입력 사진과 설정 지우기" aria-label="입력 사진과 설정 지우기"><i data-i="RotateCcw"></i>초기화</button></div>
  <div class="modes" aria-label="메시 종류"><button data-mode="combined" class="active" aria-pressed="true"><i data-i="PersonStanding"></i>전신+얼굴</button><button data-mode="face" aria-pressed="false"><i data-i="ScanFace"></i>얼굴</button></div>
+ <section id="earHoldNotice" hidden>
+  <strong id="earHoldTitle" role="status" data-no-i18n></strong>
+  <p>귀 모양을 사진에 맞추고 조형 사본을 저장하세요. 맞춤이 끝난 귀에만 사진이 적용됩니다.</p>
+  <button type="button" id="fitHeldEars">귀 맞추기</button>
+ </section>
  <section id="portrait" class="photoSet" hidden aria-label="얼굴 입력 사진">
   <div class="between"><h2>얼굴 사진 <span id="faceCount"></span></h2><button hidden id="demo" class="quiet"><i data-i="Images"></i>예시 불러오기</button></div>
   <p class="sub">정면 사진은 필수이며, 나머지 세 방향은 선택입니다.</p>

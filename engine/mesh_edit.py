@@ -24,7 +24,11 @@ def split_guided(payload):
     require(type(payload) is dict)
     wrapped='values' in payload or 'strokes' in payload
     if wrapped:
-        require(set(payload)=={'values','strokes'} and type(payload['strokes']) is list)
+        require(set(payload) in ({'values','strokes'},{'values','strokes','traceEars'})
+                and type(payload['strokes']) is list)
+        if 'traceEars' in payload:
+            require(payload['traceEars'] is True and type(payload['values']) is dict
+                    and bool({'guideEarL','guideEarR'} & payload['values'].keys()))
     values=payload['values'] if wrapped else payload
     require(type(values) is dict)
     controls={k:v for k,v in values.items() if k not in GUIDED}
@@ -217,7 +221,7 @@ def _geometry(pack,ref,mode,values,source,*,manual=False):
     else:
         changed,info=v,dict(scale=1.,moved=0,maxShiftMm=0.)
     if guided:
-        guide=photo_hull.get(source,mode)
+        guide=photo_hull.get(source,mode,trace_ears=values.get('traceEars',False))
         changed,step=guide.deform(changed,guided)
         dist=np.linalg.norm((changed-v)*1000,axis=1)
         info.update(moved=int((dist>.0001).sum()),maxShiftMm=round(float(dist.max()),4),
@@ -255,7 +259,7 @@ def align_hips(values,mode):
         k.partition(':')[0] in HIP_CONTROLS for k in values.get('values',values))
 
 
-def write_copy(src,dest,mode,values,*,manual=False,guide_source=None):
+def write_copy(src,dest,mode,values,*,manual=False,guide_source=None,pending_ears=()):
     if manual:validate_manual(values,mode)
     else:validate_edits(values,mode)
     pack=Pack(src)
@@ -282,7 +286,15 @@ def write_copy(src,dest,mode,values,*,manual=False,guide_source=None):
         projected=False
         if guided:
             from .photo_reproject import reproject
-            projected=reproject(pack,maps,photo_hull.get(origin,mode),changed,guided)
+            guide=photo_hull.get(origin,mode,trace_ears=values.get('traceEars',False))
+            if pending_ears:
+                if any(k.startswith('guideEar') for k in guided):
+                    require(values.get('traceEars') is True,'귀 윤곽을 다시 확인한 뒤 저장해 주세요.')
+                completed=[]
+                projected=reproject(pack,maps,guide,changed,guided,pending=pending_ears,completed=completed)
+                info['projectedEars']=completed
+            else:
+                projected=reproject(pack,maps,guide,changed,guided)
         if manual and align_hips(values,mode):
             from . import waistband
             projected=waistband.update(pack,maps,origin,changed) or projected

@@ -514,6 +514,12 @@ class BodyViews:
                 weights*=1-alpha[:,None]
         coords=self.uv.copy()
         coords[:,:,1]=1-coords[:,:,1]
+        if getattr(self.head,'defer_ears',False):
+            from ear_projection import identify
+            identify(self.head,self.head.folder,'body',v,tri,model.groups)
+            for side in getattr(self.head,'pending_ears',()):
+                held=model.groups['ears']&((v[:,0]>0)==(side=='L'))
+                weights[held]=0.
         maps=[np.column_stack([c[0],w]).astype('f') for c,w in zip(cameras,weights.T)]
         from surface_detail import GarmentBoundary
         boundary=GarmentBoundary(points,model.groups['skin_exterior'],self.photos,cameras,weights,confidence,surface)
@@ -557,6 +563,8 @@ class BodyViews:
                     src,packed_uv,remap.reshape(tri.shape),texture)
                 report['earTiles']=ear_report
                 report['atlas']=list(texture.shape[1::-1])
+            if getattr(self.head,'pending_ears',None):
+                report['pendingEars']=self.head.pending_ears
             self.info['head']=report
         # Only the leftmost PAD columns below the body atlas contain photos.
         # The ear tiles start after this row and portraits occupy the right half.

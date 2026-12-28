@@ -1,4 +1,5 @@
 import {glyph} from './sculpt-icons.js';
+import {earTraceEnabled} from './lab.js';
 import {mountHull} from './photo-hull.js';
 import {sliderFrames} from './sculpt-live.js';
 
@@ -23,7 +24,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  const pane=byId('sculptPane'),tab=byId('sculptTab'),aside=pane.closest('aside');
  const menu=document.createElement('div');
  menu.id='sculptMenu';menu.hidden=true;menu.setAttribute('role','dialog');document.body.append(menu);
- let hull=null,priorLook=null;
+ let hull=null,priorLook=null,traceEars=false;
  let record=null,catalog=null,area='face',part=null,activeKey='',pin=false,detail=false;
  let tool='pan',side='both',radius=25,strength=45;
  const historyLimit=128;
@@ -124,7 +125,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   controls=byId('sculptRanges');parts=byId('sculptParts');buttons=byId('sculptAreas');main=byId('sculptMain');
   notice=byId('sculptStatus');compare=byId('sculptBefore');save=byId('sculptSave');
   hull=mountHull({
-   req,viewport,current:()=>record,get:()=>state.values,lock:()=>!editable(),
+   req,viewport,traceEars,current:()=>record,get:()=>state.values,lock:()=>!editable(),
    history:()=>({undo:undo.length,redo:redo.length}),
    step:shortcut,
    set:(patch,key,gesture)=>{
@@ -539,13 +540,17 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   setValue(c.key,probe,values);
   loading=true;
   try{
-   const {buffer}=await requestFrame(JSON.stringify({values,strokes:[]}));
+   const {buffer}=await requestFrame(editPayload({values,strokes:[]}));
    if(epoch===session&&slide===active)active.frames.sample(probe,buffer);
   }catch{/* A probe is optional. The next real edit reports any error. */}
   finally{
    loading=false;
    if(record&&dirty()&&!timer&&!preview)run();
   }
+ }
+ function editPayload(value){
+  const {guideEarL,guideEarR}=value.values;
+  return JSON.stringify(traceEars&&(guideEarL||guideEarR)?{...value,traceEars:true}:value);
  }
  async function requestFrame(body){
   const res=await req('sculpt/'+record.id+'/preview',{method:'POST',body,headers:{'Content-Type':'application/json'}});
@@ -569,7 +574,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  async function run(){
   timer=0;
   if(loading||!editable()||!dirty())return;
-  const stamp=version,epoch=session,body=JSON.stringify(state),active=slide,at=slide?.value;
+  const stamp=version,epoch=session,body=editPayload(state),active=slide,at=slide?.value;
   loading=true;
   try{
    const {buffer,source}=await requestFrame(body);
@@ -624,6 +629,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  async function open(item,next){
   if(record){selectArea(next||area);return}
+  traceEars=!!item.pendingEars?.length||!!item.autoEarSides?.length||earTraceEnabled();
   record=item;area=next||(item.mode==='body'?'body':'head');
   pane.hidden=false;pressed(tab,true);aside.classList.add('editing','sculpting');pressed(byId('meshTab'),false);
   viewport().toggleSpin(false);fill();onChange();
