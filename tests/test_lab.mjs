@@ -68,3 +68,37 @@ test('automatic ear fitting is opt-in and temporarily takes priority over manual
  assert.match(row,/role="switch"/);
  assert.doesNotMatch(row,/checked/);
 });
+
+test('Lab groups keep every experiment reachable once, with ordered versions and paired local renders',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const html=labPanel();
+ const groups=[...html.matchAll(/<details class="labGroup" id="labGroup-(\w+)">/g)];
+ assert.deepEqual(groups.map(m=>m[1]),['head','body','mesh','skin','preview']);
+ const ids=[...html.matchAll(/<input\b(?=[^>]*role="switch")[^>]*\bid="lab-([a-zA-Z0-9]+)"/g)].map(m=>m[1]);
+ assert.equal(ids.length,12);
+ assert.equal(new Set(ids).size,ids.length);
+ const cards=[...html.matchAll(/data-experiment="(\w+)"/g)].map(m=>m[1]);
+ assert.deepEqual(cards,ids);
+ for(const [i,m] of groups.entries()){
+  const section=html.slice(m.index,groups[i+1]?.index);
+  const dates=[...section.matchAll(/datetime="([^"]+)"/g)].map(x=>Date.parse(x[1]));
+  assert.deepEqual(dates,dates.slice().sort((a,b)=>a-b));
+ }
+ assert.ok(cards.includes('bustTopo'));
+ for(const id of ['chestContour','localChest','photoCurves','bustSix','sphereStudy','bustLines']){
+  assert.ok(!cards.includes(id),id);
+ }
+ assert.ok(html.includes('<b>V4</b>')&&!html.includes('<b>V5</b>'));
+ const pictures=[...html.matchAll(/src="\/static\/lab-examples\/([a-zA-Z0-9]+-[01]\.jpg)"/g)].map(m=>m[1]);
+ assert.equal(pictures.length,2*cards.length);
+ for(const id of cards){
+  const pair=[0,1].map(side=>{
+   const file=id+'-'+side+'.jpg';
+   assert.ok(pictures.includes(file));
+   const bytes=readFileSync(new URL('../static/lab-examples/'+file,import.meta.url));
+   assert.equal(bytes.readUInt16BE(0),0xffd8);
+   return bytes;
+  });
+  assert.ok(!pair[0].equals(pair[1]),id);
+ }
+});

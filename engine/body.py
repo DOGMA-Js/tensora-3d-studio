@@ -418,7 +418,7 @@ def normals(vertices, faces):
     return normal
 
 
-def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=None, upper=None):
+def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=None, upper=None, chest_lab=None, human_delight=False, photo_depth=False):
     tri = model.tri
     n = normals(v,tri)
     if not np.isfinite(v).all() or np.ptp(v[:,1]) < 1.1:
@@ -496,6 +496,7 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
                 before=round(float(np.mean(list(detail['outlineBefore'].values())))*photo.source_step,3),
                 after=round(float(np.mean(list(detail['outlineAfter'].values())))*photo.source_step,3)))
     v[:,1] -= v[:,1].min()
+    depth_maps = None
     if upper is not None:
         from body_camera import refine as calibrate_body
         from arm_curve import refine as match_curvature
@@ -512,6 +513,12 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
             from chest_profile import refine as fit_chest_envelope
             adjusted, envelope = fit_chest_envelope(model, adjusted, views, cameras, shape_report)
             cameras['chestProfile'] = envelope
+        if photo_depth:
+            from chest_depth_lab import refine as fit_photo_depth
+            adjusted, depth_report, depth_maps = fit_photo_depth(model, adjusted, views, cameras, job)
+            cameras['photoDepth'] = depth_report
+            report['summary'] += (' 다중 시점 깊이로 상체 곡면을 보정했습니다.'
+                if depth_report['applied'] else ' 깊이 근거가 부족해 이전 윤곽을 유지했습니다.')
         cameras['localProfiles'] = profiles
         cameras['distal'] = distal
         cameras['armCurve'] = curve
@@ -536,11 +543,25 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         if upper is not None and detail['applied']:
             from upper_atlas import reproject
             png, detail['reprojection'] = reproject(
-                model, v, n, views, uv, gl_faces, png, multi.upper_sources)
+                model, v, n,
+                views, uv, gl_faces, png, multi.upper_sources,
+                axilla_guard=bool(chest_lab and chest_lab['axillaGuard']), depth_views=depth_maps)
         if __package__:from .waistband import for_export
         else:from waistband import for_export
         png,aligned=for_export(png,v,tri,uv,gl_faces,multi.photos)
         multi.info['waistbandTexels']=aligned
+        if human_delight:
+            from human_delight import apply as reduce_lighting
+            views_for_light = multi.info.get('bodyCamera',{}).get('views',{})
+            png,lighting = reduce_lighting(model,v,n,multi.photos|multi.diagonals,
+                                           views_for_light,uv,gl_faces,png,depth_views=depth_maps)
+            multi.info['humanDelight']=lighting
+            if upper is not None:
+                report['humanDelight']=lighting
+        if chest_lab:
+            multi.info['chestLab']=chest_lab
+            if chest_lab['axillaGuard'] and detail.get('reprojection',{}).get('guard'):
+                report['summary'] += ' 겨드랑이 음영의 적용 범위를 제한했습니다.'
     else:
         pos, norm, uv, gl_faces, png = texture(photo,points,v,n,tri,chart_normals)
     doc = dict(asset={"version":"2.0","generator":"TENSORA 3D Studio by CHIEFLEE"},scene=0,
@@ -744,6 +765,13 @@ def main(job, head=None):
         fitter.multiview=extra_profiles(fitter,multi.photos,profile)
     v,points = fitter.run()
     progress(80,"가려진 윤곽 보완과 기본 방향 색상 연결" if multi else "표면과 정면 색상 연결")
+    use_delight=False
+    lighting_file=job/'lab-delight.json'
+    if head is not None and lighting_file.is_file():
+        options=json.loads(lighting_file.read_text(encoding='utf8'))
+        if not isinstance(options,dict) or type(options.get('enabled')) is not bool:
+            raise PhotoError('인체 디라이팅 설정을 확인해 주세요.')
+        use_delight=options['enabled']
     auto = job/"auto.json"
     if auto.is_file() and json.loads(auto.read_text(encoding="utf-8")).get("enabled") is True:
         from body_auto import refine
@@ -755,8 +783,22 @@ def main(job, head=None):
             report['summary'] = '가려진 다리 안쪽은 기본 피팅을 유지하고 몸통 윤곽을 보정했습니다.'
         progress(93,"윤곽 오차와 표면 변형 검증")
         progress(94,"어깨·팔·몸통 윤곽 확인")
+        chest_lab=None
+        lab_file=job/'lab-chest.json'
+        if head is not None and lab_file.is_file():
+            chest_lab=json.loads(lab_file.read_text(encoding='utf8'))
+            if not isinstance(chest_lab,dict) or type(chest_lab.get('axillaGuard')) is not bool:
+                raise PhotoError('상체 실험 설정을 확인해 주세요.')
+            report['chestLab']=chest_lab
+        use_depth=False
+        depth_file=job/'lab-depth.json'
+        if head is not None and depth_file.is_file():
+            params=json.loads(depth_file.read_text(encoding='utf8'))
+            if not isinstance(params,dict) or type(params.get('enabled')) is not bool:
+                raise PhotoError('다중 시점 깊이 설정을 확인해 주세요.')
+            use_depth=params['enabled']
         export(job,model,updated.copy(),projection,front,normals(v,model.tri),multi,chest,
-               upper=(photos,report))
+               upper=(photos,report),chest_lab=chest_lab,human_delight=use_delight,photo_depth=use_depth)
         # Report the actual maximum and union of affected vertices, not
         # the sum of the global and local passes in their overlap.
         from rig import Pack, correspondence
@@ -767,7 +809,7 @@ def main(job, head=None):
         report.update(maxShiftMm=round(float(dx.max()),3), moved=int(np.count_nonzero(dx>0.)))
         (job/"auto-report.json").write_text(json.dumps(report,ensure_ascii=False),encoding="utf-8")
     else:
-        export(job,model,v,points,front,multi=multi,chest=chest)
+        export(job,model,v,points,front,multi=multi,chest=chest,human_delight=use_delight)
     progress(98,"전신 3D 파일 저장")
 
 

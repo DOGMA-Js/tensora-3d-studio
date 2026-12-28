@@ -36,7 +36,17 @@ def _lookup(image,x,y):
                      borderMode=cv2.BORDER_REPLICATE).reshape(-1,3)[:len(x)]
 
 
-def reproject(model, vertices, normals, photos, uv, render_faces, png, sources):
+def _arm_coverage(influence, incidence):
+    """Reserve axial photo transfer for arm-supported, camera-facing skin.
+
+    A silhouette sample at grazing incidence spans many texels. Its source may
+    belong to the fold even when its destination is on the outer chest. Use
+    the native humeral influence to keep support continuous across UV cuts.
+    """
+    return ramp(influence,.01,.18)*ramp(np.abs(incidence),.38,.65)
+
+
+def reproject(model, vertices, normals, photos, uv, render_faces, png, sources, *, axilla_guard=False, depth_views=None):
     """Use the final silhouette in each axial camera, only on visible skin."""
     t = model.tri
     g = model.groups
@@ -45,7 +55,10 @@ def reproject(model, vertices, normals, photos, uv, render_faces, png, sources):
     x,y,z = p.T
     with np.load(BODY,allow_pickle=False) as ref:
         names = ref['joint_names'].tolist()
-        joint = ref['joint_regressor'][[names.index(k+'_arm') for k in ('right','left')]] @ p
+        arms = [names.index(k+'_arm') for k in ('right','left')]
+        joint = ref['joint_regressor'][arms] @ p
+        if axilla_guard:
+            influence = ref['skinning_weights'][arms].sum(axis=0, dtype=float)
     shoulder = joint[(x>0).astype(int)]
     u = np.abs(x)/np.maximum(45.,abs(shoulder[:,0]))
     v = y-shoulder[:,1]
@@ -69,6 +82,15 @@ def reproject(model, vertices, normals, photos, uv, render_faces, png, sources):
     preserve = (ramp(np.einsum('ij,ij->i',w,lateral[ids]),.04,.30)
                 if lateral is not None else np.zeros(len(ids)))
     fade = np.einsum('ij,ij->i',w,amount[ids])
+    report = {}
+    if axilla_guard:
+        strength = _arm_coverage(np.einsum('ij,ij->i',w,influence[ids]),normal)
+        # Apply after the legacy coverage ramp. Scaling alpha earlier would
+        # saturate again and allow a weak fold to overwrite the breast.
+        report['guard'] = dict(
+            method='arm-incidence', samples=int(len(ids)),
+            protectedVertices=int(np.count_nonzero((amount>.001)&(influence<=.01))),
+            protectedSamples=int(np.count_nonzero(strength==0.)), views={})
     changed = {}
     for slot,side in ((0,1.),(4,-1.)):
         if slot not in photos:
@@ -96,12 +118,40 @@ def reproject(model, vertices, normals, photos, uv, render_faces, png, sources):
         key = (yy[use],xx[use])
         base = atlas[key].astype(float)
         coverage = ramp(alpha[use],0.,.36)*(1.-preserve[use])
+        if axilla_guard:
+            gain = strength[use]
+            would_change = np.rint(base+coverage[:,None]*(source-base))
+            previous = np.any(would_change!=base,axis=1)
+            coverage *= gain
+        if depth_views and slot in depth_views:
+            # Do not paint through a nearer surface. Keep the protected
+            # registered atlas where the calibrated camera cannot see skin.
+            view = depth_views[slot]
+            cam = view.camera
+            xyz = position[use]
+            col,row = np.floor(cam.project(xyz)).astype(int).T
+            h,width = view.depth.shape
+            i,j = row.clip(0,h-1),col.clip(0,width-1)
+            z_cam = (xyz-cam.anchor)@cam.R[2]
+            gap = np.abs(z_cam-view.depth[i,j])
+            visible = ((col>=0)&(row>=0)&(col<width)&(row<h)&
+                       (view.owner[i,j]>=0)&np.isfinite(gap))
+            valid = np.where(visible,ramp(gap,3.5,1.)*ramp(view.support[i,j],.5,3.),0.)
+            report.setdefault('depthVeto',{})[str(slot)] = int(((coverage>0.)&(valid==0.)).sum())
+            coverage *= valid
         color = base+coverage[:,None]*(source-base)
         atlas[key] = np.clip(np.rint(color),0,255).astype('uint8')
         changed[str(slot)] = int(np.any(base!=atlas[key],axis=1).sum())
+        if axilla_guard:
+            diff = np.abs(atlas[key].astype(float)-base)
+            report['guard']['views'][str(slot)] = dict(
+                protected=int(np.count_nonzero(previous&(gain==0.))),
+                feathered=int(np.count_nonzero(previous&(gain>0.)&(gain<1.))),
+                changed=changed[str(slot)], originalChanged=int(previous.sum()),
+                maxProtectedDelta=int(diff[gain==0.].max(initial=0.)))
     if not any(changed.values()):
-        return png,dict(applied=False)
+        return png,dict(applied=False,**report)
     ok,buf = cv2.imencode('.png',atlas,[cv2.IMWRITE_PNG_COMPRESSION,3])
     if not ok:
         raise ValueError('겨드랑이 사진 재투영 결과를 저장하지 못했습니다.')
-    return buf.tobytes(), dict(applied=True, texels=changed)
+    return buf.tobytes(), dict(applied=True, texels=changed, **report)

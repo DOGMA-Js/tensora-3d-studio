@@ -478,7 +478,7 @@ def stage_inputs(folder,record):
         dst.parent.mkdir(exist_ok=True,parents=True)
         shutil.copyfile(_checked_file(original),dst)
     for name in ('auto-report.json','body-views.json','portrait-report.json','portrait.json',
-                 'auto.json','limb-texture.json','lab-hair-v10.json','skin-fill.json','chest.json','settings.json','lab-chest.json','lab-delight.json'):
+                 'auto.json','limb-texture.json','lab-hair-v10.json','skin-fill.json','chest.json','settings.json','lab-chest.json','lab-delight.json','lab-depth.json','lab-local-chest.json','lab-photo-curves.json','lab-bust-six.json'):
         f=evidence/name
         if os.path.lexists(f):shutil.copyfile(_checked_file(f),folder/name)
     if record.get('combined') or record.get('portrait'):
@@ -522,7 +522,7 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
                                'profileSide','headPitch','headOffset','settings','chest','skinFill','auto','photoPreset','skinGradient',
-                               'handTexture','footTexture','limbShape','limbPreset','limbBuild','hairV10') if k in record}
+                               'handTexture','footTexture','limbShape','limbPreset','limbBuild','hairV10','chestLab','humanDelight','photoDepth','localChest','photoCurves','bustSix') if k in record}
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
     if manual:new['editInfo']['manual']=True
@@ -588,7 +588,10 @@ def check_head_controls(mode, head_pitch, head_offset):
     if mode != 'combined' and (head_pitch or head_offset):
         raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,defer_ears=False,auto_ears=False,hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_quality="standard",hair_build=None):
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,
+           axilla_guard=False,chest_lab_build=None,human_delight=False,delight_build=None,
+           photo_depth=False,depth_build=None,defer_ears=False,auto_ears=False,
+           hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_quality="standard",hair_build=None):
     global active
     check_head_controls(mode,head_pitch,head_offset)
     if type(hair_v10) is not bool or (not hair_v10 and hair_build is not None):
@@ -608,6 +611,28 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
     defer_ears=defer_ears or auto_ears
     if defer_ears and mode not in ('combined','portrait'):
         raise InputError('귀 텍스처 대기 설정을 확인해 주세요.')
+    if type(photo_depth) is not bool or (not photo_depth and depth_build is not None):
+        raise InputError('다중 시점 깊이 추정 설정을 확인해 주세요.')
+    if photo_depth:
+        if mode!='combined' or auto is not True:
+            raise InputError('다중 시점 깊이 추정은 전신+얼굴 자동 보정에서만 사용할 수 있습니다.')
+        if not isinstance(depth_build,str) or not re.fullmatch('[a-f0-9]{8}',depth_build):
+            raise InputError('다중 시점 깊이 추정 설정을 확인해 주세요.')
+    if (type(human_delight) is not bool or (not human_delight and delight_build is not None)
+            or (human_delight and (mode!='combined' or not isinstance(delight_build,str)
+                                   or not re.fullmatch('[a-f0-9]{8}',delight_build)))):
+        raise InputError('인체 디라이팅 설정을 확인해 주세요.')
+    if type(axilla_guard) is not bool:
+        raise InputError('상체 실험 설정을 확인해 주세요.')
+    chest_lab=None
+    if axilla_guard:
+        if mode!='combined' or auto is not True:
+            raise InputError('상체 실험은 전신+얼굴 자동 보정에서만 사용할 수 있습니다.')
+        if not isinstance(chest_lab_build,str) or not re.fullmatch('[a-f0-9]{8}',chest_lab_build):
+            raise InputError('상체 실험 설정을 확인해 주세요.')
+        chest_lab=dict(axillaGuard=axilla_guard,build=chest_lab_build)
+    elif chest_lab_build is not None:
+        raise InputError('상체 실험 설정을 확인해 주세요.')
     reuse_slots = dict(reuse_slots) if reuse_slots else {}
     if reuse_slots:
         if not isinstance(reuse_job, str) or (reuse_job not in ("face", "body") and not VALID_ID.fullmatch(reuse_job)):
@@ -754,6 +779,15 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             # chest.json instruction to the engine, even from a stale tab.
             r['chest']=0
             if combined:
+                if photo_depth:
+                    r['photoDepth']=dict(enabled=True,build=depth_build)
+                    _atomic_json(folder/'lab-depth.json',r['photoDepth'])
+                if human_delight:
+                    r['humanDelight']=dict(enabled=True,build=delight_build)
+                    _atomic_json(folder/'lab-delight.json',r['humanDelight'])
+                if chest_lab is not None:
+                    r['chestLab']=chest_lab
+                    _atomic_json(folder/'lab-chest.json',chest_lab)
                 r.update(handTexture=hand_texture,footTexture=foot_texture,limbShape=limb_shape)
                 if hand_texture!='photo' or foot_texture!='photo':
                     r.update(limbPreset='sculpt-v2',limbBuild=limb_build)

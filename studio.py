@@ -394,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
+                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -427,6 +427,19 @@ class Handler(BaseHTTPRequestHandler):
                 flag=self.headers.get('X-Studio-Auto','0')
                 if flag not in ('0','1'):return self.error(400)
                 auto=flag=='1'
+                # Reject stale UI requests instead of silently creating a different result.
+                if any(k in self.headers for k in ('X-Studio-Local-Chest','X-Studio-Bust-Six',
+                                                    'X-Studio-Photo-Curves','X-Studio-Chest-Contour')):
+                    return self.error(400,'지원하지 않는 실험 설정입니다.')
+                depth=self.headers.get('X-Studio-Photo-Depth','0')
+                if depth not in ('0','1') or ('X-Studio-Photo-Depth' in self.headers and not (combined and auto)):
+                    return self.error(400,'다중 시점 깊이 추정은 전신+얼굴 자동 보정에서만 사용할 수 있습니다.')
+                delight=self.headers.get('X-Studio-Human-Delight','0')
+                if delight not in ('0','1') or (not combined and 'X-Studio-Human-Delight' in self.headers):
+                    return self.error(400,'인체 디라이팅 설정을 확인해 주세요.')
+                guard=self.headers.get('X-Studio-Axilla-Guard','0')
+                if guard not in ('0','1') or ('X-Studio-Axilla-Guard' in self.headers and not (combined and auto)):
+                    return self.error(400,'상체 실험은 전신+얼굴 자동 보정에서만 사용할 수 있습니다.')
                 preset=self.headers.get('X-Studio-Photo-Preset','0')
                 gradient=self.headers.get('X-Studio-Skin-Gradient','0')
                 if (not re.fullmatch('[0-7]',preset) or (not combined and preset!='0' and not (portrait and preset=='4'))
@@ -535,6 +548,10 @@ class Handler(BaseHTTPRequestHandler):
                                                         identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,
                                                         hand_texture=hand,foot_texture=foot,limb_shape=sculpt=='1',
                                                         limb_build=s.build if preset_id else None,
+                                                        axilla_guard=guard=='1',
+                                                        chest_lab_build=s.build if guard=='1' else None,
+                                                        human_delight=delight=='1',delight_build=s.build if delight=='1' else None,
+                                                        photo_depth=depth=='1',depth_build=s.build if depth=='1' else None,
                                                         reuse_job=source_job,reuse_slots=reuse_map or None))
                     return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,photo_preset=int(preset),skin_gradient=int(gradient),
                                                     reuse_job=source_job,reuse_slots=reuse_map or None))

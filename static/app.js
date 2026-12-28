@@ -804,7 +804,7 @@ on('create',async()=>{
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';
   headers['X-Studio-Head-Pitch']=$('#headPitch').value;
   headers['X-Studio-Head-Offset']=$('#headOffset').value;
-  Object.assign(headers,lab.generationHeaders());
+  Object.assign(headers,lab.generationHeaders($('#autoCheck').checked));
  }
  headers['X-Studio-Views']=ids.map((i,idx)=>(hasReuse&&reuseList[idx+1])?'0':String(files[i]?.size||0)).join(',');
  for(let idx=0;idx<ids.length;idx++){
@@ -852,7 +852,7 @@ on('past',async()=>{
     r.autoEars?t('뾰족귀 자동 복원 · 대상 없음'):t('귀 텍스처 적용 완료'));
    b.querySelector('div').append(ear);
   }
-  lab.annotate(b.querySelector('div'),r.id);
+  lab.annotate(b.querySelector('div'),r.id,r.chestLab,r.humanDelight,r.photoDepth,r.localChest,r.photoCurves,r.bustSix);
   lab.annotateHair(b.querySelector('div'),r.hairV10);
   drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();if(!await confirmUnsavedEdit())return;await loadRecord(r)});$('#records').append(b);
   get(r.id,'front.png').then(res=>res.blob()).then(blob=>{if(b.isConnected)b.querySelector('img').src=photo(blob,modalUrls)}).catch(()=>{});

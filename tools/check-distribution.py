@@ -21,6 +21,7 @@ PINNED = {
 }
 # SHA-256 over sorted "<file sha256>  <relative POSIX path>\n" lines.
 ASSETS = {
+    "static/lab-examples": "ca2c583bf86ddf92ae560bc1320172e49ff46d0307ae75d79782b8a0e672efab",
     "presets/body-motion": "8ff5529da7bfdbbe8a2421d880c637b579e88bbcc0de1a759bd4bf24efe9ce64",
     "docs/media/example-c": "4446836b1fccfced223859c370f79781a90d905c7624016bc2ebbb314280fe43",
     "static/files": "ec159e3eecb7edaf6315aa0ba174deae9eb9e1abd1b6efa8f3b08b6c7aea97f1",
@@ -43,6 +44,11 @@ BINARIES = {
 REQUIRED = set("""
     .github/cla.mjs .github/cla.test.mjs .github/pull_request_template.md .github/workflows/cla.yml
     VERSION
+    engine/chest_depth_lab.py engine/human_delight.py engine/photo_depth.py
+    engine/photo_depth_raster.py tests/test_axilla_texture.py tests/test_chest_lab.mjs
+    tests/test_chest_lab.py tests/test_human_delight.py tests/test_human_delight_lab.mjs
+    tests/test_human_delight_lab.py tests/test_multiview_depth.py tests/test_photo_depth_lab.mjs
+    tests/test_photo_depth_lab.py tests/test_photo_depth_raster.py
     engine/build_bust_topology.py engine/bust_export.py engine/bust_refit.py engine/bust_service.py
     engine/bust_target.py engine/bust_topology.py tests/test_bust_topology.py tests/test_bust_topology_lab.mjs
     LICENSE NOTICE THIRD-PARTY-NOTICES.md COMMERCIAL.md CLA.md OUTPUT-LICENSE.md
@@ -84,6 +90,12 @@ for folder, names in {
         test_oral_contact.py test_shared_portrait.py""",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
+# Only the paired renders are shipped, never the underlying job folders or reference photos.
+LAB_EXAMPLES = (
+    "autoEars axillaGuard bustTopo deferEars earTrace guide "
+    "hairV10 humanDelight light limbs photoDepth region"
+).split()
+REQUIRED.update(f"static/lab-examples/{name}-{side}.jpg" for name in LAB_EXAMPLES for side in (0, 1))
 REQUIRED.add("presets/body-motion/catalog.json")
 REQUIRED.update(f"presets/body-motion/rw{i:03d}.bin" for i in range(365))
 ALLOWED = re.compile(
