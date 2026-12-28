@@ -136,12 +136,103 @@ const corneaFragment = `
     #include <colorspace_fragment>
   }
 `;
+const hairVertex = `
+  attribute vec3 pigment;
+  varying vec3 n;
+  varying vec3 vViewPos;
+  varying vec3 tint;
+  varying vec2 texcoord;
+  void main(){
+    n = normalMatrix * normal;
+    vec4 mv = modelViewMatrix * vec4(position, 1.);
+    vViewPos = mv.xyz;
+    tint = pigment;
+    texcoord = uv;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const hairFragment = `
+  varying vec3 n;
+  varying vec3 vViewPos;
+  varying vec3 tint;
+  varying vec2 texcoord;
+  uniform sampler2D photo;
+  uniform float photographic;
+  uniform float shadowRelief;
+  uniform vec3 stone;
+  float strandSpec(vec3 T, vec3 V, vec3 L, float exponent){
+    vec3 H = normalize(L + V);
+    float dotTH = dot(T, H);
+    float sinTH = sqrt(max(0., 1. - dotTH * dotTH));
+    float atten = smoothstep(-1., 0., dotTH);
+    return atten * pow(sinTH, exponent);
+  }
+  void main(){
+    vec3 N = normalize(n);
+    if (!gl_FrontFacing) N = -N;
+    vec3 V = vec3(0., 0., 1.);
+    vec3 dp1 = dFdx(vViewPos);
+    vec3 dp2 = dFdy(vViewPos);
+    vec2 duv1 = dFdx(texcoord);
+    vec2 duv2 = dFdy(texcoord);
+    float det = duv1.x * duv2.y - duv1.y * duv2.x;
+    vec3 fb = abs(N.x) < .85 ? vec3(1., 0., 0.) : vec3(0., 0., 1.);
+    vec3 rawT = abs(det) > 1e-8 ? (duv1.x * dp2 - duv2.x * dp1) / det : cross(N, fb);
+    vec3 tProj = rawT - N * dot(rawT, N);
+    vec3 T = length(tProj) > 1e-5 ? normalize(tProj) : normalize(cross(N, fb));
+
+    vec3 L = normalize(vec3(-.66, .63, .69));
+    vec3 B = normalize(vec3(.76, .04, .64));
+    vec3 R = normalize(vec3(.70, .55, -.63));
+
+    float rootDepth = mix(.82, 1., smoothstep(0., .15, texcoord.y));
+    float sky = N.y * .5 + .5;
+    float wrapKey = clamp((dot(N, L) + .48) / 1.48, 0., 1.);
+    float wrapFill = clamp((dot(N, B) + .45) / 1.45, 0., 1.);
+    float wrapRim = clamp((dot(N, R) + .35) / 1.35, 0., 1.);
+    float rim = pow(1. - clamp(N.z, 0., 1.), 2.7);
+
+    vec3 diffuseLight = mix(vec3(.11, .09, .08), vec3(.21, .22, .24), sky);
+    diffuseLight += vec3(.98, .94, .88) * wrapKey * .92;
+    diffuseLight += vec3(.16, .18, .22) * wrapFill * .65;
+    diffuseLight += vec3(.78, .85, .96) * wrapRim * (.28 + .42 * rim);
+    diffuseLight *= rootDepth * mix(.76, 1., photographic);
+
+    vec3 baseCol = mix(stone, vec3(1.), photographic) * tint;
+    // Per-strand micro-shift breaks uniform plastic sheen into natural silky fiber highlights
+    float shiftNoise = sin(texcoord.x * 22. + dot(tint, vec3(91., 53., 29.))) * .09;
+    // Dual-lobe Kajiya-Kay anisotropic sheen: neutral cuticle primary + melanin-tinted secondary
+    vec3 T1 = normalize(T + N * (-.07 + shiftNoise));
+    vec3 T2 = normalize(T + N * (.14 + shiftNoise * 1.30));
+    float spec1 = strandSpec(T1, V, L, 88.) * .88 + strandSpec(T1, V, R, 64.) * .42;
+    float spec2 = strandSpec(T2, V, L, 26.) * .78 + strandSpec(T2, V, B, 22.) * .26;
+    vec3 primTint = mix(vec3(.92, .90, .88), vec3(1., .97, .93), photographic);
+    vec3 secTint = mix(baseCol * .35, baseCol * 2.05 + vec3(.06, .042, .025), photographic);
+    vec3 spec = (primTint * spec1 * mix(.05, .20, photographic) + secTint * spec2 * mix(.08, .36, photographic))
+      * rootDepth * (1. - .55 * smoothstep(.53, 1., shadowRelief));
+
+    // Soft backlit translucency along silhouette strands
+    vec3 scatter = (baseCol * 1.30 + vec3(.038, .024, .015)) * rim * .22 * photographic;
+
+    vec3 c = baseCol * diffuseLight * mix(1., 1.18, photographic);
+    if (shadowRelief > 0.) {
+      c = baseCol * mix(diffuseLight * 1.18, vec3(1.), shadowRelief);
+    }
+    c += spec + scatter;
+    vec3 excess = max(c - vec3(.79), vec3(0.));
+    c = min(c, vec3(.79)) + excess / (1. + excess * 4.1);
+    gl_FragColor = vec4(c, 1.);
+    #include <colorspace_fragment>
+  }
+`;
 
 export function describe(mesh) {
   const original = mesh.material;
   const label = (mesh.name + ' ' + (original.name || '')).toLowerCase();
-  return {mesh,original,label,cornea:/cornea|eye_exterior|clear.?lens/.test(label),
-    eye:/iris|eye|sclera|pupil/.test(label),oral:/tongue|mouth|gums/.test(label)};
+  const hair = /tensora_hair_v10/.test(label);
+  return {mesh,original,label,cornea:!hair && /cornea|eye_exterior|clear.?lens/.test(label),
+    hair,
+    eye:!hair && /iris|eye|sclera|pupil/.test(label),oral:!hair && /tongue|mouth|gums/.test(label)};
 }
 export function prepare(item,rotation,anisotropy,body) {
   const {mesh,original,label,eye,oral,cornea} = item;
@@ -158,7 +249,7 @@ export function prepare(item,rotation,anisotropy,body) {
   geom.setAttribute('rigHighlight',new T.BufferAttribute(new Float32Array(num),1));
   const clay=new Float32Array(num*3), source=new Float32Array(num*3);
   const separateEyes = /^(eyes|irises|pupils|scleras)$/i.test(original.name);
-  const legacy = cols && /gnm.?head/.test(label);
+  const legacy = !item.hair && cols && /gnm.?head/.test(label);
   const base=original.color||new T.Color();
   for(let i=0;i<num;++i){
     const r=cols?cols.getX(i):1, g=cols?cols.getY(i):1, b=cols?cols.getZ(i):1;
@@ -185,6 +276,24 @@ export function prepare(item,rotation,anisotropy,body) {
   }
   const map=original.map;
   if(map) map.anisotropy=anisotropy;
+  if(item.hair){
+    const makeHair=(texture)=>new T.ShaderMaterial({
+      uniforms:{
+        photographic:{value:texture?1:0},
+        shadowRelief:{value:0},
+        stone:{value:new T.Color(0xf7ede0)}
+      },
+      side:T.DoubleSide,
+      vertexShader:hairVertex,
+      fragmentShader:hairFragment
+    });
+    item.clay=makeHair(false);item.texture=makeHair(true);
+    item.clayColor=clay;
+    item.sourceColor=source;
+    geom.setAttribute('pigment',new T.BufferAttribute(item.clayColor.slice(),3));
+    item.isPhoto=false;
+    return;
+  }
   const textureEyes = eye && map && !separateEyes && !label.includes('inner eye');
   const make=(texture)=>{
     const usePhoto = texture || textureEyes;

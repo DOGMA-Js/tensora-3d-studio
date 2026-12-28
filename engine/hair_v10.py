@@ -30,6 +30,7 @@ ASSET = Path(__file__).resolve().parents[1] / "presets" / "hair" / "v10-scalp.np
 STYLES = ("bob", "layered", "equal30")
 PARTINGS = ("part50", "part60-left", "part60-right")
 COLORS = ("brown", "black", "blonde")
+QUALITIES = ("standard", "high", "ultra")
 
 TAU = 2.0 * np.pi
 PARENTS = np.asarray(["Front", "FrontSide", "Lateral", "Back"])
@@ -71,10 +72,10 @@ _BUST_PROXY = {
 }
 
 
-def validate_options(style: str, parting: str, color: str) -> tuple[str, str, str]:
-    if style not in STYLES or parting not in PARTINGS or color not in COLORS:
+def validate_options(style: str, parting: str, color: str, quality: str = "standard") -> tuple[str, str, str, str]:
+    if style not in STYLES or parting not in PARTINGS or color not in COLORS or quality not in QUALITIES:
         raise ValueError("헤어 V10 설정을 확인해 주세요.")
-    return style, parting, color
+    return style, parting, color, quality
 
 
 def enabled(record: dict) -> bool:
@@ -610,7 +611,7 @@ def _solve_v10_curves(
     q_out[:, :, 1] = q[:, :, 1] + 0.25 * a_macro * np.clip(gm[:, :, 1] - q[:, :, 1], -0.006, 0.006)
 
     # Tier 2 sub-ribbons
-    n_sub = min(280, max(32, n // 4))
+    n_sub = min(480 if n >= 4096 else 280, max(32, n // 4))
     match_sub = q_out[:, mid_idx].copy()
     match_sub[:, 1] *= 2.2
     sub_ids, sub_assign = _select_clump_guides(match_sub, bucket, n_sub, rng_sim)
@@ -629,6 +630,24 @@ def _solve_v10_curves(
     q_out[:, :, 2] = q_out[:, :, 2] * (1.0 - a_sub) + gs[:, :, 2] * a_sub
     q_out[:, :, 1] = q_out[:, :, 1] + 0.20 * a_sub * np.clip(gs[:, :, 1] - q_out[:, :, 1], -0.004, 0.004)
 
+    # Tier 3 micro-separation and delicate rim-catching flyaways on high-density strand solves
+    if n >= 2048:
+        f_phase = rng_sim.uniform(0.0, TAU, n).astype(np.float32)
+        f_ax = rng_sim.normal(0.0, 0.00055, n).astype(np.float32)
+        f_az = rng_sim.normal(0.0, 0.00048, n).astype(np.float32)
+        m_env = _smoothstep(0.10, 0.45, t) * (1.0 - 0.35 * _smoothstep(0.75, 1.0, t))
+        q_out[:, :, 0] += f_ax[:, None] * np.sin(TAU * 2.4 * t + f_phase[:, None]) * m_env
+        q_out[:, :, 2] += f_az[:, None] * np.cos(TAU * 2.1 * t + f_phase[:, None]) * m_env
+        is_fly = rng_sim.random(n) < 0.022
+        if np.any(is_fly):
+            nf = int(is_fly.sum())
+            fly_out = rng_sim.uniform(0.0018, 0.0048, nf).astype(np.float32)
+            fly_ph = rng_sim.uniform(0.0, TAU, nf).astype(np.float32)
+            fly_env = (np.maximum(np.sin(np.pi * t), 0.0) ** 1.35) * (1.0 - 0.45 * _smoothstep(0.70, 1.0, t))
+            rad_dir = _norm(q_out[is_fly] - np.array([0.0, 0.28, 0.025], dtype=np.float32)[None, None, :])
+            q_out[is_fly] += rad_dir * (fly_out[:, None] * fly_env)[:, :, None]
+            q_out[is_fly, :, 0] += 0.0016 * np.sin(TAU * 1.9 * t + fly_ph[:, None]) * fly_env
+
     q_out[:, 0] = q[:, 0]
     q_out = _push_outside(q_out, sdf, min_head=0.0028, min_body=0.0052)
     for it_s in range(4):
@@ -637,6 +656,39 @@ def _solve_v10_curves(
 
     curves = _resample_polylines(q_out, target_lens, k=n_points)
     return curves, target_lens, macro_assign, np.array([part_x], dtype=np.float32)
+
+
+def _build_scalp_veil(
+    head_v_canon: np.ndarray,
+    skin_tris: np.ndarray,
+    scalp_faces: np.ndarray,
+    part_x: float,
+    c_root: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Opaque sleek inner scalp shadow veil preventing bald-spot shine-through."""
+    s_tris = skin_tris[scalp_faces]
+    u_verts, inv = np.unique(s_tris.ravel(), return_inverse=True)
+    veil_tris = inv.reshape(-1, 3).astype(np.int32)
+    veil_base = head_v_canon[u_verts].astype(np.float32)
+    head_nrm = _vertex_normals(head_v_canon, skin_tris)
+    veil_nrm = head_nrm[u_verts]
+
+    edges = np.vstack([
+        veil_tris[:, [0, 1]], veil_tris[:, [1, 2]], veil_tris[:, [2, 0]],
+        veil_tris[:, [1, 0]], veil_tris[:, [2, 1]], veil_tris[:, [0, 2]],
+    ])
+    edges_sorted = np.sort(edges, axis=1)
+    _, e_idx, e_cnt = np.unique(edges_sorted, axis=0, return_index=True, return_counts=True)
+    boundary_verts = np.unique(edges_sorted[e_idx[e_cnt == 1]].ravel())
+    b_dist = cKDTree(veil_base[boundary_verts]).query(veil_base, k=1)[0].astype(np.float32)
+
+    front_part = _smoothstep(0.010, 0.055, veil_base[:, 2]) * _smoothstep(0.320, 0.360, veil_base[:, 1])
+    part_dip = np.exp(-((veil_base[:, 0] - part_x) / 0.0030) ** 2) * front_part
+    veil_lift = (0.0012 + 0.0015 * _smoothstep(0.002, 0.018, b_dist)) * (1.0 - 0.30 * part_dip)
+    veil_pos = veil_base + veil_nrm * veil_lift[:, None]
+    veil_col = np.broadcast_to((c_root * 0.96)[None, :], veil_pos.shape).copy()
+    veil_uv = np.tile(np.array([[0.5, 0.0]], dtype=np.float32), (len(veil_pos), 1))
+    return veil_pos, veil_nrm, veil_col, veil_uv, veil_tris
 
 
 def _build_hair_mesh_canonical(
@@ -648,52 +700,136 @@ def _build_hair_mesh_canonical(
     scalp_faces: np.ndarray,
     part_x: float,
     color_name: str,
+    quality: str = "standard",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Build opaque scalp shadow veil + sculpted 3D V-ridge tapered hair ribbons in canonical space."""
+    """Build opaque scalp shadow veil + quality-appropriate 3D hair geometry in canonical space."""
     c_root, c_mid, c_tip = PALETTES[color_name]
     rng = np.random.default_rng(20261229)
 
-    # 1. Inner Scalp Shadow Veil (eliminates bald-spot shine-through while leaving delicate part seam)
-    s_tris = skin_tris[scalp_faces]
-    u_verts, inv = np.unique(s_tris.ravel(), return_inverse=True)
-    veil_tris = inv.reshape(-1, 3).astype(np.int32)
-    veil_base = head_v_canon[u_verts].astype(np.float32)
-    head_nrm = _vertex_normals(head_v_canon, skin_tris)
-    veil_nrm = head_nrm[u_verts]
+    veil_pos, veil_nrm, veil_col, veil_uv, veil_tris = _build_scalp_veil(
+        head_v_canon, skin_tris, scalp_faces, part_x, c_root,
+    )
 
-    # Identify scalp boundary vertices so the veil tucks smoothly right at the hairline
-    edges = np.vstack([
-        veil_tris[:, [0, 1]], veil_tris[:, [1, 2]], veil_tris[:, [2, 0]],
-        veil_tris[:, [1, 0]], veil_tris[:, [2, 1]], veil_tris[:, [0, 2]],
-    ])
-    edges_sorted = np.sort(edges, axis=1)
-    _, e_idx, e_cnt = np.unique(edges_sorted, axis=0, return_index=True, return_counts=True)
-    boundary_verts = np.unique(edges_sorted[e_idx[e_cnt == 1]].ravel())
-    b_dist = cKDTree(veil_base[boundary_verts]).query(veil_base, k=1)[0].astype(np.float32)
-    # Tuck gently along hairline while staying cleanly above skin over the full scalp
-    front_part = _smoothstep(0.010, 0.055, veil_base[:, 2]) * _smoothstep(0.320, 0.360, veil_base[:, 1])
-    part_dip = np.exp(-((veil_base[:, 0] - part_x) / 0.0030) ** 2) * front_part
-    veil_lift = (0.0012 + 0.0015 * _smoothstep(0.002, 0.018, b_dist)) * (1.0 - 0.30 * part_dip)
-    veil_pos = veil_base + veil_nrm * veil_lift[:, None]
-    # Dark root melanin shading on the under-cap
-    veil_col = np.broadcast_to((c_root * 0.85)[None, :], veil_pos.shape).copy()
-    veil_uv = np.zeros((len(veil_pos), 2), dtype=np.float32)
-
-    # 2. Sculpted 3D Fine Tapered Hair Ribbons (13 stations: 12 x 3-vert cross-sections + 1 apex = 37 verts)
-    # Subsample 32-pt curves smoothly to 13 ribbon stations for fast, crisp real-time WebGL display
     n_r = len(curves)
+
+    # ── High GPU (4,096 fine strands) & Ultra GPU (10,240 ultra-fine micro-strands) ──
+    # Pure geometric micro-strands with 2-vert rounded cross-section + apex (21 verts, 19 tris/strand)
+    # get hardware 4x MSAA silk anti-aliasing with zero alpha-cutout stair-stepping and full OBJ parity.
+    if quality in ("high", "ultra"):
+        st_idx = np.linspace(0, curves.shape[1] - 1, 11).round().astype(np.int32)
+        pts = curves[:, st_idx, :].copy()  # (N, 11, 3)
+        m = pts.shape[1]  # 11
+        n_rings = m - 1  # 10
+        t_vals = np.linspace(0.0, 1.0, m, dtype=np.float32)
+
+        tang = np.empty_like(pts)
+        tang[:, 0] = _norm(pts[:, 1] - pts[:, 0])
+        tang[:, -1] = _norm(pts[:, -1] - pts[:, -2])
+        tang[:, 1:-1] = _norm(pts[:, 2:] - pts[:, :-2])
+
+        _, g_all = sdf.query(pts)
+        n_out = g_all - tang * np.sum(g_all * tang, axis=-1, keepdims=True)
+        bad_n = np.linalg.norm(n_out, axis=-1) < 1e-4
+        if np.any(bad_n):
+            fb = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+            n_out[bad_n] = fb - tang[bad_n] * tang[bad_n, 2:3]
+        n_out = _norm(n_out)
+        b_side = _norm(np.cross(tang, n_out))
+
+        is_outer = rng.random(n_r) < 0.48
+        if quality == "high":
+            # 4,096 fine strands: 0.85..1.45mm outer, 1.45..2.25mm inner volume -> lush coverage + fine tips
+            base_hw = np.where(is_outer, rng.uniform(0.00085, 0.00145, n_r), rng.uniform(0.00145, 0.00225, n_r)).astype(np.float32)
+        else:
+            # 10,240 ultra-fine strands: 0.55..1.05mm outer, 1.05..1.65mm inner -> Cycles-like silk fibers
+            base_hw = np.where(is_outer, rng.uniform(0.00055, 0.00105, n_r), rng.uniform(0.00105, 0.00165, n_r)).astype(np.float32)
+        radial_offset = np.where(is_outer, rng.uniform(0.0006, 0.0022, n_r), rng.uniform(-0.0003, 0.0005, n_r)).astype(np.float32)
+
+        w_prof = (0.76 + 0.24 * _smoothstep(0.0, 0.08, t_vals)) * (1.0 - (_smoothstep(0.68, 1.0, t_vals) ** 1.35))
+        hw = base_hw[:, None] * w_prof[None, :]
+        center_line = pts + n_out * (radial_offset[:, None] * _smoothstep(0.04, 0.20, t_vals)[None, :])[:, :, None]
+
+        v_left = center_line[:, :n_rings] - b_side[:, :n_rings] * hw[:, :n_rings, None]
+        v_right = center_line[:, :n_rings] + b_side[:, :n_rings] * hw[:, :n_rings, None]
+        v_tip = center_line[:, -1:]
+        rings = np.stack([v_left, v_right], axis=2).reshape(n_r, n_rings * 2, 3)
+        rib_pos = np.concatenate([rings, v_tip], axis=1).reshape(-1, 3).astype(np.float32)
+
+        v_per = n_rings * 2 + 1  # 21
+        local_idx = np.tile(np.arange(v_per, dtype=np.int32), n_r)
+        non_root = local_idx >= 2
+        rib_pos[non_root] = sdf.enforce_exact_surface(rib_pos[non_root], min_head=0.0011, min_body=0.0019)
+
+        # Outward-wound quads + tip triangle: (a0, a1, b0), (a1, b1, b0), (last0, last1, tip)
+        base_tris = []
+        for k in range(n_rings - 1):
+            a0, a1 = 2 * k, 2 * k + 1
+            b0, b1 = 2 * (k + 1), 2 * (k + 1) + 1
+            base_tris.extend([(a0, a1, b0), (a1, b1, b0)])
+        base_tris.append((2 * (n_rings - 1), 2 * (n_rings - 1) + 1, n_rings * 2))
+        base_tris_arr = np.array(base_tris, dtype=np.int32)  # (19, 3)
+        offsets = (np.arange(n_r, dtype=np.int32) * v_per)[:, None, None]
+        rib_tris = (base_tris_arr[None, :, :] + offsets).reshape(-1, 3)
+
+        # Rounded micro-cylinder normals across each fine strand for sparkling GPU Kajiya-Kay sheen
+        n_left = _norm(n_out[:, :n_rings] - 0.35 * b_side[:, :n_rings])
+        n_right = _norm(n_out[:, :n_rings] + 0.35 * b_side[:, :n_rings])
+        n_tip = n_out[:, -1:]
+        rib_nrm = np.concatenate(
+            [np.stack([n_left, n_right], axis=2).reshape(n_r, n_rings * 2, 3), n_tip],
+            axis=1,
+        ).reshape(-1, 3).astype(np.float32)
+
+        macro_tone = rng.uniform(0.84, 1.16, int(macro_assign.max()) + 1).astype(np.float32)[macro_assign]
+        strand_tone = rng.uniform(0.78, 1.22, n_r).astype(np.float32) * np.where(is_outer, 1.08, 0.90)
+        tone = (macro_tone * strand_tone)[:, None]
+
+        t_mid = _smoothstep(0.0, 0.45, t_vals)
+        t_end = _smoothstep(0.55, 1.0, t_vals)
+        ramp = (
+            c_root[None, :] * (1.0 - t_mid[:, None])
+            + c_mid[None, :] * (t_mid[:, None] * (1.0 - t_end[:, None]))
+            + c_tip[None, :] * t_end[:, None]
+        )
+        root_ao = (0.66 + 0.34 * _smoothstep(0.0, 0.14, t_vals))[:, None]
+        ramp = (ramp * root_ao).astype(np.float32)
+
+        ring_col = ramp[None, :n_rings, :] * tone[:, :, None]
+        c_tip_v = (ramp[None, -1:, :] * tone[:, :, None]).astype(np.float32)
+        rib_col = np.concatenate(
+            [np.stack([ring_col * 0.90, ring_col * 1.04], axis=2).reshape(n_r, n_rings * 2, 3), c_tip_v],
+            axis=1,
+        ).reshape(-1, 3)
+        rib_col = np.clip(rib_col, 0.0, 1.0).astype(np.float32)
+
+        uv_ring = np.zeros((n_rings, 2, 2), dtype=np.float32)
+        uv_ring[:, 0, 0] = 0.0
+        uv_ring[:, 1, 0] = 1.0
+        uv_ring[:, :, 1] = t_vals[:n_rings, None]
+        uv_one = np.vstack([uv_ring.reshape(-1, 2), np.array([[0.5, 1.0]], dtype=np.float32)])
+        rib_uv = np.tile(uv_one, (n_r, 1))
+
+        n_veil = len(veil_pos)
+        return (
+            np.vstack([veil_pos, rib_pos]).astype(np.float32),
+            np.vstack([veil_nrm, rib_nrm]).astype(np.float32),
+            np.vstack([veil_col, rib_col]).astype(np.float32),
+            np.vstack([veil_uv, rib_uv]).astype(np.float32),
+            np.vstack([veil_tris, rib_tris + n_veil]).astype(np.int32),
+        )
+
+    # ── Standard (1,024 solid V-ridge ribbons) ──
     st_idx = np.linspace(0, curves.shape[1] - 1, 13).round().astype(np.int32)
     pts = curves[:, st_idx, :].copy()  # (N, 13, 3)
     m = pts.shape[1]  # 13
+    n_rings = m - 1  # 12
     t_vals = np.linspace(0.0, 1.0, m, dtype=np.float32)
 
-    # Tangents along each curve
     tang = np.empty_like(pts)
     tang[:, 0] = _norm(pts[:, 1] - pts[:, 0])
     tang[:, -1] = _norm(pts[:, -1] - pts[:, -2])
     tang[:, 1:-1] = _norm(pts[:, 2:] - pts[:, :-2])
 
-    # Outward surface normal from SDF gradient (Gram-Schmidt perpendicular to strand tangent)
     _, g_all = sdf.query(pts)
     n_out = g_all - tang * np.sum(g_all * tang, axis=-1, keepdims=True)
     bad_n = np.linalg.norm(n_out, axis=-1) < 1e-4
@@ -703,40 +839,31 @@ def _build_hair_mesh_canonical(
     n_out = _norm(n_out)
     b_side = _norm(np.cross(tang, n_out))
 
-    # Multi-layer stratification:
-    #   - Inner 48%: lush softly-rounded volume locks ensuring 100% solid unbroken coverage
-    #   - Outer 52%: finer silky surface strands floating +0.8..1.8mm above for crisp natural texture
     is_outer = rng.random(n_r) < 0.52
     base_hw = np.where(is_outer, rng.uniform(0.0024, 0.0038, n_r), rng.uniform(0.0050, 0.0070, n_r)).astype(np.float32)
     radial_offset = np.where(is_outer, rng.uniform(0.0009, 0.0020, n_r), 0.0).astype(np.float32)
-
-    # Smooth organic width taper: sleek emerging root (0.58 -> 1.0 over t=0..0.10), full mid-shaft, razor tip!
     root_taper = 0.58 + 0.42 * _smoothstep(0.0, 0.10, t_vals)
     tip_taper = 1.0 - (_smoothstep(0.64, 1.0, t_vals) ** 1.30)
     w_prof = root_taper * (0.92 + 0.14 * np.sin(np.pi * np.clip(t_vals * 0.90, 0.0, 1.0))) * tip_taper
-    hw = base_hw[:, None] * w_prof[None, :]  # (N, 13)
     ridge_scale = np.where(is_outer, 0.20, 0.14).astype(np.float32)
-    ridge_h = hw * ridge_scale[:, None]  # gentle curved cross-section without sharp plastic ridges
 
+    hw = base_hw[:, None] * w_prof[None, :]
+    ridge_h = hw * ridge_scale[:, None]
     center_line = pts + n_out * (radial_offset[:, None] * _smoothstep(0.04, 0.20, t_vals)[None, :])[:, :, None]
 
-    # Assemble 37 vertices per ribbon: 12 rings x (left, center-ridge, right) + 1 tip apex
-    n_rings = m - 1  # 12
     v_left = center_line[:, :n_rings] - b_side[:, :n_rings] * hw[:, :n_rings, None]
     v_mid = center_line[:, :n_rings] + n_out[:, :n_rings] * ridge_h[:, :n_rings, None]
     v_right = center_line[:, :n_rings] + b_side[:, :n_rings] * hw[:, :n_rings, None]
-    v_tip = center_line[:, -1:]  # (N, 1, 3)
+    v_tip = center_line[:, -1:]
 
     rings = np.stack([v_left, v_mid, v_right], axis=2).reshape(n_r, n_rings * 3, 3)
     rib_pos = np.concatenate([rings, v_tip], axis=1).reshape(-1, 3).astype(np.float32)
 
-    # Push all non-root ribbon vertices strictly clear of skin/ears/shoulders
     v_per = n_rings * 3 + 1  # 37
     local_idx = np.tile(np.arange(v_per, dtype=np.int32), n_r)
-    non_root = local_idx >= 3  # keep ring 0 roots anchored tightly near scalp
+    non_root = local_idx >= 3
     rib_pos[non_root] = sdf.enforce_exact_surface(rib_pos[non_root], min_head=0.0012, min_body=0.0020)
 
-    # Build outward-wound ribbon triangles so (a1 - a0) x (b0 - a0) = (+B) x (+T) = +N_out!
     base_tris = []
     for k in range(n_rings - 1):
         a0, a1, a2 = 3 * k, 3 * k + 1, 3 * k + 2
@@ -748,13 +875,11 @@ def _build_hair_mesh_canonical(
     last0, last1, last2 = 3 * (n_rings - 1), 3 * (n_rings - 1) + 1, 3 * (n_rings - 1) + 2
     tip_i = n_rings * 3
     base_tris.extend([(last0, last1, tip_i), (last1, last2, tip_i)])
-    base_tris_arr = np.array(base_tris, dtype=np.int32)  # (46, 3)
+    base_tris_arr = np.array(base_tris, dtype=np.int32)
 
     offsets = (np.arange(n_r, dtype=np.int32) * v_per)[:, None, None]
     rib_tris = (base_tris_arr[None, :, :] + offsets).reshape(-1, 3)
 
-    # Silky unified salon-sheen normals: blend smooth outward shell normal with gentle rounded
-    # cross-section tilt (+-0.28 b_side) so ribbons read as cohesive luminous hair, never faceted strips!
     n_left = _norm(n_out[:, :n_rings] - 0.28 * b_side[:, :n_rings])
     n_mid = n_out[:, :n_rings]
     n_right = _norm(n_out[:, :n_rings] + 0.28 * b_side[:, :n_rings])
@@ -764,12 +889,11 @@ def _build_hair_mesh_canonical(
         axis=1,
     ).reshape(-1, 3)
     geom_nrm = _vertex_normals(rib_pos, rib_tris)
-    rib_nrm = _norm(0.78 * shell_nrm + 0.22 * geom_nrm).astype(np.float32)
+    rib_nrm = _norm(0.80 * shell_nrm + 0.20 * geom_nrm).astype(np.float32)
 
-    # Linear RGB vertex colors: root-to-tip melanin + per-macro-clump + per-strand + cross-section AO!
     macro_tone = rng.uniform(0.84, 1.16, int(macro_assign.max()) + 1).astype(np.float32)[macro_assign]
-    strand_tone = rng.uniform(0.88, 1.12, n_r).astype(np.float32) * np.where(is_outer, 1.07, 0.90)
-    tone = (macro_tone * strand_tone)[:, None]  # (N, 1)
+    strand_tone = rng.uniform(0.88, 1.12, n_r).astype(np.float32) * np.where(is_outer, 1.07, 0.91)
+    tone = (macro_tone * strand_tone)[:, None]
 
     t_mid = _smoothstep(0.0, 0.45, t_vals)
     t_end = _smoothstep(0.55, 1.0, t_vals)
@@ -777,13 +901,11 @@ def _build_hair_mesh_canonical(
         c_root[None, :] * (1.0 - t_mid[:, None])
         + c_mid[None, :] * (t_mid[:, None] * (1.0 - t_end[:, None]))
         + c_tip[None, :] * t_end[:, None]
-    )  # (13, 3)
-    # Ambient root occlusion for realistic depth at scalp
+    )
     root_ao = (0.55 + 0.45 * _smoothstep(0.0, 0.16, t_vals))[:, None]
     ramp = (ramp * root_ao).astype(np.float32)
 
-    ring_col = ramp[None, :n_rings, :] * tone[:, :, None]  # (N, 12, 3)
-    # Cross-section edge AO: center ridge slightly brighter, left/right borders softly shaded
+    ring_col = ramp[None, :n_rings, :] * tone[:, :, None]
     c_left = ring_col * 0.80
     c_cent = ring_col * 1.06
     c_right = ring_col * 0.80
@@ -794,7 +916,6 @@ def _build_hair_mesh_canonical(
     ).reshape(-1, 3)
     rib_col = np.clip(rib_col, 0.0, 1.0).astype(np.float32)
 
-    # Clean parametric UVs along ribbon (u = across width, v = root-to-tip)
     uv_ring = np.zeros((n_rings, 3, 2), dtype=np.float32)
     uv_ring[:, 0, 0] = 0.0
     uv_ring[:, 1, 0] = 0.5
@@ -803,7 +924,6 @@ def _build_hair_mesh_canonical(
     uv_one = np.vstack([uv_ring.reshape(-1, 2), np.array([[0.5, 1.0]], dtype=np.float32)])
     rib_uv = np.tile(uv_one, (n_r, 1))
 
-    # Merge veil + ribbons into single crisp hair primitive
     n_veil = len(veil_pos)
     all_pos = np.vstack([veil_pos, rib_pos]).astype(np.float32)
     all_nrm = np.vstack([veil_nrm, rib_nrm]).astype(np.float32)
@@ -813,6 +933,38 @@ def _build_hair_mesh_canonical(
     return all_pos, all_nrm, all_col, all_uv, all_tris
 
 
+def _sample_follicles(tpl: dict[str, np.ndarray], n_target: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return (root_face, bary, pid, sid) for any count; expands cleanly past 8,192 for Ultra mode."""
+    n_base = len(tpl["root_face"])
+    n_use = min(n_target, n_base)
+    rf = tpl["root_face"][:n_use].astype(np.int32)
+    b_ab = tpl["bary_ab"][:n_use].astype(np.float32) / 65535.0
+    b_c = np.maximum(1.0 - b_ab[:, 0] - b_ab[:, 1], 0.0)
+    bary = np.stack([b_ab[:, 0], b_ab[:, 1], b_c], axis=1)
+    pid = tpl["pid"][:n_use]
+    sid = tpl["sid"][:n_use]
+
+    if n_target <= n_base:
+        return rf, bary, pid, sid
+
+    # Deterministic extra follicles jittered uniformly inside the same parent-balanced scalp triangles
+    extra = n_target - n_base
+    rng = np.random.default_rng(2026122902)
+    src = np.arange(extra, dtype=np.int32) % n_base
+    rf_ex = rf[src]
+    pid_ex = pid[src]
+    sid_ex = sid[src]
+    r1 = np.sqrt(rng.random(extra, dtype=np.float32))
+    r2 = rng.random(extra, dtype=np.float32)
+    bary_ex = np.stack([1.0 - r1, r1 * (1.0 - r2), r1 * r2], axis=1).astype(np.float32)
+    return (
+        np.concatenate([rf, rf_ex]),
+        np.vstack([bary, bary_ex]),
+        np.concatenate([pid, pid_ex]),
+        np.concatenate([sid, sid_ex]),
+    )
+
+
 def generate_hair_geometry(
     full_verts: np.ndarray,
     mode: str,
@@ -820,11 +972,15 @@ def generate_hair_geometry(
     style: str = "bob",
     parting: str = "part50",
     color: str = "brown",
-    strand_count: int = 1024,
+    quality: str = "standard",
+    strand_count: int | None = None,
 ) -> dict[str, object]:
     """Generate character-fitted Hair V10 world-space mesh and curves from native GNM vertices."""
-    validate_options(style, parting, color)
+    validate_options(style, parting, color, quality)
     require(mode in ("face", "body"), "Unsupported mode for Hair V10")
+
+    default_counts = {"standard": 1024, "high": 4096, "ultra": 10240}
+    n_target = int(strand_count) if strand_count is not None else default_counts[quality]
 
     head_ref, skin_tris, _, align_mask = _canonical_head_ref()
     tpl = scalp_template()
@@ -850,7 +1006,6 @@ def generate_hair_geometry(
     head_canon = to_canon(head_world)
     head_nrm_c = _vertex_normals(head_canon, skin_tris)
 
-    # Build surface sample cloud for exact character-adapted SDF
     if mode == "body":
         with np.load(BODY, allow_pickle=False) as b_ref:
             b_tris = b_ref["triangles"].astype(np.int32)
@@ -859,7 +1014,6 @@ def generate_hair_geometry(
         body_canon = to_canon(full_verts)
         body_nrm_c = _vertex_normals(body_canon, b_skin)
 
-        # Keep upper-body + full head region within drape volume
         tri_c = body_canon[b_skin].mean(axis=1)
         keep_t = (tri_c[:, 1] >= -0.18) & (np.abs(tri_c[:, 0]) <= 0.28)
         sub_t = b_skin[keep_t]
@@ -877,26 +1031,18 @@ def generate_hair_geometry(
         has_body = False
 
     sdf = CharacterSDF(surf_pts, surf_nrm, has_body=has_body)
-
-    # Evaluate exact barycentric follicle anchors & outward normals on this character's fitted skull
-    n_use = min(int(strand_count), len(tpl["root_face"]))
-    rf = tpl["root_face"][:n_use].astype(np.int32)
-    b_ab = tpl["bary_ab"][:n_use].astype(np.float32) / 65535.0
-    b_c = np.maximum(1.0 - b_ab[:, 0] - b_ab[:, 1], 0.0)
-    bary = np.stack([b_ab[:, 0], b_ab[:, 1], b_c], axis=1)  # (N, 3)
+    rf, bary, pid, sid = _sample_follicles(tpl, n_target)
 
     tri_idx = skin_tris[rf]
     anchor = np.sum(head_canon[tri_idx] * bary[:, :, None], axis=1).astype(np.float32)
     normal = _norm(np.sum(head_nrm_c[tri_idx] * bary[:, :, None], axis=1)).astype(np.float32)
-    pid = tpl["pid"][:n_use]
-    sid = tpl["sid"][:n_use]
 
     curves_c, target_lens, macro_assign, part_x_arr = _solve_v10_curves(
         sdf, anchor, normal, pid, style=style, parting=parting, n_points=32,
     )
     pos_c, nrm_c, col, uv, tris = _build_hair_mesh_canonical(
         curves_c, macro_assign, sdf, head_canon, skin_tris, tpl["scalp_faces"].astype(np.int32),
-        float(part_x_arr[0]), color,
+        float(part_x_arr[0]), color, quality=quality,
     )
 
     pos_w = to_world_pts(pos_c)
@@ -917,19 +1063,20 @@ def generate_hair_geometry(
         style=style,
         parting=parting,
         color_name=color,
-        strand_count=n_use,
+        quality=quality,
+        strand_count=len(rf),
     )
 
 
-def _hair_material(doc: dict) -> int:
+def _hair_material(doc: dict, *, quality: str = "standard") -> int:
     mats = doc.setdefault("materials", [])
     mats.append({
-        "name": "TENSORA_Hair_V10",
+        "name": f"TENSORA_Hair_V10_{quality}",
         "doubleSided": True,
         "pbrMetallicRoughness": {
             "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
             "metallicFactor": 0.0,
-            "roughnessFactor": 0.56,
+            "roughnessFactor": 0.52,
         },
     })
     return len(mats) - 1
@@ -944,19 +1091,28 @@ def write_standalone_glb(path: Path, hair: dict[str, object]) -> None:
     tri = np.ascontiguousarray(hair["tri"].ravel(), dtype="<u4")
 
     data = bytearray()
-    views = []
-    accessors = []
+    doc = {
+        "asset": {"version": "2.0", "generator": "TENSORA Hair V10"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"name": "TENSORA_Hair_V10", "mesh": 0}],
+        "materials": [],
+        "meshes": [],
+        "buffers": [{"byteLength": 0}],
+        "bufferViews": [],
+        "accessors": [],
+    }
 
     def add_attr(arr, kind, comp, target=34962, bounds=False):
         data.extend(bytes(-len(data) % 4))
-        views.append(dict(buffer=0, byteOffset=len(data), byteLength=arr.nbytes, **({"target": target} if target else {})))
+        doc["bufferViews"].append(dict(buffer=0, byteOffset=len(data), byteLength=arr.nbytes, **({"target": target} if target else {})))
         data.extend(arr.tobytes())
-        desc = dict(bufferView=len(views) - 1, componentType=comp, count=len(arr), type=kind)
+        desc = dict(bufferView=len(doc["bufferViews"]) - 1, componentType=comp, count=len(arr), type=kind)
         if bounds:
             desc["min"] = arr.min(0).tolist()
             desc["max"] = arr.max(0).tolist()
-        accessors.append(desc)
-        return len(accessors) - 1
+        doc["accessors"].append(desc)
+        return len(doc["accessors"]) - 1
 
     p_i = add_attr(xyz, "VEC3", 5126, 34962, bounds=True)
     n_i = add_attr(nrm, "VEC3", 5126, 34962)
@@ -964,34 +1120,19 @@ def write_standalone_glb(path: Path, hair: dict[str, object]) -> None:
     u_i = add_attr(uv, "VEC2", 5126, 34962)
     i_i = add_attr(tri, "SCALAR", 5125, 34963)
 
+    mat_idx = _hair_material(doc, quality=str(hair.get("quality", "standard")))
+
+    doc["meshes"].append({
+        "name": "TENSORA_Hair_V10",
+        "primitives": [{
+            "attributes": {"POSITION": p_i, "NORMAL": n_i, "COLOR_0": c_i, "TEXCOORD_0": u_i},
+            "indices": i_i,
+            "material": mat_idx,
+            "mode": 4,
+        }],
+    })
     data.extend(bytes(-len(data) % 4))
-    doc = {
-        "asset": {"version": "2.0", "generator": "TENSORA Hair V10"},
-        "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"name": "TENSORA_Hair_V10", "mesh": 0}],
-        "materials": [{
-            "name": "TENSORA_Hair_V10",
-            "doubleSided": True,
-            "pbrMetallicRoughness": {
-                "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
-                "metallicFactor": 0.0,
-                "roughnessFactor": 0.42,
-            },
-        }],
-        "meshes": [{
-            "name": "TENSORA_Hair_V10",
-            "primitives": [{
-                "attributes": {"POSITION": p_i, "NORMAL": n_i, "COLOR_0": c_i, "TEXCOORD_0": u_i},
-                "indices": i_i,
-                "material": 0,
-                "mode": 4,
-            }],
-        }],
-        "buffers": [{"byteLength": len(data)}],
-        "bufferViews": views,
-        "accessors": accessors,
-    }
+    doc["buffers"][0]["byteLength"] = len(data)
     head = json.dumps(doc, separators=(",", ":"), allow_nan=False).encode("utf-8")
     head += b" " * (-len(head) % 4)
     with path.open("xb") as f:
@@ -1015,7 +1156,7 @@ def append_to_pack(pack: Pack, hair: dict[str, object]) -> int:
     col_key = pack.attr(col, "VEC3")
     uv_key = pack.attr(uv, "VEC2")
     idx_key = pack.attr(tri, "SCALAR", 5125, vertex=False)
-    mat_idx = _hair_material(pack.doc)
+    mat_idx = _hair_material(pack.doc, quality=str(hair.get("quality", "standard")))
     pack.doc["meshes"][0]["primitives"].append({
         "attributes": {
             "POSITION": pos_key,
@@ -1049,25 +1190,25 @@ def _append_obj(base_obj: Path, out_obj: Path, hair: dict[str, object]) -> tuple
                 vn_count += 1
             elif tag == "f":
                 f_count += 1
-    xyz = hair["xyz"]
-    nrm = hair["normal"]
-    tri = hair["tri"]
-    with out_obj.open("x", encoding="ascii", newline="\n") as dst:
-        for line in lines_out:
-            dst.write(line)
-        if lines_out and not lines_out[-1].endswith("\n"):
-            dst.write("\n")
-        dst.write("g TENSORA_Hair_V10\n")
-        for x, y, z in xyz:
-            dst.write(f"v {x:.6f} {y:.6f} {z:.6f}\n")
-        for nx, ny, nz in nrm:
-            dst.write(f"vn {nx:.6f} {ny:.6f} {nz:.6f}\n")
-        v_off = v_count + 1
-        vn_off = vn_count + 1
-        for a, b, c in tri:
-            va, vb, vc = int(a) + v_off, int(b) + v_off, int(c) + v_off
-            na, nb, nc = int(a) + vn_off, int(b) + vn_off, int(c) + vn_off
-            dst.write(f"f {va}//{na} {vb}//{nb} {vc}//{nc}\n")
+    xyz = np.asarray(hair["xyz"], dtype=np.float64)
+    nrm = np.asarray(hair["normal"], dtype=np.float64)
+    tri = np.asarray(hair["tri"], dtype=np.int64)
+    v_off = v_count + 1
+    vn_off = vn_count + 1
+    with out_obj.open("xb") as dst:
+        raw_base = "".join(lines_out)
+        if raw_base and not raw_base.endswith("\n"):
+            raw_base += "\n"
+        dst.write(raw_base.encode("ascii"))
+        dst.write(b"g TENSORA_Hair_V10\n")
+        np.savetxt(dst, xyz, fmt="v %.6f %.6f %.6f")
+        np.savetxt(dst, nrm, fmt="vn %.6f %.6f %.6f")
+        f_cols = np.column_stack([
+            tri[:, 0] + v_off, tri[:, 0] + vn_off,
+            tri[:, 1] + v_off, tri[:, 1] + vn_off,
+            tri[:, 2] + v_off, tri[:, 2] + vn_off,
+        ])
+        np.savetxt(dst, f_cols, fmt="f %d//%d %d//%d %d//%d")
     return v_count + len(xyz), f_count + len(tri)
 
 
@@ -1076,10 +1217,11 @@ def write_hair_surfaces(folder: Path, record: dict) -> None:
     if not enabled(record):
         return
     cfg = record["hairV10"]
-    style, parting, color = validate_options(
+    style, parting, color, quality = validate_options(
         cfg.get("style", "bob"),
         cfg.get("parting", "part50"),
         cfg.get("color", "brown"),
+        cfg.get("quality", "standard"),
     )
     mode = record["mode"]
     native_src = folder / "model.glb"
@@ -1087,7 +1229,7 @@ def write_hair_surfaces(folder: Path, record: dict) -> None:
         groups = dict(zip(ref["vertex_group_names"].tolist(), ref["vertex_groups"] > 0.5))
         full, _ = correspondence(Pack(native_src), mode, ref, groups)
 
-    hair = generate_hair_geometry(full, mode, style=style, parting=parting, color=color)
+    hair = generate_hair_geometry(full, mode, style=style, parting=parting, color=color, quality=quality)
 
     # 1. Save standalone Hair V10 curves NPZ (Blender Curves / archival format)
     np.savez_compressed(
@@ -1102,6 +1244,7 @@ def write_hair_surfaces(folder: Path, record: dict) -> None:
         style=style,
         parting=parting,
         color=color,
+        quality=quality,
     )
 
     # 2. Save standalone Hair V10 GLB
@@ -1125,4 +1268,5 @@ def write_hair_surfaces(folder: Path, record: dict) -> None:
         style=style,
         parting=parting,
         color=color,
+        quality=quality,
     )

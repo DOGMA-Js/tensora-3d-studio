@@ -58,12 +58,14 @@ class HairV10LabContract(unittest.TestCase):
                 ('X-Studio-Hair-Style', 'layered'),
                 ('X-Studio-Hair-Parting', 'part60-left'),
                 ('X-Studio-Hair-Color', 'blonde'),
+                ('X-Studio-Hair-Quality', 'high'),
             ], mode=mode)
             self.assertEqual(status, 202)
             self.assertIs(call.kwargs['hair_v10'], True)
             self.assertEqual(call.kwargs['hair_style'], 'layered')
             self.assertEqual(call.kwargs['hair_parting'], 'part60-left')
             self.assertEqual(call.kwargs['hair_color'], 'blonde')
+            self.assertEqual(call.kwargs['hair_quality'], 'high')
             self.assertEqual(call.kwargs['hair_build'], 'abcdef12')
 
     def test_rejects_invalid_duplicate_orphan_or_unsupported_mode_headers(self):
@@ -76,6 +78,9 @@ class HairV10LabContract(unittest.TestCase):
             [('X-Studio-Hair-V10', '1'), ('X-Studio-Hair-Style', 'mohawk')],
             [('X-Studio-Hair-V10', '1'), ('X-Studio-Hair-Parting', 'side')],
             [('X-Studio-Hair-V10', '1'), ('X-Studio-Hair-Color', 'green')],
+            [('X-Studio-Hair-Quality', 'high')],
+            [('X-Studio-Hair-V10', '0'), ('X-Studio-Hair-Quality', 'ultra')],
+            [('X-Studio-Hair-V10', '1'), ('X-Studio-Hair-Quality', 'extreme')],
         ]
         for hdrs in bad_cases:
             self.assertEqual(self.route(hdrs), (400, None))
@@ -119,6 +124,7 @@ class HairV10LabContract(unittest.TestCase):
                         'portrait', b'x', b'', [b'x'] * 3,
                         hair_v10=on,
                         hair_style='bob', hair_parting='part60-right', hair_color='black',
+                        hair_quality='ultra',
                         hair_build='deadbeef' if on else None,
                     )
                     pipeline.active = None
@@ -131,7 +137,7 @@ class HairV10LabContract(unittest.TestCase):
                 self.assertEqual(len(set(folders)), 3)
                 expected = {
                     'enabled': True, 'style': 'bob',
-                    'parting': 'part60-right', 'color': 'black', 'build': 'deadbeef',
+                    'parting': 'part60-right', 'color': 'black', 'quality': 'ultra', 'build': 'deadbeef',
                 }
                 self.assertEqual(json.loads((folders[1] / 'lab-hair-v10.json').read_bytes()), expected)
                 # Verify stage_inputs preserves lab-hair-v10.json on sculpt/region copy
@@ -180,6 +186,24 @@ class HairV10GeometryTests(unittest.TestCase):
         # Verify full-body hair sits properly on the character's head height (~1.4-1.8m)
         self.assertGreater(float(hair_b['xyz'][:, 1].max()), 1.45)
         self.assertTrue(np.isfinite(hair_b['xyz']).all())
+
+        # Verify all three GPU viewer quality tiers (standard ribbons, high fine strands, ultra micro-strands)
+        for q_name, n_test in [('standard', 256), ('high', 384), ('ultra', 512)]:
+            hair_q = hair_v10.generate_hair_geometry(
+                head_v, 'face', style='bob', parting='part50', color='brown',
+                quality=q_name, strand_count=n_test,
+            )
+            self.assertEqual(hair_q['quality'], q_name)
+            self.assertTrue(np.isfinite(hair_q['xyz']).all())
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td).resolve()
+                jobs = root / 'jobs'
+                job = jobs / ('c' * 32)
+                job.mkdir(parents=True)
+                glb = job / f'hair-{q_name}.glb'
+                hair_v10.write_standalone_glb(glb, hair_q)
+                with patch.multiple(pipeline, ROOT=root, JOBS=jobs):
+                    pipeline._validate_glb(glb, len(hair_q['tri']))
 
         # Standalone GLB passes Studio's strict GLB validator
         with tempfile.TemporaryDirectory() as td:

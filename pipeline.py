@@ -588,7 +588,7 @@ def check_head_controls(mode, head_pitch, head_offset):
     if mode != 'combined' and (head_pitch or head_offset):
         raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,defer_ears=False,auto_ears=False,hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_build=None):
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,defer_ears=False,auto_ears=False,hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_quality="standard",hair_build=None):
     global active
     check_head_controls(mode,head_pitch,head_offset)
     if type(hair_v10) is not bool or (not hair_v10 and hair_build is not None):
@@ -600,9 +600,9 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             raise InputError('헤어 V10 설정을 확인해 주세요.')
         if not isinstance(hair_build,str) or not re.fullmatch('[a-f0-9]{8}',hair_build):
             raise InputError('헤어 V10 설정을 확인해 주세요.')
-        try:hair_style,hair_parting,hair_color=validate_hair_options(hair_style,hair_parting,hair_color)
+        try:hair_style,hair_parting,hair_color,hair_quality=validate_hair_options(hair_style,hair_parting,hair_color,hair_quality)
         except ValueError as exc:raise InputError('헤어 V10 설정을 확인해 주세요.') from exc
-        hair_lab=dict(enabled=True,style=hair_style,parting=hair_parting,color=hair_color,build=hair_build)
+        hair_lab=dict(enabled=True,style=hair_style,parting=hair_parting,color=hair_color,quality=hair_quality,build=hair_build)
     if type(auto_ears) is not bool or type(defer_ears) is not bool:
         raise InputError('귀 텍스처 대기 설정을 확인해 주세요.')
     defer_ears=defer_ears or auto_ears

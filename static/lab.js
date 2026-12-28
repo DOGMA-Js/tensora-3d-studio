@@ -24,13 +24,15 @@ const limbLabels={photo:'사진 유지',female:'여성 기본형',male:'남성 �
 const hairStyleLabels={bob:'시크 단발',layered:'살롱 레이어드',equal30:'균일 30cm'};
 const hairPartingLabels={part50:'5:5 중앙','part60-left':'6:4 왼쪽','part60-right':'6:4 오른쪽'};
 const hairColorLabels={brown:'다크브라운',black:'내추럴 블랙',blonde:'애쉬 블론드'};
+const hairQualityLabels={standard:'표준 (경량)',high:'고품질 GPU (정밀 스트랜드)',ultra:'울트라 GPU (초정밀 스트랜드)'};
 export function normalizeHairV10(raw){
  const pick=(labels,k,fallback)=>typeof raw?.[k]==='string'&&Object.hasOwn(labels,raw[k])?raw[k]:fallback;
  return {
   enabled:raw?.enabled===true,
   style:pick(hairStyleLabels,'style','bob'),
   parting:pick(hairPartingLabels,'parting','part50'),
-  color:pick(hairColorLabels,'color','brown')
+  color:pick(hairColorLabels,'color','brown'),
+  quality:pick(hairQualityLabels,'quality','standard')
  };
 }
 export function hairV10Headers(hair){
@@ -39,7 +41,8 @@ export function hairV10Headers(hair){
   'X-Studio-Hair-V10':'1',
   'X-Studio-Hair-Style':hair.style,
   'X-Studio-Hair-Parting':hair.parting,
-  'X-Studio-Hair-Color':hair.color
+  'X-Studio-Hair-Color':hair.color,
+  'X-Studio-Hair-Quality':hair.quality
  };
 }
 function hairV10Panel(){
@@ -53,6 +56,8 @@ function hairV10Panel(){
    ${group('style','스타일',hairStyleLabels)}
    ${group('parting','가르마',hairPartingLabels)}
    ${group('color','색상',hairColorLabels)}
+   ${group('quality','뷰어 품질',hairQualityLabels)}
+   <p class="sub">고품질 GPU는 4,096개 정밀 스트랜드와 이방성 모발 쉐이더를 사용합니다. 울트라 GPU는 10,240개 초정밀 가닥으로 외장 GPU가 권장됩니다.</p>
   </div></div>`;
 }
 export function normalizeLimbs(raw){
@@ -261,7 +266,8 @@ export function createLab(refresh){
   const label=document.createElement('small');
   const styleName=Object.hasOwn(hairStyleLabels,hair.style)?t(hairStyleLabels[hair.style]):'';
   const partName=Object.hasOwn(hairPartingLabels,hair.parting)?t(hairPartingLabels[hair.parting]):'';
-  label.textContent=[t('실험실'),t('헤어 V10 물리 생성'),styleName,partName,hair.build].filter(Boolean).join(' · ');
+  const qualityName=Object.hasOwn(hairQualityLabels,hair.quality)?t(hairQualityLabels[hair.quality]):'';
+  label.textContent=[t('실험실'),t('헤어 V10 물리 생성'),styleName,partName,qualityName,hair.build].filter(Boolean).join(' · ');
   container.append(label);
  }
  by('labOpen').onclick=()=>{by('conn').click();by('labChoice')?.click()};
