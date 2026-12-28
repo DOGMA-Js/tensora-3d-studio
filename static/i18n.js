@@ -4,6 +4,11 @@
  const preferences='gnm-studio.language.v1';
  const locales=new Map([['ko',-1],['en',0],['ja',1],['zh-CN',2]]);
  const strings={
+  "부분 텍스처를 사본으로 저장했습니다.":["Texture repair saved as a copy.", "部分補正をコピーとして保存しました。", "局部纹理修复已保存为副本。"],
+  "완성된 모델에서 필요한 부분만 선택해 보정합니다. 메시 생성 탭에서 부분 보정을 여세요.":["Select an area of a finished model. Open Repair texture in the mesh generation tab.", "完成したモデルの一部を選択します。メッシュ生成タブから部分補正を開いてください。", "选择已完成模型的局部区域。请在生成网格选项卡打开局部修复。"],
+  "부분 보정 {0}":["Texture repair {0}", "部分補正 {0}", "局部修复 {0}"],
+  "부분 보정":["Repair texture", "部分補正", "局部修复"],
+  "부분 텍스처 보정":["Local texture repair", "部分テクスチャ補正", "局部纹理修复"],
   "실험적 기능이며 아직 구현이 충분하지 않습니다.":["This experimental feature is not fully implemented yet.", "実験的な機能で、まだ十分に実装されていません。", "此功能仍处于实验阶段，尚未完全实现。"],
   "벌리기":["Spread", "開く", "张开"],
   "구부리기":["Curl", "曲げる", "弯曲"],

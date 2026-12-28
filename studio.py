@@ -324,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409,'사본을 저장하려면 512MB 이상의 여유 공간이 필요합니다.')
             previous=record.get('editInfo',{}).get('revision',0)
             revision=previous+1 if type(previous) is int and 0<=previous<1000000 else 1
-            with tempfile.TemporaryDirectory(dir=pipe.JOBS,prefix='.sculpt-') as tmp:
+            with pipe.revision_workspace() as tmp:
                 folder=Path(tmp)/'copy'
                 new,_=pipe.stage_revision(folder,record,changes,revision,digest,manual=True)
                 if guided and (expected!=version() or photo_hull.fingerprint(folder,record['mode'])!=photo_hull.fingerprint(source.parent,record['mode'])):
@@ -511,6 +511,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,photo_preset=int(preset),skin_gradient=int(gradient),
                                                     reuse_job=source_job,reuse_slots=reuse_map or None))
                 finally:s.slots.release()
+            region_match=re.fullmatch(r'/api/region/([a-f0-9]{32})/(catalog|preview|save)',u)
+            if region_match:
+                from engine import region
+                return region.route(self,region_match[1],region_match[2],n)
             sculpt=re.fullmatch(r'/api/sculpt/(face|body|[a-f0-9]{32})/(guide|preview|save)',u)
             if sculpt:return self.sculpt(sculpt[1],sculpt[2],n)
             rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal|blend)',u)

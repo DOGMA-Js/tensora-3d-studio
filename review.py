@@ -201,7 +201,7 @@ class Review:
             require(src and digest(src)==a['model'])
             a['working']=True
         try:
-            with tempfile.TemporaryDirectory(dir=pipe.JOBS,prefix='.edit-') as tmp:
+            with pipe.revision_workspace() as tmp:
                 folder=Path(tmp)/'copy'
                 revision=a['revision']+1
                 new,info=pipe.stage_revision(folder,r,d['changes'],revision,a['model'])

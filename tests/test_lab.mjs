@@ -42,3 +42,11 @@ test('legacy chest correction is a notice, never an interactive experiment',()=>
  assert.doesNotMatch(notice,/<(?:input|button|select|a)\b|role="switch"/);
  assert.equal(normalizeLab({chest:true}).chest,undefined);
 });
+
+test('region repair starts off and does not add generation or preview flags',()=>{
+ const row=labPanel().match(/<input id="lab-region"[^>]*>/)?.[0];
+ assert.match(row,/role="switch"/);
+ assert.doesNotMatch(row,/checked/);
+ assert.deepEqual(normalizeLab({region:true}),{guide:false,light:false});
+ assert.deepEqual(limbHeaders(normalizeLimbs({region:true})),{});
+});

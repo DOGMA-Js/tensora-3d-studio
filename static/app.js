@@ -1,5 +1,6 @@
 import {initMotion,enter,cameraMotion,settingsHeader,settingsPanel,attachSettings} from './ui-motion.js';
 import {createLab,labPanel} from './lab.js';
+import {openRepair} from './region-ui.js';
 import {readPhotoZip} from './photo-zip.js';
 import {installGuide} from './photo-guide.js';
 import {rigDesk} from './rig-ui.js';
@@ -318,7 +319,7 @@ try{
   if(state.enabled===true)reliefLevel=lastRelief;
  }
 }catch{}
-const lab=createLab(showRelief);
+const lab=createLab(()=>{showRelief();syncActions()});
 function shadowPanel(open){
  $('#shadowPanel').hidden=!open;
  $('#shadowOptions').setAttribute('aria-expanded',String(open));
@@ -361,6 +362,7 @@ function photoFitted(r){
 }
 function revisionName(r){
  const n=Number(r.editInfo.revision);
+ if(r.editInfo.changes?.surface==='patch')return t('부분 보정 {0}',n);
  return r.editInfo.manual?t(photoFitted(r)?'사진 맞춤 {0}':'조형 결과 {0}',n):R('edited',n);
 }
 function resultLabel(r,base){
@@ -387,6 +389,8 @@ function syncActions(){
  $('#sculptTab').title=t(selected==='base'?'결과 메시로 전환한 뒤 조형하세요.':!item?'완성된 모델을 열면 조형할 수 있습니다.':'형태 조절');
  $('#meshTab').disabled=$('#past').disabled=sculpt.saving;
  $('#reviewOpen').disabled=sculpt.active||bodyMotion.active;
+ $('#openRepair').hidden=!lab.regionEnabled();
+ $('#openRepair').disabled=!repairReady();
  if(sculpt.active)$('#rigToggle').disabled=sculpt.saving;
  $('#compareBox').hidden=sculpt.active||bodyMotion.active||!item?.compare;
  $('#save').disabled=!displayed();
@@ -983,6 +987,19 @@ const sculpt=sculptDesk({
   await sync();
   if(shown){inputs();toast(photoFitted(copy)?'사진에 맞춘 모델을 작업 기록에 저장했습니다.':'조형 결과를 작업 기록에 저장했습니다.')}
  })
+});
+function repairReady(){
+ return lab.regionEnabled()&&displayed()&&selected==='model'&&!checkingZip&&!savingLook&&
+  /^[a-f0-9]{32}$/.test(item.id);
+}
+on('openRepair',async()=>{
+ const current=item;
+ if(!repairReady()||!await confirmUnsavedEdit()||item!==current||!repairReady())return;
+ viewport().toggleSpin(false);
+ await openRepair(current,req,async copy=>{
+  demo=false;await sync();await loadRecord(copy);
+  if(item?.id===copy.id)toast(t('부분 텍스처를 사본으로 저장했습니다.'));
+ });
 });
 on('sculptTab',async()=>{
  const area=$('#sculptTab').dataset.requestArea;

@@ -2,7 +2,8 @@
 import hashlib
 import stat
 import math
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+import tempfile
 import os, io, json, time, re, uuid, sys, subprocess, threading, struct, signal, shutil
 from pathlib import Path
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -264,15 +265,25 @@ def _finish_surface(base,record):
         write_surfaces(base,record)
         _validate_surface(base,record)
 
+def _required_reports(record):
+    names=[]
+    if record.get("auto"):names.append("auto-report.json")
+    if (record.get("combined") or record.get("portrait")) and (record.get("identity") or record.get("earDetail")):
+        names.append("portrait-report.json" if record.get("portrait") else "body-views.json")
+    return names
+
+
 def _completion_files(base, record):
     names=["model.glb","model.obj","stats.json"]
     if record.get("compare"):names.append("base.glb")
     if record.get('surfaceStats'):
         names.extend(['detail-model.glb','detail-model.obj'])
         if record.get('compare'):names.append('detail-base.glb')
-    if record.get("auto"):names.append("auto-report.json")
-    if (record.get("combined") or record.get("portrait")) and (record.get("identity") or record.get("earDetail")):
-        names.append("portrait-report.json" if record.get("portrait") else "body-views.json")
+    names.extend(_required_reports(record))
+    if record.get('regionMaskVersion')==1:names.append('region-mask.png')
+    if record.get('editOf') and record.get('revisionEvidence')==1:
+        names.extend(name for name in sorted(REUSE_PNG_SLOTS) if _local(base/name))
+        names.extend('head/'+f for f in ('front.png','view2.png','view4.png','view6.png') if _local(base/'head'/f))
     hashes={}
     for name in names:
         with _checked_file(base/name).open("rb") as stream:
@@ -372,18 +383,104 @@ def display_file(key,name):
         return _checked_file(source.with_name('detail-'+name))
     return source
 
-def stage_revision(folder, record, changes, revision, source_hash, *, manual=False):
-    """Prepare an unpublished mesh copy. The caller rechecks ownership before commit."""
-    from engine import mesh_edit
+@contextmanager
+def revision_workspace():
+    """Stage under a valid, unpublished job ID. The parent has no state.json."""
+    parent=JOBS/uuid.uuid4().hex
+    if not _local(JOBS,directory=True):raise InputError('작업 저장 위치를 확인해 주세요.')
+    parent.mkdir(mode=0o700)
+    try:
+        if not _local(parent,directory=True):raise InputError('사본 저장 위치를 확인해 주세요.')
+        with tempfile.TemporaryDirectory(dir=parent,prefix='revision-') as tmp:
+            yield Path(tmp)
+    finally:
+        if _local(parent,directory=True):parent.rmdir()
+
+
+def _file_hash(path):
+    with _checked_file(path).open('rb') as stream:
+        return hashlib.file_digest(stream,'sha256').hexdigest()
+
+
+def _generation_source(root, record):
+    """Resolve an older sculpt copy only through matching mesh and photo links."""
+    from engine.photo_hull import fingerprint
+    required=_required_reports(record)
+    current=record
+    visited=set()
+    mode=record['mode']
+    while True:
+        key=current['id']
+        if key in visited:
+            raise InputError('작업 이력이 순환합니다. 원본 이력을 확인해 주세요.')
+        visited.add(key)
+        if current.get('revisionEvidence')==1 and not _local(root/'completion.json'):
+            raise InputError('작업 완료 기록이 없습니다. 원본을 확인해 주세요.')
+        # Never reinterpret a broken committed copy as a legacy job.
+        if os.path.lexists(root/'completion.json') or all(_local(root/name) for name in required):
+            if os.path.lexists(root/'completion.json'):
+                try:
+                    verified=_recover(root,current)
+                    if any(current.get(k)!=verified.get(k) for k in ('combined','portrait','auto','identity','earDetail',
+                                                                     'editOf','regionMaskVersion','revisionEvidence')):
+                        raise ValueError('Completion metadata mismatch')
+                    if not all(_local(root/name) for name in required):
+                        raise ValueError('Missing source reports')
+                except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+                    raise InputError('작업 파일이 생성 기록과 다릅니다. 원본을 확인해 주세요.') from exc
+            return root
+        parent=current.get('editOf')
+        if not isinstance(parent,str) or not VALID_ID.fullmatch(parent):
+            raise InputError('생성 보고서를 찾지 못했습니다. 원본 작업을 복원한 뒤 다시 시도해 주세요.')
+        with LOCK:
+            prior=records.get(parent)
+            if not prior or prior.get('id')!=parent or prior.get('status')!='done' or prior.get('mode')!=mode:
+                raise InputError('이전 작업을 찾지 못했습니다. 원본 작업을 복원한 뒤 다시 시도해 주세요.')
+            prior=prior.copy()
+        previous=JOBS/parent
+        if (not _local(root/'base.glb') or not _local(previous/'model.glb')
+                or _file_hash(root/'base.glb')!=_file_hash(previous/'model.glb')
+                or fingerprint(root,mode)!=fingerprint(previous,mode)):
+            raise InputError('사본과 이전 작업의 모델 또는 사진이 다릅니다. 작업 이력을 확인해 주세요.')
+        root,current=previous,prior
+
+
+def stage_inputs(folder,record):
+    """Copy actual inputs and generation evidence without modifying historical jobs."""
     key=record['id']
-    root=(SAMPLES if key in ('face','body') else JOBS)/key
-    folder.mkdir()
+    root=SAMPLES/key if key in ('face','body') else JOBS/key
+    evidence=_generation_source(root,record)
     for name in REUSE_PNG_SLOTS:
         original=file_for(key,name)
         if original is None:continue
         dst=folder/original.relative_to(root)
-        dst.parent.mkdir(exist_ok=True)
-        shutil.copyfile(original,dst)
+        dst.parent.mkdir(exist_ok=True,parents=True)
+        shutil.copyfile(_checked_file(original),dst)
+    for name in ('auto-report.json','body-views.json','portrait-report.json','portrait.json',
+                 'auto.json','limb-texture.json','skin-fill.json','chest.json','settings.json','lab-chest.json','lab-delight.json'):
+        f=evidence/name
+        if os.path.lexists(f):shutil.copyfile(_checked_file(f),folder/name)
+    if record.get('combined') or record.get('portrait'):
+        head=folder/'head' if record.get('combined') else folder
+        source=evidence/'head' if record.get('combined') else evidence
+        if (head/'front.png').is_file():
+            _reuse_fit(source,head,_file_hash(head/'front.png'))
+    pose=root/'rig-state-model.json'
+    if os.path.lexists(pose):
+        source=_checked_file(pose)
+        if source.stat().st_size>65536:raise InputError('저장된 포즈를 확인해 주세요.')
+        data=source.read_bytes()
+        for variant in ('model','base'):
+            (folder/f'rig-state-{variant}.json').write_bytes(data)
+
+
+def stage_revision(folder, record, changes, revision, source_hash, *, manual=False):
+    """Prepare an unpublished mesh copy. The caller rechecks ownership before commit."""
+    from engine import mesh_edit
+    key=record['id']
+    root=SAMPLES/key if key in ('face','body') else JOBS/key
+    folder.mkdir()
+    stage_inputs(folder,record)
     source=file_for(key,'model.glb')
     if not source or not (folder/'front.png').is_file():
         raise InputError('원본 메시와 입력 사진을 확인해 주세요.')
@@ -396,7 +493,7 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     # photo calibration from the same registered job used to preview the edit.
     guided=any(k in mesh_edit.GUIDED for k in changes.get('values',changes))
     align_waist = manual and mesh_edit.align_hips(changes, record['mode'])
-    origin={'guide_source':source} if guided or align_waist else {}
+    origin={'guide_source':source} if guided or align_waist or record.get('regionPaint') else {}
     info=mesh_edit.write_copy(base,folder,record['mode'],changes,manual=manual,**origin)
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
@@ -406,8 +503,15 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
     if manual:new['editInfo']['manual']=True
+    new['revisionEvidence']=1
     _finish_surface(folder,new)
-    (folder/'state.json').write_text(json.dumps(new,ensure_ascii=False),encoding='utf8')
+    if record.get('regionPaint'):
+        shutil.copyfile(_checked_file(root/'region-mask.png'),folder/'region-mask.png')
+        new.update(regionPaint=True,regionMaskVersion=1)
+    validate(folder)
+    _complete(folder,new)
+    _atomic_json(folder/'state.json',new)
+
     return new,info
 
 def _reuse_fit(source,head,signature):

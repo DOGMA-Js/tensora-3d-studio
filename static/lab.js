@@ -45,6 +45,11 @@ export function labPanel(){
     <p class="sub">실험적 기능이며 아직 구현이 충분하지 않습니다.</p>
    </div></div>
   </div>
+  <div class="labOptions labGeneration"><div class="labRow">
+   <div><label for="lab-region">부분 텍스처 보정</label><span>사본 저장</span>
+    <p class="sub" id="labRegionHint">완성된 모델에서 필요한 부분만 선택해 보정합니다. 메시 생성 탭에서 부분 보정을 여세요.</p></div>
+   <input id="lab-region" type="checkbox" role="switch" aria-describedby="labRegionHint">
+  </div></div>
   <strong class="labPreviewTitle">미리보기 실험</strong>
   <p class="sub">다시 생성할 필요 없이 바로 적용됩니다. 원본과 내보내기는 그대로 유지됩니다.</p>
   <div class="labOptions">${features.map(f=>`<div class="labRow">
@@ -65,6 +70,12 @@ export function createLab(refresh){
  function write(key,data){
   try{localStorage.setItem(key,JSON.stringify(data))}
   catch{error=true}
+ }
+ const regionKey='tensora.lab.region.v1';
+ let regionEnabled=read(regionKey)===true;
+ function setRegion(value){
+  regionEnabled=value;
+  write(regionKey,value);refresh();render();
  }
  const prefs=read(settingsKey);
  let flags=normalizeLab(prefs),limbs=normalizeLimbs(prefs?.limbs),after=true,combined=false;
@@ -97,7 +108,8 @@ export function createLab(refresh){
    input.disabled=input.value==='photo'&&limbs[other]==='photo';
   }
   for(const {id} of features)by('lab-'+id).checked=flags[id];
-  by('labReset').disabled=!enabled()&&!limbs.enabled;
+  by('lab-region').checked=regionEnabled;
+  by('labReset').disabled=!regionEnabled&&!enabled()&&!limbs.enabled;
   by('labNote').textContent=t(error?'이 브라우저에서는 실험 설정이나 기록을 저장할 수 없습니다.':
    enabled()?'모델 화면에서 기본 보기와 실험 보기를 전환하세요.':'비교할 기능을 켜면 모델 화면에 비교 버튼이 나타납니다.');
   const list=by('labLog').querySelector('ol');
@@ -122,7 +134,8 @@ export function createLab(refresh){
   for(const input of by('labLimbOptions').querySelectorAll('input[type=radio]')){
    input.onchange=()=>change({[input.name.slice(4)]:input.value});
   }
-  by('labReset').onclick=()=>{limbs=normalizeLimbs();update({})};
+  by('lab-region').onchange=e=>setRegion(e.target.checked);
+  by('labReset').onclick=()=>{regionEnabled=false;write(regionKey,false);limbs=normalizeLimbs();update({})};
   render();
  }
  function preview({item,look,selected,reliefLevel,build}){
@@ -160,5 +173,5 @@ export function createLab(refresh){
  by('labAfter').onclick=()=>{after=true;refresh()};
  by('labTexture').onclick=()=>{after=true;document.querySelector('[data-look="texture"]').click()};
  window.addEventListener('gnm:language',render);
- return {attach,preview,annotate,syncLink,generationHeaders:()=>limbHeaders(limbs)};
+ return {attach,preview,annotate,regionEnabled:()=>regionEnabled,syncLink,generationHeaders:()=>limbHeaders(limbs)};
 }

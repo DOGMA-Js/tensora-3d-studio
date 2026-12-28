@@ -8,6 +8,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from tests.test_pipeline_integrity import glb
 import pipeline
 import review
 import studio
@@ -31,9 +32,9 @@ class SculptTests(unittest.TestCase):
         self.folder = root / 'jobs' / self.key
         self.folder.mkdir(parents=True)
         self.model = self.folder / 'model.glb'
-        self.model.write_bytes(b'original')
+        self.model.write_bytes(glb())
         (self.folder / 'front.png').write_bytes(b'input')
-        source = dict(id=self.key, mode='face', status='done', stats={}, portrait=True)
+        source = dict(id=self.key, mode='face', status='done', stats=dict(vertices=3,triangles=1), portrait=True)
         self.enterContext(patch.multiple(pipeline, ROOT=root, JOBS=root / 'jobs',
                                           SAMPLES=root / 'samples', records={self.key: source}, active=None))
         self.preview = self.enterContext(patch.object(mesh_edit, 'manual_preview', return_value=b'SCP1'))
@@ -41,8 +42,8 @@ class SculptTests(unittest.TestCase):
 
     @staticmethod
     def write_copy(src, dest, mode, changes, *, manual):
-        (dest / 'model.glb').write_bytes(b'edited')
-        (dest / 'model.obj').write_bytes(b'edited obj')
+        (dest / 'model.glb').write_bytes(glb(xyz=(0,0,0,1,0,0,0,1,.125)))
+        (dest / 'model.obj').write_bytes(b'v 0 0 0\nv 1 0 0\nv 0 1 0.125\nf 1 2 3\n')
         return dict(scale=1, moved=10)
 
     def post(self, action, status, changes=None, headers=None):
@@ -63,7 +64,7 @@ class SculptTests(unittest.TestCase):
     def test_preview_and_copy_preserve_source(self):
         data, digest = self.post('preview', 200)
         self.assertEqual(data, b'SCP1')
-        self.assertEqual(digest, hashlib.sha256(b'original').hexdigest())
+        self.assertEqual(digest, hashlib.sha256(glb()).hexdigest())
         self.assertEqual(list(pipeline.JOBS.iterdir()), [self.folder])
         saved, _ = self.post('save', 201, headers={'X-Studio-Source': digest})
         record = json.loads(saved)
@@ -74,10 +75,11 @@ class SculptTests(unittest.TestCase):
         self.assertTrue(record['editInfo']['manual'])
         dest = pipeline.JOBS / record['id']
         self.assertEqual(json.loads((dest / 'state.json').read_bytes()), record)
-        self.assertEqual(self.model.read_bytes(), b'original')
-        self.assertEqual((dest / 'base.glb').read_bytes(), b'original')
-        self.assertEqual((dest / 'model.glb').read_bytes(), b'edited')
+        self.assertEqual(self.model.read_bytes(), glb())
+        self.assertEqual((dest / 'base.glb').read_bytes(), glb())
+        self.assertEqual((dest / 'model.glb').read_bytes(), glb(xyz=(0,0,0,1,0,0,0,1,.125)))
         self.assertEqual((dest / 'front.png').read_bytes(), b'input')
+        self.assertEqual(pipeline._recover(dest,record)['id'],record['id'])
 
     def test_reject_wrong_session_origin_and_bridge(self):
         for header, value in [('Cookie', ''), ('X-Studio-Key', 'invalid'),
@@ -163,4 +165,4 @@ class SculptTests(unittest.TestCase):
         self.assertFalse(self.write.call_args.kwargs['manual'])
         self.assertNotIn('manual', client.grant['record']['editInfo'])
         self.assertTrue(client.grant['refresh'])
-        self.assertEqual(self.model.read_bytes(), b'original')
+        self.assertEqual(self.model.read_bytes(), glb())

@@ -287,6 +287,9 @@ def write_copy(src,dest,mode,values,*,manual=False,guide_source=None):
             from . import waistband
             projected=waistband.update(pack,maps,origin,changed) or projected
         info['textureChanged']=projected if manual else tone(pack,values) or projected
+        if projected and (origin.parent/'region-mask.png').is_file():
+            from .region import preserve_selection
+            preserve_selection(origin,pack)
         require(info['moved'] or info['textureChanged'],'No visible change.')
         pack.save(dest/'model.glb')
         with (dest/'model.obj').open('x',encoding='ascii',newline='\n') as stream:

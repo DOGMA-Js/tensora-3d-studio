@@ -12,7 +12,7 @@ PINNED = {
     "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
     "mcp/server.mjs": "77be951010f5728126590b34319d9ce5aef7052dcde4af03bf5f26db6a7c98f7",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "da81402061ad61b0d563f042762d3b814969463083e5d2ea5d0590465bc17a3b",
+    "static/viewport/index.js": "6bdbda9979aaa5b1a0fea4b922b6717edd351eaa1e775183addc137007e1c4a6",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
@@ -56,7 +56,7 @@ for folder, names in {
         arm_curve.py body_camera.py body_guard.py body_pose_guard.py body_projection.py chest_profile.py
         shoulder_profile.py upper_atlas.py upper_contours.py waistband.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
-        identity.py mesh_edit.py sculpt_detail.py photo_hull.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
+        identity.py mesh_edit.py region.py sculpt_detail.py photo_hull.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py forefoot.py surface_detail.py toe_caps.py t_face.py
         alar_fit.py body_ear_detail.py body_head_camera.py body_portrait.py body_portrait_surface.py
         body_posture.py body_skull.py bridge_fit.py dental_shading.py ear_fit.py
@@ -69,10 +69,10 @@ for folder, names in {
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
     "launcher_app": "__init__.py README.md updater.py startup.py startup-errors.json",
-    "src/viewport": "ambient.js body-contact.js heel-shoes.js pocket-fit.js finish.js model.js rig.js sculpt.js viewer.js photo-hull.js",
+    "src/viewport": "ambient.js body-contact.js heel-shoes.js pocket-fit.js finish.js model.js rig.js sculpt.js region.js viewer.js photo-hull.js",
     "static": """body-motion.js motion-panel.js motion-panel.css app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
-        photo-guide.css photo-guide.js photo-zip.js photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js lab.js workbench.css workbench.js""",
-    "tests": """__init__.py test_body_camera.py test_upper_contours.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_lab.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs
+        photo-guide.css photo-guide.js photo-zip.js region-ui.js region.css photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js lab.js workbench.css workbench.js""",
+    "tests": """__init__.py test_body_camera.py test_upper_contours.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_region.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_lab.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs
         photo_cornea.test.mjs profile_light.test.mjs test_body_posture.py test_body_skull.py test_bridge_fit.py
         test_ear_fit.py test_eyelid_contact.py test_eyelid_fit.py test_feature_fit.py test_lip_curve.py
         test_lip_fit.py test_nose_fit.py test_oral_alignment.py test_oral_atlas.py test_oral_clearance.py

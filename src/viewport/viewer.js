@@ -349,3 +349,5 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   }
   return {photoHull:data=>hull.set(model,data),load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig,sculpt,sculptSnapshot,frameSculpt,sculptInteraction};
 }
+
+export {regionViewport} from './region.js';
