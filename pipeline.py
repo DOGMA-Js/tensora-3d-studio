@@ -249,21 +249,35 @@ def validate(base):
     return result
 
 def _validate_surface(base,record):
-    if not record.get('surfaceStats'):
-        return
-    surface=record['surfaceStats']
-    vertices=_integer(surface['vertices'],1)
-    triangles=_integer(surface['triangles'],1)
-    _validate_glb(base/'detail-model.glb',triangles)
-    _validate_obj(base/'detail-model.obj',vertices,triangles)
-    if record.get('compare'):
-        _validate_glb(base/'detail-base.glb',triangles)
+    if record.get('surfaceStats'):
+        surface=record['surfaceStats']
+        vertices=_integer(surface['vertices'],1)
+        triangles=_integer(surface['triangles'],1)
+        _validate_glb(base/'detail-model.glb',triangles)
+        _validate_obj(base/'detail-model.obj',vertices,triangles)
+        if record.get('compare'):
+            _validate_glb(base/'detail-base.glb',triangles)
+    if record.get('hairV10Stats'):
+        hair=record['hairV10Stats']
+        vertices=_integer(hair['vertices'],1)
+        triangles=_integer(hair['triangles'],1)
+        hair_tris=_integer(hair['hairTriangles'],1)
+        _validate_glb(base/'hair-model.glb',triangles)
+        _validate_obj(base/'hair-model.obj',vertices,triangles)
+        _validate_glb(base/'hair-v10.glb',hair_tris)
+        _checked_file(base/'hair-v10-curves.npz')
 
 def _finish_surface(base,record):
     if record.get('limbPreset')=='sculpt-v2':
         from engine.forefoot import write_surfaces
         write_surfaces(base,record)
-        _validate_surface(base,record)
+    if record.get('hairV10',{}).get('enabled') is True:
+        from engine.hair_v10 import write_hair_surfaces
+        with LOCK:
+            if not record.get('cancelled') and record.get('status')=='running':
+                record.update(progress=99,message='헤어 V10 물리 메시 생성 중')
+        write_hair_surfaces(base,record)
+    _validate_surface(base,record)
 
 def _required_reports(record):
     names=[]
@@ -279,6 +293,8 @@ def _completion_files(base, record):
     if record.get('surfaceStats'):
         names.extend(['detail-model.glb','detail-model.obj'])
         if record.get('compare'):names.append('detail-base.glb')
+    if record.get('hairV10Stats'):
+        names.extend(['hair-model.glb','hair-model.obj','hair-v10.glb','hair-v10-curves.npz'])
     names.extend(_required_reports(record))
     if record.get('autoEarSides') and not record.get('editOf'):
         names.extend(('ear-before.glb','ear-before.obj'))
@@ -381,7 +397,10 @@ def file_for(key,name):
 def display_file(key,name):
     # Calibration, sculpting and rig fitting keep reading the native GNM files.
     source=file_for(key,name)
-    if source and name in ('model.glb','model.obj','base.glb') and records.get(key,{}).get('surfaceStats'):
+    rec=records.get(key,{})
+    if source and name in ('model.glb','model.obj') and rec.get('hairV10Stats'):
+        return _checked_file(source.with_name('hair-'+name))
+    if source and name in ('model.glb','model.obj','base.glb') and rec.get('surfaceStats'):
         return _checked_file(source.with_name('detail-'+name))
     return source
 
@@ -459,7 +478,7 @@ def stage_inputs(folder,record):
         dst.parent.mkdir(exist_ok=True,parents=True)
         shutil.copyfile(_checked_file(original),dst)
     for name in ('auto-report.json','body-views.json','portrait-report.json','portrait.json',
-                 'auto.json','limb-texture.json','skin-fill.json','chest.json','settings.json','lab-chest.json','lab-delight.json'):
+                 'auto.json','limb-texture.json','lab-hair-v10.json','skin-fill.json','chest.json','settings.json','lab-chest.json','lab-delight.json'):
         f=evidence/name
         if os.path.lexists(f):shutil.copyfile(_checked_file(f),folder/name)
     if record.get('combined') or record.get('portrait'):
@@ -503,7 +522,7 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
                                'profileSide','headPitch','headOffset','settings','chest','skinFill','auto','photoPreset','skinGradient',
-                               'handTexture','footTexture','limbShape','limbPreset','limbBuild') if k in record}
+                               'handTexture','footTexture','limbShape','limbPreset','limbBuild','hairV10') if k in record}
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
     if manual:new['editInfo']['manual']=True
@@ -569,9 +588,21 @@ def check_head_controls(mode, head_pitch, head_offset):
     if mode != 'combined' and (head_pitch or head_offset):
         raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,defer_ears=False,auto_ears=False):
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,defer_ears=False,auto_ears=False,hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_build=None):
     global active
     check_head_controls(mode,head_pitch,head_offset)
+    if type(hair_v10) is not bool or (not hair_v10 and hair_build is not None):
+        raise InputError('헤어 V10 설정을 확인해 주세요.')
+    hair_lab=None
+    if hair_v10:
+        from engine.hair_v10 import validate_options as validate_hair_options
+        if mode not in ('combined','portrait'):
+            raise InputError('헤어 V10 설정을 확인해 주세요.')
+        if not isinstance(hair_build,str) or not re.fullmatch('[a-f0-9]{8}',hair_build):
+            raise InputError('헤어 V10 설정을 확인해 주세요.')
+        try:hair_style,hair_parting,hair_color=validate_hair_options(hair_style,hair_parting,hair_color)
+        except ValueError as exc:raise InputError('헤어 V10 설정을 확인해 주세요.') from exc
+        hair_lab=dict(enabled=True,style=hair_style,parting=hair_parting,color=hair_color,build=hair_build)
     if type(auto_ears) is not bool or type(defer_ears) is not bool:
         raise InputError('귀 텍스처 대기 설정을 확인해 주세요.')
     defer_ears=defer_ears or auto_ears
@@ -702,6 +733,9 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             options['skinGradient']=skin_gradient
             r.update(options)
             (folder/'portrait.json').write_text(json.dumps(options),encoding='utf-8')
+            if hair_lab is not None:
+                r['hairV10']=hair_lab
+                _atomic_json(folder/'lab-hair-v10.json',hair_lab)
             # Only the frontal solve is invariant under ear/shape changes. The
             # worker validates the cache manifest again before using the fit.
             head=folder/'head' if combined else folder

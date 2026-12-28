@@ -229,12 +229,17 @@ def _geometry(pack,ref,mode,values,source,*,manual=False):
     n=vertex_normals(changed,tri,normals(changed,tri)) if info['moved'] else None
     return groups,tri,maps,changed,n,info
 
-def manual_preview(source,mode,values,*,detail_key=None):
+def manual_preview(source,mode,values,*,detail_key=None,hair_preview=None):
     """Return the same UV-split coordinates as the saved copy, without textures."""
     validate_manual(values,mode)
     pack=Pack(source)
+    head_shift=None
     with np.load(BODY if mode=='body' else HEAD,allow_pickle=False) as ref:
-        _,_,maps,changed,n,info=_geometry(pack,ref,mode,values,source,manual=True)
+        groups,_,maps,changed,n,info=_geometry(pack,ref,mode,values,source,manual=True)
+        if hair_preview is not None:
+            orig,_=correspondence(pack,mode,ref,groups)
+            head_mask=groups['head'] if mode=='body' and 'head' in groups else groups['skin']
+            head_shift=(changed[head_mask]-orig[head_mask]).mean(axis=0).astype('<f4')
     require(info['moved'],'No visible change.')
     chunks=[struct.pack('<4sf',b'SCP1',info['scale'])]
     if detail_key is not None:
@@ -250,6 +255,15 @@ def manual_preview(source,mode,values,*,detail_key=None):
     if detail_key is not None:
         chunks.extend([struct.pack('<II',detail_key,len(detail['xyz'])),
                        detail['xyz'].tobytes(),detail['normal'].tobytes()])
+    if hair_preview is not None:
+        hair_path,hair_key=hair_preview
+        hair_pack=Pack(hair_path)
+        hair_prim=next(p for p in hair_pack.doc['meshes'][0]['primitives'] if p['attributes'].get('POSITION')==hair_key)
+        hair_xyz=hair_pack.read(hair_key).astype('<f4',copy=False)
+        hair_nrm=hair_pack.read(hair_prim['attributes']['NORMAL']).astype('<f4',copy=False)
+        # Keep hair anchored to rigid head shift during interactive drag; save re-drapes Hair V10 cleanly.
+        hair_xyz=np.ascontiguousarray(hair_xyz+head_shift,dtype='<f4')
+        chunks.extend([struct.pack('<II',hair_key,len(hair_xyz)),hair_xyz.tobytes(),hair_nrm.tobytes()])
     return b''.join(chunks)
 
 HIP_CONTROLS={'gluteSmooth','gluteCleft','gluteDepth','gluteHeight','hipWidth','hipDepth','hipCrest','guideHip','guideWaist','guideThigh'}

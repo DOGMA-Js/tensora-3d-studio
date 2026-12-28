@@ -18,6 +18,8 @@ models/
 !/presets/limbs/female-hands.npz
 !/presets/limbs/male-feet.npz
 !/presets/limbs/male-hands.npz
+# Reviewed Hair V10 canonical barycentric scalp template only.
+!/presets/hair/v10-scalp.npz
 *.tflite
 *.glb
 *.gltf

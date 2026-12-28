@@ -320,7 +320,10 @@ class Handler(BaseHTTPRequestHandler):
             expected=version()
             if action=='preview':
                 detail=record.get('surfaceStats')
+                hair=record.get('hairV10Stats')
                 options={'detail_key':detail['positionKey']} if detail else {}
+                if hair:
+                    options['hair_preview']=(pipe._checked_file(source.with_name('hair-model.glb')),hair['positionKey'])
                 data=mesh_edit.manual_preview(source,record['mode'],changes,**options)
                 return self.reply(200,data,'application/octet-stream',{'X-Studio-Source':expected})
             if self.headers.get_all('X-Studio-Source')!=[expected]:
@@ -391,13 +394,25 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
+                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
                 hold=self.headers.get('X-Studio-Defer-Ears','0')
                 if hold not in ('0','1','auto') or ('X-Studio-Defer-Ears' in self.headers and not (combined or portrait)):
                     return self.error(400,'귀 텍스처 대기 설정을 확인해 주세요.')
+                hair_v10=self.headers.get('X-Studio-Hair-V10','0')
+                hair_opts=('X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color')
+                hair_style=self.headers.get('X-Studio-Hair-Style','bob')
+                hair_parting=self.headers.get('X-Studio-Hair-Parting','part50')
+                hair_color=self.headers.get('X-Studio-Hair-Color','brown')
+                if (hair_v10 not in ('0','1')
+                        or ('X-Studio-Hair-V10' in self.headers and not (combined or portrait))
+                        or (hair_v10!='1' and any(k in self.headers for k in hair_opts))
+                        or hair_style not in ('bob','layered','equal30')
+                        or hair_parting not in ('part50','part60-left','part60-right')
+                        or hair_color not in ('brown','black','blonde')):
+                    return self.error(400,'헤어 V10 설정을 확인해 주세요.')
                 if not combined and ('X-Studio-Head-Pitch' in self.headers or 'X-Studio-Head-Offset' in self.headers):
                     return self.error(400,'고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
                 pitch=self.headers.get('X-Studio-Head-Pitch','0')
@@ -513,6 +528,8 @@ class Handler(BaseHTTPRequestHandler):
                             start+=size
                         return self.reply(202,pipe.create(mode,a,b'',views,cfg,auto=auto,skin_fill=fill=='1',photo_preset=int(preset),skin_gradient=int(gradient),
                                                         head_pitch=head_pitch,head_offset=head_offset,defer_ears=hold=='1',auto_ears=hold=='auto',
+                                                        hair_v10=hair_v10=='1',hair_style=hair_style,hair_parting=hair_parting,hair_color=hair_color,
+                                                        hair_build=s.build if hair_v10=='1' else None,
                                                         identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,
                                                         hand_texture=hand,foot_texture=foot,limb_shape=sculpt=='1',
                                                         limb_build=s.build if preset_id else None,
@@ -806,6 +823,7 @@ def build_id():
     fingerprint=hashlib.sha256()
     inputs=list(BASE.glob("*.py"))+[BASE/"presets"/name for name in ("expressions.json","demo-motion.json")]
     inputs.extend(sorted((BASE/'presets'/'limbs').glob('*.npz')))
+    inputs.extend(sorted((BASE/'presets'/'hair').glob('*.npz')))
     inputs.extend(sorted((BASE/'presets'/'skin').glob('*.png')))
     # The motion catalog includes a digest for every clip.
     inputs.append(BASE/'presets'/'body-motion'/'catalog.json')

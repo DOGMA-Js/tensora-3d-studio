@@ -21,6 +21,40 @@ export function labView(flags,after,look,reliefLevel){
  return {guide:after&&flags.guide,override,level:override?(reliefLevel===100?0:100):reliefLevel};
 }
 const limbLabels={photo:'사진 유지',female:'여성 기본형',male:'남성 기본형'};
+const hairStyleLabels={bob:'시크 단발',layered:'살롱 레이어드',equal30:'균일 30cm'};
+const hairPartingLabels={part50:'5:5 중앙','part60-left':'6:4 왼쪽','part60-right':'6:4 오른쪽'};
+const hairColorLabels={brown:'다크브라운',black:'내추럴 블랙',blonde:'애쉬 블론드'};
+export function normalizeHairV10(raw){
+ const pick=(labels,k,fallback)=>typeof raw?.[k]==='string'&&Object.hasOwn(labels,raw[k])?raw[k]:fallback;
+ return {
+  enabled:raw?.enabled===true,
+  style:pick(hairStyleLabels,'style','bob'),
+  parting:pick(hairPartingLabels,'parting','part50'),
+  color:pick(hairColorLabels,'color','brown')
+ };
+}
+export function hairV10Headers(hair){
+ if(!hair?.enabled)return {};
+ return {
+  'X-Studio-Hair-V10':'1',
+  'X-Studio-Hair-Style':hair.style,
+  'X-Studio-Hair-Parting':hair.parting,
+  'X-Studio-Hair-Color':hair.color
+ };
+}
+function hairV10Panel(){
+ const group=(id,label,labels)=>`<div class="limbRow" role="radiogroup" aria-label="${label}"><span>${label}</span>
+    ${Object.entries(labels).map(([k,name])=>`<label><input type="radio" name="lab-hair-${id}" value="${k}"><span>${name}</span></label>`).join('')}</div>`;
+ return `<div class="labOptions labGeneration">
+  <div class="labRow"><div><label for="lab-hairV10">헤어 V10 물리 생성</label><span>다음 생성부터</span>
+   <p class="sub" id="labHairV10Hint">물리 SDF 표면 슬라이딩과 3단 클럼핑으로 두상에 맞춘 독립 헤어 메시를 함께 생성합니다. 전신+얼굴과 얼굴 단독에 적용되며 원본 두상·리깅 메시는 유지됩니다. 다시 생성해야 합니다.</p></div>
+   <input id="lab-hairV10" type="checkbox" role="switch" aria-describedby="labHairV10Hint"></div>
+  <div id="labHairV10Options" hidden>
+   ${group('style','스타일',hairStyleLabels)}
+   ${group('parting','가르마',hairPartingLabels)}
+   ${group('color','색상',hairColorLabels)}
+  </div></div>`;
+}
 export function normalizeLimbs(raw){
  const style=id=>typeof raw?.[id]==='string'&&Object.hasOwn(limbLabels,raw[id])?raw[id]:'female';
  const hand=style('hand'),foot=style('foot');
@@ -47,6 +81,7 @@ export function labPanel(){
  return `<section id="labPrefs" hidden aria-labelledby="labChoice">
   <div class="between"><strong>새 모델 생성</strong><button type="button" id="labReset">실험실 초기화</button></div>
   ${limbPanel()}
+  ${hairV10Panel()}
   <div class="labOptions labGeneration" id="labChestNotice">
    <div class="labRow"><div><strong>가슴 입체 보정</strong>
     <p class="sub">실험적 기능이며 아직 구현이 충분하지 않습니다.</p>
@@ -100,7 +135,7 @@ export function createLab(refresh){
  }
  const prefs=read(settingsKey);
  let deferEars=prefs?.deferEars===true,autoEars=prefs?.autoEars===true;
- let flags=normalizeLab(prefs),limbs=normalizeLimbs(prefs?.limbs),after=true,combined=false;
+ let flags=normalizeLab(prefs),limbs=normalizeLimbs(prefs?.limbs),hairV10=normalizeHairV10(prefs?.hairV10),after=true,combined=false;
  function syncLink(dual){
   combined=dual;
   const link=by('labLimbLink');link.hidden=!dual||!limbs.enabled;
@@ -129,6 +164,12 @@ export function createLab(refresh){
    input.checked=limbs[key]===input.value;
    input.disabled=input.value==='photo'&&limbs[other]==='photo';
   }
+  by('lab-hairV10').checked=hairV10.enabled;
+  by('labHairV10Options').hidden=!hairV10.enabled;
+  for(const input of by('labHairV10Options').querySelectorAll('input[type=radio]')){
+   const key=input.name.slice(9);
+   input.checked=hairV10[key]===input.value;
+  }
   for(const {id} of features)by('lab-'+id).checked=flags[id];
   by('lab-region').checked=regionEnabled;
   by('lab-earTrace').checked=earTraceEnabled();
@@ -136,7 +177,7 @@ export function createLab(refresh){
   by('manualEarRow').hidden=autoEars;
   by('lab-deferEars').disabled=autoEars;
   by('lab-deferEars').checked=deferEars;
-  by('labReset').disabled=!autoEars&&!deferEars&&!earTraceEnabled()&&!regionEnabled&&!enabled()&&!limbs.enabled;
+  by('labReset').disabled=!autoEars&&!deferEars&&!earTraceEnabled()&&!regionEnabled&&!enabled()&&!limbs.enabled&&!hairV10.enabled;
   by('labNote').textContent=t(error?'이 브라우저에서는 실험 설정이나 기록을 저장할 수 없습니다.':
    enabled()?'모델 화면에서 기본 보기와 실험 보기를 전환하세요.':'비교할 기능을 켜면 모델 화면에 비교 버튼이 나타납니다.');
   const list=by('labLog').querySelector('ol');
@@ -151,22 +192,27 @@ export function createLab(refresh){
  }
  function update(next){
   flags=normalizeLab(next);after=true;
-  write(settingsKey,{...flags,limbs,deferEars,autoEars});refresh();render();
+  write(settingsKey,{...flags,limbs,hairV10,deferEars,autoEars});refresh();render();
  }
  function attach(){
   for(const {id} of features)by('lab-'+id).onchange=e=>update({...flags,[id]:e.target.checked});
-  function saveGeneration(){write(settingsKey,{...flags,limbs,deferEars,autoEars});render()}
+  function saveGeneration(){write(settingsKey,{...flags,limbs,hairV10,deferEars,autoEars});render()}
   function change(part){limbs=normalizeLimbs({...limbs,...part});saveGeneration()}
+  function changeHair(part){hairV10=normalizeHairV10({...hairV10,...part});saveGeneration()}
   by('lab-limbs').onchange=e=>change({enabled:e.target.checked});
   by('labLimbShape').onchange=e=>change({shape:e.target.checked});
   for(const input of by('labLimbOptions').querySelectorAll('input[type=radio]')){
    input.onchange=()=>change({[input.name.slice(4)]:input.value});
   }
+  by('lab-hairV10').onchange=e=>changeHair({enabled:e.target.checked});
+  for(const input of by('labHairV10Options').querySelectorAll('input[type=radio]')){
+   input.onchange=()=>changeHair({[input.name.slice(9)]:input.value});
+  }
   by('lab-region').onchange=e=>setRegion(e.target.checked);
   by('lab-earTrace').onchange=e=>{write(earKey,e.target.checked);render()};
   by('lab-autoEars').onchange=e=>{autoEars=e.target.checked;saveGeneration()};
   by('lab-deferEars').onchange=e=>{deferEars=e.target.checked;saveGeneration()};
-  by('labReset').onclick=()=>{autoEars=false;deferEars=false;write(earKey,false);regionEnabled=false;write(regionKey,false);limbs=normalizeLimbs();update({})};
+  by('labReset').onclick=()=>{autoEars=false;deferEars=false;write(earKey,false);regionEnabled=false;write(regionKey,false);limbs=normalizeLimbs();hairV10=normalizeHairV10();update({})};
   render();
  }
  function preview({item,look,selected,reliefLevel,build}){
@@ -198,11 +244,19 @@ export function createLab(refresh){
   label.textContent=t('최근 실험')+' · '+describe(last);
   container.append(label);
  }
+ function annotateHair(container,hair){
+  if(hair?.enabled!==true)return;
+  const label=document.createElement('small');
+  const styleName=Object.hasOwn(hairStyleLabels,hair.style)?t(hairStyleLabels[hair.style]):'';
+  const partName=Object.hasOwn(hairPartingLabels,hair.parting)?t(hairPartingLabels[hair.parting]):'';
+  label.textContent=[t('실험실'),t('헤어 V10 물리 생성'),styleName,partName,hair.build].filter(Boolean).join(' · ');
+  container.append(label);
+ }
  by('labOpen').onclick=()=>{by('conn').click();by('labChoice')?.click()};
  by('labLimbLink').onclick=by('labOpen').onclick;
  by('labBefore').onclick=()=>{after=false;refresh()};
  by('labAfter').onclick=()=>{after=true;refresh()};
  by('labTexture').onclick=()=>{after=true;document.querySelector('[data-look="texture"]').click()};
  window.addEventListener('gnm:language',render);
- return {attach,preview,annotate,earMode:()=>earMode({autoEars,deferEars}),regionEnabled:()=>regionEnabled,syncLink,generationHeaders:()=>limbHeaders(limbs)};
+ return {attach,preview,annotate,annotateHair,earMode:()=>earMode({autoEars,deferEars}),regionEnabled:()=>regionEnabled,syncLink,generationHeaders:()=>limbHeaders(limbs),hairHeaders:()=>hairV10Headers(hairV10)};
 }

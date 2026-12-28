@@ -4,6 +4,22 @@
  const preferences='gnm-studio.language.v1';
  const locales=new Map([['ko',-1],['en',0],['ja',1],['zh-CN',2]]);
  const strings={
+  "헤어 V10 물리 생성":["Hair V10 physical groom", "ヘア V10 物理生成", "Hair V10 物理头发生成"],
+  "물리 SDF 표면 슬라이딩과 3단 클럼핑으로 두상에 맞춘 독립 헤어 메시를 함께 생성합니다. 전신+얼굴과 얼굴 단독에 적용되며 원본 두상·리깅 메시는 유지됩니다. 다시 생성해야 합니다.":["Generates a separate fitted hair mesh using physical SDF surface-sliding and 3-tier clumping. Applies to Body + Head and Portrait, keeping native head and rig meshes unchanged. Regenerate to apply.", "物理SDF表面スライディングと3段クランピングで頭部に合わせた独立ヘアメッシュを生成します。全身＋顔と顔単独に適用され、元の頭部とリグメッシュは保持されます。再生成が必要です。", "通过物理 SDF 表面滑动和三层成束生成贴合头型的独立头发网格。适用于全身+面部和单独面部，保留原始头模与绑定网格。需重新生成。"],
+  "스타일":["Style", "スタイル", "发型"],
+  "가르마":["Parting", "分け目", "分缝"],
+  "색상":["Color", "カラー", "发色"],
+  "시크 단발":["Chic bob", "シックボブ", "简约短发"],
+  "살롱 레이어드":["Salon layered", "サロンレイヤー", "层次长发"],
+  "균일 30cm":["Equal 30 cm", "均一 30cm", "齐长 30cm"],
+  "5:5 중앙":["50:50 center", "5:5 センター", "5:5 中分"],
+  "6:4 왼쪽":["60:40 left", "6:4 左分け", "6:4 左分"],
+  "6:4 오른쪽":["60:40 right", "6:4 右分け", "6:4 右分"],
+  "다크브라운":["Dark brown", "ダークブラウン", "深棕色"],
+  "내추럴 블랙":["Natural black", "ナチュラルブラック", "自然黑"],
+  "애쉬 블론드":["Ash blonde", "アッシュブロンド", "亚麻金"],
+  "헤어 V10 설정을 확인해 주세요.":["Check your Hair V10 settings.", "ヘア V10 の設定を確認してください。", "请检查 Hair V10 设置。"],
+  "헤어 V10 물리 메시 생성 중":["Generating Hair V10 mesh", "ヘア V10 メッシュを生成中", "正在生成 Hair V10 头发网格"],
   "뾰족귀 자동 복원 · 대상 없음":["Auto-fit ears · No pointed ears detected", "尖った耳の自動復元・対象なし", "自动还原尖耳 · 未检测到尖耳"],
   "뾰족귀 자동 복원 완료":["Pointed ears fitted and textured", "尖った耳の自動復元が完了しました", "尖耳自动还原完成"],
   "맞춘 귀에 텍스처를 입히는 중":["Texturing the fitted ears", "調整した耳にテクスチャを適用中", "正在应用耳部纹理"],

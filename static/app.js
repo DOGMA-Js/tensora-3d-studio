@@ -430,7 +430,7 @@ function artState(){
  const label=resultLabel(item,selected==='base');
  $('.popover [data-export=rig] small').textContent=comparesShape(item)?label+' · '+t('포즈와 표정 포함'):t('포즈 · 표정 · 스키닝 포함');
  $('#modelTitle').textContent=t(titles[mode])+' · '+(comparesShape(item)?label:t(item.compare&&selected==='model'?'보정 메시':'메시'));
- const geometry=item.surfaceStats||item.stats;
+ const geometry=item.hairV10Stats||item.surfaceStats||item.stats;
  $('#dimensions').textContent=t('정점 {0}   ·   삼각형 {1}',fmt(geometry.vertices),fmt(geometry.triangles));
  $('#titleplate').title=t(item.stats.note||'');
  activate('[data-compare]','compare',selected);
@@ -777,6 +777,7 @@ on('create',async()=>{
  };
  const earMode=lab.earMode();
  if(earMode)headers['X-Studio-Defer-Ears']=earMode;
+ Object.assign(headers,lab.hairHeaders());
  if(hasReuse){
   headers['X-Studio-Source-Job']=sourceJob;
   headers['X-Studio-Reuse']=reuseList.join(',');
@@ -834,6 +835,7 @@ on('past',async()=>{
    b.querySelector('div').append(ear);
   }
   lab.annotate(b.querySelector('div'),r.id);
+  lab.annotateHair(b.querySelector('div'),r.hairV10);
   drawIcons(b);b.onclick=safe(async()=>{if(busy)return;closeModal();if(!await confirmUnsavedEdit())return;await loadRecord(r)});$('#records').append(b);
   get(r.id,'front.png').then(res=>res.blob()).then(blob=>{if(b.isConnected)b.querySelector('img').src=photo(blob,modalUrls)}).catch(()=>{});
  }
