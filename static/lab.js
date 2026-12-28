@@ -88,6 +88,12 @@ export function labPanel(){
    </div></div>
   </div>
   <div class="labOptions labGeneration"><div class="labRow">
+    <div><label for="lab-bustTopo">가슴 보강 토폴로지 복원</label><span>V4 · 전신+얼굴 완료 작업에서 별도 GLB 저장</span>
+     <p class="sub" id="topoHint">자동 보정 결과와 원본 사진 00·01·02·06·07이 필요합니다. 원본은 유지합니다. 보강 사본은 골격 포즈 전용이며 표정·조형·기존 작업으로 다시 열기는 지원하지 않습니다.</p>
+    </div>
+    <input id="lab-bustTopo" type="checkbox" role="switch" aria-describedby="topoHint">
+   </div></div>
+  <div class="labOptions labGeneration"><div class="labRow">
    <div><label for="lab-region">부분 텍스처 보정</label><span>사본 저장</span>
     <p class="sub" id="labRegionHint">완성된 모델에서 필요한 부분만 선택해 보정합니다. 메시 생성 탭에서 부분 보정을 여세요.</p></div>
    <input id="lab-region" type="checkbox" role="switch" aria-describedby="labRegionHint">
@@ -127,6 +133,8 @@ export function createLab(refresh){
   try{localStorage.setItem(key,JSON.stringify(data))}
   catch{error=true}
  }
+ const topoKey='tensora.lab.bust-topology.v1';
+ let bustTopo=read(topoKey)===true;
  const regionKey='tensora.lab.region.v1';
  let regionEnabled=read(regionKey)===true;
  function setRegion(value){
@@ -138,6 +146,8 @@ export function createLab(refresh){
  let flags=normalizeLab(prefs),limbs=normalizeLimbs(prefs?.limbs),hairV10=normalizeHairV10(prefs?.hairV10),after=true,combined=false;
  function syncLink(dual){
   combined=dual;
+  const topo=by('topoExport');
+  if(topo)topo.hidden=!dual||!bustTopo;
   const link=by('labLimbLink');link.hidden=!dual||!limbs.enabled;
   link.querySelector('output').textContent=[['손',limbs.hand],['발',limbs.foot]].filter(([,s])=>s!=='photo')
    .map(([part,s])=>t(part)+' '+t(limbLabels[s])).join(' · ');
@@ -171,13 +181,14 @@ export function createLab(refresh){
    input.checked=hairV10[key]===input.value;
   }
   for(const {id} of features)by('lab-'+id).checked=flags[id];
+  by('lab-bustTopo').checked=bustTopo;
   by('lab-region').checked=regionEnabled;
   by('lab-earTrace').checked=earTraceEnabled();
   by('lab-autoEars').checked=autoEars;
   by('manualEarRow').hidden=autoEars;
   by('lab-deferEars').disabled=autoEars;
   by('lab-deferEars').checked=deferEars;
-  by('labReset').disabled=!autoEars&&!deferEars&&!earTraceEnabled()&&!regionEnabled&&!enabled()&&!limbs.enabled&&!hairV10.enabled;
+  by('labReset').disabled=!bustTopo&&!autoEars&&!deferEars&&!earTraceEnabled()&&!regionEnabled&&!enabled()&&!limbs.enabled&&!hairV10.enabled;
   by('labNote').textContent=t(error?'이 브라우저에서는 실험 설정이나 기록을 저장할 수 없습니다.':
    enabled()?'모델 화면에서 기본 보기와 실험 보기를 전환하세요.':'비교할 기능을 켜면 모델 화면에 비교 버튼이 나타납니다.');
   const list=by('labLog').querySelector('ol');
@@ -208,11 +219,12 @@ export function createLab(refresh){
   for(const input of by('labHairV10Options').querySelectorAll('input[type=radio]')){
    input.onchange=()=>changeHair({[input.name.slice(9)]:input.value});
   }
+  by('lab-bustTopo').onchange=e=>{bustTopo=e.target.checked;write(topoKey,bustTopo);render()};
   by('lab-region').onchange=e=>setRegion(e.target.checked);
   by('lab-earTrace').onchange=e=>{write(earKey,e.target.checked);render()};
   by('lab-autoEars').onchange=e=>{autoEars=e.target.checked;saveGeneration()};
   by('lab-deferEars').onchange=e=>{deferEars=e.target.checked;saveGeneration()};
-  by('labReset').onclick=()=>{autoEars=false;deferEars=false;write(earKey,false);regionEnabled=false;write(regionKey,false);limbs=normalizeLimbs();hairV10=normalizeHairV10();update({})};
+  by('labReset').onclick=()=>{bustTopo=false;write(topoKey,false);autoEars=false;deferEars=false;write(earKey,false);regionEnabled=false;write(regionKey,false);limbs=normalizeLimbs();hairV10=normalizeHairV10();update({})};
   render();
  }
  function preview({item,look,selected,reliefLevel,build}){
@@ -258,5 +270,5 @@ export function createLab(refresh){
  by('labAfter').onclick=()=>{after=true;refresh()};
  by('labTexture').onclick=()=>{after=true;document.querySelector('[data-look="texture"]').click()};
  window.addEventListener('gnm:language',render);
- return {attach,preview,annotate,annotateHair,earMode:()=>earMode({autoEars,deferEars}),regionEnabled:()=>regionEnabled,syncLink,generationHeaders:()=>limbHeaders(limbs),hairHeaders:()=>hairV10Headers(hairV10)};
+ return {attach,preview,annotate,annotateHair,bustTopo:()=>bustTopo,earMode:()=>earMode({autoEars,deferEars}),regionEnabled:()=>regionEnabled,syncLink,generationHeaders:()=>limbHeaders(limbs),hairHeaders:()=>hairV10Headers(hairV10)};
 }

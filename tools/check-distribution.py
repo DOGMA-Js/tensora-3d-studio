@@ -27,6 +27,8 @@ ASSETS = {
     "docs/media": "2d2561bcee5610f5ec92f9043e8d8ebfb1770b53b2575358fb08aa66e2f9853e",
 }
 BINARIES = {
+    "engine/bust_anchor.npz": "ff36fbb6af47027a3c8c60817d6ca20be66f5798fd83876706f389b6bc1b6c1e",
+    "engine/bust_topology.npz": "386d00ffd3b9db85c7f60524ded97cd196ad8440012ccc73ec6f9a352eebce55",
     "presets/skin/arms.png": "e1e59d7951255884240314e1f7f1a48ab60806ac1639898342c825e46f7a5344",
     "presets/skin/crown.png": "5cfe22365a58f67363a310dd3092ea7bc5a4e46d4125864e01db12f3c6e5fd46",
     "presets/skin/legs.png": "1badfc327a6364a7d7eb7ee1bdf2bf36cca4defedd96099ab0df294b948330cb",
@@ -41,6 +43,8 @@ BINARIES = {
 REQUIRED = set("""
     .github/cla.mjs .github/cla.test.mjs .github/pull_request_template.md .github/workflows/cla.yml
     VERSION
+    engine/build_bust_topology.py engine/bust_export.py engine/bust_refit.py engine/bust_service.py
+    engine/bust_target.py engine/bust_topology.py tests/test_bust_topology.py tests/test_bust_topology_lab.mjs
     LICENSE NOTICE THIRD-PARTY-NOTICES.md COMMERCIAL.md CLA.md OUTPUT-LICENSE.md
     index.html docs/landing.css docs/landing.js docs/media/example-c/photos.zip
     README.md README.ko.md CONTRIBUTING.md requirements.txt constraints-win-cp312.txt package.json package-lock.json build.mjs

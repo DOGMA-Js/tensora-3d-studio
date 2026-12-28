@@ -728,6 +728,24 @@ function studioDialog(title,content){
  return bind($('#dialogBody'));
 }
 function closeModal(){$('#modal').close()}
+let exportingTopo=false;
+on('topoExport',async()=>{
+ const record=displayed();
+ if(exportingTopo||!lab.bustTopo()||mode!=='combined'||busy||checkingZip)return;
+ if(!record?.combined||!record.auto||selected!=='model'||!/^[a-f0-9]{32}$/.test(record.id)){
+  toast('전신+얼굴 자동 보정 완료 작업의 결과 메시를 선택하세요.');return;
+ }
+ const button=$('#topoExport');
+ exportingTopo=true;button.disabled=true;
+ try{
+  const response=await req('bust-topology/'+record.id,{method:'POST',headers:{'X-Studio-Bust-Topology':'1'},body:''});
+  const file=await response.blob();
+  if(!lab.bustTopo()||record.id!==displayed()?.id||selected!=='model')return;
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);
+  a.download='TENSORA-'+record.id.slice(0,8)+'-topology-v4.glb';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ }catch(e){error(e)}finally{exportingTopo=false;button.disabled=false}
+});
 on('dismiss',closeModal);
 $('#modal').onclose=()=>{if($('#modal').open)return;clearURLs(modalUrls);$('#dialogBody').replaceChildren()};
 $('#modal').onclick=e=>{if(e.target===$('#modal')){const b=e.target.getBoundingClientRect();if(e.clientX<b.x||e.clientX>b.right||e.clientY<b.y||e.clientY>b.bottom)closeModal()}};

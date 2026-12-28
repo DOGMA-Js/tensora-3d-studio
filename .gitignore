@@ -12,6 +12,8 @@ models/
 
 # Large model weights & 3D outputs
 *.npz
+!/engine/bust_topology.npz
+!/engine/bust_anchor.npz
 # Reviewed hand and foot atlas patches and sculpt offsets only.
 !/presets/limbs/forefoot.npz
 !/presets/limbs/female-feet.npz

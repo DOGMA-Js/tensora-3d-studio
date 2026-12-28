@@ -537,6 +537,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,photo_preset=int(preset),skin_gradient=int(gradient),
                                                     reuse_job=source_job,reuse_slots=reuse_map or None))
                 finally:s.slots.release()
+            topology=re.fullmatch(r'/api/bust-topology/([a-f0-9]{32})',u)
+            if topology:
+                from engine.bust_service import export_copy
+                return export_copy(self,pipe,topology[1],n)
             region_match=re.fullmatch(r'/api/region/([a-f0-9]{32})/(catalog|preview|save)',u)
             if region_match:
                 from engine import region
@@ -821,7 +825,7 @@ def app_version():
 def build_id():
     # Include the shipped UI and engine, never the work history or user paths.
     fingerprint=hashlib.sha256()
-    inputs=list(BASE.glob("*.py"))+[BASE/"presets"/name for name in ("expressions.json","demo-motion.json")]
+    inputs=[BASE/'engine'/'bust_topology.npz',BASE/'engine'/'bust_anchor.npz']+list(BASE.glob("*.py"))+[BASE/"presets"/name for name in ("expressions.json","demo-motion.json")]
     inputs.extend(sorted((BASE/'presets'/'limbs').glob('*.npz')))
     inputs.extend(sorted((BASE/'presets'/'hair').glob('*.npz')))
     inputs.extend(sorted((BASE/'presets'/'skin').glob('*.png')))
