@@ -198,20 +198,31 @@ class HairV10GeometryTests(unittest.TestCase):
         self.assertGreater(float(hair_b['xyz'][:, 1].max()), 1.45)
         self.assertTrue(np.isfinite(hair_b['xyz']).all())
 
-        # Verify all three GPU viewer quality tiers + raised-hairline straight style
-        for q_name, st_name, n_test in [('standard', 'bob', 256), ('high', 'straight', 384), ('ultra', 'straight', 512)]:
+        # Verify all three GPU viewer quality tiers + raised-hairline straight style & salon parting variants
+        for q_name, st_name, part_name, n_test in [
+            ('standard', 'bob', 'part50', 256),
+            ('high', 'straight', 'part50', 384),
+            ('ultra', 'straight', 'part60-left', 512),
+            ('high', 'straight', 'part60-right', 384),
+        ]:
             hair_q = hair_v10.generate_hair_geometry(
-                head_v, 'face', style=st_name, parting='part50', color='brown',
+                head_v, 'face', style=st_name, parting=part_name, color='brown',
                 quality=q_name, strand_count=n_test,
             )
             self.assertEqual(hair_q['quality'], q_name)
+            self.assertEqual(hair_q['parting'], part_name)
             self.assertTrue(np.isfinite(hair_q['xyz']).all())
+            # Verify root arch rises cleanly above the parting roots without exploding spikes
+            c = hair_q['curves']
+            max_rise = float(np.max(c[:, 1:10, 1] - c[:, 0:1, 1]))
+            self.assertGreater(max_rise, 0.002)
+            self.assertLess(max_rise, 0.035)
             with tempfile.TemporaryDirectory() as td:
                 root = Path(td).resolve()
                 jobs = root / 'jobs'
                 job = jobs / ('c' * 32)
                 job.mkdir(parents=True)
-                glb = job / f'hair-{q_name}.glb'
+                glb = job / f'hair-{q_name}-{part_name}.glb'
                 hair_v10.write_standalone_glb(glb, hair_q)
                 with patch.multiple(pipeline, ROOT=root, JOBS=jobs):
                     pipeline._validate_glb(glb, len(hair_q['tri']))

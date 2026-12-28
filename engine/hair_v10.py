@@ -388,6 +388,14 @@ def _resample_polylines(q: np.ndarray, targets: np.ndarray, k: int) -> np.ndarra
     return (q[row_idx, lo] + (q[row_idx, hi] - q[row_idx, lo]) * alpha[:, None]).reshape(n, k, 3)
 
 
+def _straight_hairline_y(x: np.ndarray, part_x: float) -> np.ndarray:
+    """Smooth oval raised forehead hairline (+11.5mm at center) merging seamlessly into natural temples."""
+    oval_raise = 0.0115 * np.exp(-((x / 0.034) ** 2))
+    part_apex = 0.0028 * np.exp(-(((x - part_x) / 0.014) ** 2))
+    base_y = 0.3595 - 0.032 * _smoothstep(0.038, 0.066, np.abs(x))
+    return (base_y + oval_raise + part_apex).astype(np.float32)
+
+
 def _solve_v10_curves(
     sdf: CharacterSDF,
     anchor: np.ndarray,
@@ -410,11 +418,23 @@ def _solve_v10_curves(
     ).astype(np.float32)
 
     eligible = front_w > 0.25
-    qt = {"part50": 0.5, "part60-left": 0.6, "part60-right": 0.4}[parting]
-    part_x = float(np.quantile(anchor[eligible, 0], qt)) if np.any(eligible) else 0.0
+    if parting == "part50":
+        part_x = 0.0
+    elif parting == "part60-left":
+        part_x = 0.0165
+    else:
+        part_x = -0.0165
 
     part_jitter = rng_attr.normal(0.0, 1.0, n).astype(np.float32)
     layer_jitter = rng_attr.normal(0.0, 1.0, n).astype(np.float32)
+
+    # Graceful natural diagonal salon parting curve: starts at part_x on the forehead hairline (z~0.095)
+    # and sweeps smoothly back toward the crown apex (z~0.00) with a super subtle organic S-flow!
+    def _part_curve_x(z_val: np.ndarray) -> np.ndarray:
+        t_z = _smoothstep(-0.010, 0.095, z_val)
+        diag = part_x * (0.22 + 0.78 * t_z)
+        gentle_s = (0.0007 if parting == "part50" else 0.0012) * np.sin((z_val - 0.03) * 30.0) * t_z
+        return (diag + gentle_s).astype(np.float32)
 
     # Target lengths per flagship V10 preset
     z_norm = np.clip((anchor[:, 2] + 0.067) / 0.179, 0.0, 1.0)
@@ -450,31 +470,27 @@ def _solve_v10_curves(
     ds = max_raw / float(n_steps)
     rootp = (anchor + normal * 0.0014).astype(np.float32)
 
+    part_center_z = _part_curve_x(anchor[:, 2])
     if is_straight:
-        # Clean, calm salon-combed parting (minimal root jitter -> zero tangled crown!)
-        part_local = part_x + 0.0005 * np.sin(anchor[:, 2] * 36.0) + 0.0004 * part_jitter
+        # Clean, calm salon-combed parting along the graceful diagonal curve (zero tangled crossover!)
+        part_local = part_center_z + 0.0003 * part_jitter
     else:
-        part_local = (
-            part_x
-            + 0.0014 * np.sin(anchor[:, 2] * 50.0)
-            + 0.0008 * np.cos(anchor[:, 2] * 115.0)
-            + 0.0022 * part_jitter
-        )
+        part_local = part_center_z + 0.0010 * part_jitter
     dx_part = anchor[:, 0] - part_local
     side_sign = np.where(dx_part >= 0.0, 1.0, -1.0).astype(np.float32)
     dist_part = np.abs(dx_part)
 
     elev = _smoothstep(0.222, 0.405, anchor[:, 1]).astype(np.float32)
+    near_part_w = np.exp(-((dist_part / 0.036) ** 2)) * _smoothstep(-0.015, 0.065, anchor[:, 2]) * _smoothstep(0.340, 0.382, anchor[:, 1])
     if is_straight:
-        near_part_w = np.exp(-((dist_part / 0.036) ** 2)) * _smoothstep(-0.020, 0.055, anchor[:, 2])
-        vol_boost = (0.0036 * front_w + 0.0046 * crown_w + 0.0026 * near_part_w).astype(np.float32)
+        vol_boost = (0.0038 * front_w + 0.0048 * crown_w + 0.0032 * near_part_w).astype(np.float32)
         temple_fill = 0.0026 * _smoothstep(0.042, 0.072, np.abs(anchor[:, 0])) * _smoothstep(0.24, 0.36, anchor[:, 1])
-        layer_head = (0.0028 + 0.0058 * (elev ** 1.08) + 0.52 * vol_boost + temple_fill + 0.0003 * layer_jitter).astype(np.float32)
+        layer_head = (0.0028 + 0.0058 * (elev ** 1.08) + 0.52 * vol_boost + temple_fill + 0.00025 * layer_jitter).astype(np.float32)
         layer_body = (0.0048 + 0.0135 * (elev ** 1.05) + 0.65 * vol_boost + 0.0012 * layer_jitter).astype(np.float32)
     else:
-        vol_boost = (0.0030 * front_w + 0.0045 * crown_w).astype(np.float32)
-        layer_head = (0.0024 + 0.0052 * (elev ** 1.15) + 0.48 * vol_boost + 0.0012 * layer_jitter).astype(np.float32)
-        layer_body = (0.0045 + 0.0135 * (elev ** 1.05) + 0.65 * vol_boost + 0.0022 * layer_jitter).astype(np.float32)
+        vol_boost = (0.0032 * front_w + 0.0045 * crown_w + 0.0020 * near_part_w).astype(np.float32)
+        layer_head = (0.0024 + 0.0052 * (elev ** 1.15) + 0.48 * vol_boost + 0.0010 * layer_jitter).astype(np.float32)
+        layer_body = (0.0045 + 0.0135 * (elev ** 1.05) + 0.65 * vol_boost + 0.0020 * layer_jitter).astype(np.float32)
 
     grav = np.zeros((n, 3), dtype=np.float32)
     grav[:, 1] = -1.0
@@ -502,15 +518,18 @@ def _solve_v10_curves(
     whorl_tan = _norm(whorl_tan - normal * np.sum(whorl_tan * normal, axis=-1, keepdims=True))
 
     lift = np.clip(
-        (0.11 if is_straight else 0.07)
-        + (0.14 if is_straight else 0.10) * np.exp(-((dist_part / 0.024) ** 2)) * _smoothstep(-0.015, 0.045, anchor[:, 2])
-        + 0.14 * np.clip(vol_boost / 0.008, 0.0, 1.5),
+        (0.12 if is_straight else 0.07)
+        + (0.22 if is_straight else 0.12) * np.exp(-((dist_part / 0.020) ** 2)) * _smoothstep(-0.012, 0.045, anchor[:, 2])
+        + 0.12 * np.clip(vol_boost / 0.008, 0.0, 1.5),
         0.06,
-        0.32 if is_straight else 0.26,
+        0.38 if is_straight else 0.28,
     ).astype(np.float32)
+    # Near the parting crease itself, let roots emerge slightly more upward first before curving smoothly outward
+    # (prevents creating a wide bald parting trench right at s=0!)
+    part_init_scale = (1.0 - 0.35 * np.exp(-((dist_part / 0.014) ** 2)) * front_zone) if is_straight else 1.0
     v0_tan = _norm(
-        (1.0 - 0.58 * np.clip(part_strength, 0.0, 1.0))[:, None] * g_tan
-        + (0.82 * part_strength)[:, None] * lat_tan
+        (1.0 - 0.56 * np.clip(part_strength * part_init_scale, 0.0, 1.0))[:, None] * g_tan
+        + (0.80 * part_strength * part_init_scale)[:, None] * lat_tan
         + ((0.11 if is_straight else 0.175) * crown_w)[:, None] * whorl_tan
     )
     v = _norm(v0_tan + lift[:, None] * normal)
@@ -530,18 +549,20 @@ def _solve_v10_curves(
         in_brow_y = _smoothstep(0.240, 0.310, p_cur[:, 1]) * (1.0 - _smoothstep(0.378 if is_straight else 0.375, 0.412, p_cur[:, 1]))
         front_face = _smoothstep(0.040, 0.098, p_cur[:, 2])
         if is_straight:
-            # Smooth sleek A-frame opening over the higher oval forehead, then hugging cleanly beside the temples!
-            t_fore = _smoothstep(0.388, 0.312, p_cur[:, 1])
-            x_goal_s = 0.024 + 0.042 * t_fore
-            signed_x = (p_cur[:, 0] - part_x * 0.55) * side_sign
-            need_out = np.clip((x_goal_s - np.maximum(signed_x, -0.02)) / 0.040, 0.0, 1.0) * in_brow_y * front_face
-            steer[:, 0] += side_sign * (0.68 * w_part_s * part_strength + 1.10 * need_out)
-            steer[:, 2] += -0.14 * need_out
+            # Graceful salon opening: delicate ~5mm teardrop at parting apex, sweeping smoothly to symmetric
+            # cheekbone framing (±56mm) on both sides — never rips open a wide trench or exposes the ear on 6:4!
+            t_fore = _smoothstep(0.388, 0.310, p_cur[:, 1])
+            p_line_cur = _part_curve_x(p_cur[:, 2])
+            x_target = (p_line_cur + side_sign * 0.0055) * (1.0 - t_fore) + (side_sign * 0.056) * t_fore
+            gap_to_target = (x_target - p_cur[:, 0]) * side_sign
+            need_out = np.clip(gap_to_target / 0.036, 0.0, 1.0) * in_brow_y * front_face
+            steer[:, 0] += side_sign * (0.64 * w_part_s * part_strength + 1.08 * need_out)
+            steer[:, 2] += -0.08 * need_out
             # Keep temples & side strands softly draped forward beside cheeks/neck (zero empty side gaps!)
             m_side = (np.abs(anchor[:, 0]) > 0.040) & (anchor[:, 2] > -0.025)
             cheek_y = _smoothstep(0.160, 0.235, p_cur[m_side, 1]) * (1.0 - _smoothstep(0.310, 0.360, p_cur[m_side, 1]))
-            z_pull = np.clip((0.036 - p_cur[m_side, 2]) / 0.045, -0.25, 1.0) * cheek_y
-            steer[m_side, 2] += 0.22 * z_pull
+            z_pull = np.clip((0.038 - p_cur[m_side, 2]) / 0.045, -0.25, 1.0) * cheek_y
+            steer[m_side, 2] += 0.24 * z_pull
         else:
             need_out = np.clip((0.080 - np.abs(p_cur[:, 0])) / 0.052, 0.0, 1.0) * in_brow_y * front_face
             steer[:, 0] += side_sign * (0.72 * w_part_s * part_strength + 1.25 * need_out)
@@ -700,16 +721,63 @@ def _solve_v10_curves(
         q_out = _push_outside(q_out, sdf, min_head=0.0028, min_body=0.0054, strict=(it_s >= 2))
 
     curves = _resample_polylines(q_out, target_lens, k=n_points)
+
+    # ── Soft Rounded Salon Parting Arch & Light Airy Root Volume (`︵ ︵`) ──
+    # Uses a broad dome-preserving lift along blended outward normal + gentle up + soft brow pillow so
+    # the silhouette stays a silky rounded Korean salon double-arch (`︵ ︵`) with ZERO pointy peaks!
+    t_c = np.linspace(0.0, 1.0, n_points, dtype=np.float32)[None, :]  # (1, K)
+    s_real = target_lens[:, None] * t_c  # exact arc length in meters (N, K)
+    u_arch = np.clip(s_real / 0.120, 0.0, 1.0)
+    # Broad smooth C1 envelope: 0 at root (s=0 tucked in parting), soft airy crest at s~3.8cm, 0 by 12.0cm
+    arch_env = (np.maximum(np.sin(np.pi * (u_arch ** 0.72)), 0.0) ** 1.35).astype(np.float32)
+
+    # Broad lateral dome support prevents cliff-drops/cat-ears next to the parting; gentle +28% parting accent
+    top_dome_z = _smoothstep(-0.025, 0.048, anchor[:, 2]) * _smoothstep(0.332, 0.372, anchor[:, 1])
+    top_dome_x = np.exp(-((anchor[:, 0] / 0.074) ** 2))
+    part_accent = (0.72 + 0.28 * np.exp(-((dist_part / 0.038) ** 2))).astype(np.float32)
+    # Balanced salon asymmetry on 6:4: fuller side sweeps gracefully higher (+8.0mm), narrower side rounds smoothly (+7.1mm)
+    if abs(part_x) > 0.004:
+        asym_w = np.where((part_x * side_sign) < 0.0, 1.15, 1.02).astype(np.float32)
+    else:
+        asym_w = np.ones(n, dtype=np.float32)
+
+    lift_amp = (0.0070 if is_straight else 0.0048) * top_dome_z * top_dome_x * part_accent * asym_w
+    front_pillow = _smoothstep(0.020, 0.090, anchor[:, 2])
+    up_v = np.broadcast_to(np.array([[0.0, 1.0, 0.0]], dtype=np.float32), normal.shape)
+    fwd_v = np.broadcast_to(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), normal.shape)
+    fwd_scale = np.where((part_x * side_sign) < 0.0, 0.36, 0.26).astype(np.float32) if abs(part_x) > 0.004 else 0.28
+    lift_dir = _norm(0.48 * normal + 0.52 * up_v + (fwd_scale * front_pillow)[:, None] * fwd_v)
+    curves += lift_dir[:, None, :] * (lift_amp[:, None] * arch_env)[:, :, None]
+
+    # Delicate crisp parting separation (0.7mm/side -> fine ~1.4mm natural parting line, zero stray crossovers!)
+    near_front_part = (top_dome_z > 0.15) & (dist_part < 0.018)
+    if np.any(near_front_part):
+        idx_p = np.flatnonzero(near_front_part)
+        sub_c = curves[idx_p, 1:].copy()
+        p_line_sub = _part_curve_x(sub_c[:, :, 2])
+        ss_sub = side_sign[idx_p, None]
+        s_sub = s_real[idx_p, 1:]
+        w_clean = _smoothstep(0.003, 0.014, s_sub) * (1.0 - _smoothstep(0.050, 0.080, s_sub))
+        min_gap = 0.0007 * w_clean
+        signed_sub = (sub_c[:, :, 0] - p_line_sub) * ss_sub
+        crossed = (w_clean > 0.05) & (signed_sub < min_gap)
+        if np.any(crossed):
+            sub_c[:, :, 0][crossed] = (p_line_sub + ss_sub * min_gap)[crossed]
+            sm = sub_c.copy()
+            sm[:, 1:-1] = 0.18 * sub_c[:, :-2] + 0.64 * sub_c[:, 1:-1] + 0.18 * sub_c[:, 2:]
+            w_sm = (1.0 - _smoothstep(0.070, 0.110, s_sub))[:, :, None]
+            curves[idx_p, 1:] = sub_c * (1.0 - w_sm) + sm * w_sm
+
     if is_straight:
         # Ultra-clean gentle inward glide on the bottom 25% of straight ends so tips lie sleekly over shoulders
-        t_c = np.linspace(0.0, 1.0, n_points, dtype=np.float32)[None, :]
         tip_g = _smoothstep(0.68, 1.0, t_c) ** 1.7
         rx = curves[:, :, 0]
         rz = curves[:, :, 2] - 0.012
         rl = np.sqrt(rx * rx + rz * rz + 1e-8)
         curves[:, :, 0] += (-0.009 * rx / rl) * tip_g
         curves[:, :, 2] += (-0.005 * rz / rl) * tip_g
-        curves = _push_outside(curves, sdf, min_head=0.0028, min_body=0.0052)
+
+    curves = _push_outside(curves, sdf, min_head=0.0028, min_body=0.0052)
     return curves, target_lens, macro_assign, np.array([part_x], dtype=np.float32)
 
 
@@ -738,14 +806,17 @@ def _build_scalp_veil(
     boundary_verts = np.unique(edges_sorted[e_idx[e_cnt == 1]].ravel())
     b_dist = cKDTree(veil_base[boundary_verts]).query(veil_base, k=1)[0].astype(np.float32)
 
-    front_part = _smoothstep(0.010, 0.055, veil_base[:, 2]) * _smoothstep(0.320, 0.360, veil_base[:, 1])
-    part_dip = np.exp(-((veil_base[:, 0] - part_x) / 0.0030) ** 2) * front_part
-    veil_lift = (0.0012 + 0.0015 * _smoothstep(0.002, 0.018, b_dist)) * (1.0 - 0.30 * part_dip)
+    front_part = _smoothstep(0.000, 0.065, veil_base[:, 2]) * _smoothstep(0.320, 0.365, veil_base[:, 1])
+    t_vz = _smoothstep(-0.010, 0.095, veil_base[:, 2])
+    veil_part_x = part_x * (0.22 + 0.78 * t_vz)
+    part_dip = np.exp(-((veil_base[:, 0] - veil_part_x) / 0.0036) ** 2) * front_part
+    veil_lift = (0.0011 + 0.0014 * _smoothstep(0.002, 0.018, b_dist)) * (1.0 - 0.55 * part_dip)
     if raise_hairline:
-        # Raise the forehead hairline cleanly (+12mm open oval forehead) by tucking the low front rim inside
-        y_line = 0.376 - 0.015 * _smoothstep(0.024, 0.062, np.abs(veil_base[:, 0]))
-        low_fore = _smoothstep(0.065, 0.095, veil_base[:, 2]) * (1.0 - _smoothstep(y_line - 0.005, y_line + 0.006, veil_base[:, 1]))
-        veil_lift = veil_lift * (1.0 - low_fore) - 0.0030 * low_fore
+        # Tuck the coarse scalp veil cleanly 9mm BEHIND the smooth oval forehead hairline (including temples)
+        # so ZERO jagged dark triangle edge ever pokes out onto the forehead skin!
+        y_line = _straight_hairline_y(veil_base[:, 0], part_x) + 0.0090
+        low_fore = _smoothstep(0.036, 0.072, veil_base[:, 2]) * (1.0 - _smoothstep(y_line - 0.006, y_line + 0.008, veil_base[:, 1]))
+        veil_lift = veil_lift * (1.0 - low_fore) - 0.0048 * low_fore
     veil_pos = veil_base + veil_nrm * veil_lift[:, None]
     veil_col = np.broadcast_to((c_root * 0.96)[None, :], veil_pos.shape).copy()
     veil_uv = np.tile(np.array([[0.5, 0.0]], dtype=np.float32), (len(veil_pos), 1))
@@ -808,7 +879,7 @@ def _build_hair_mesh_canonical(
             base_hw = np.where(is_outer, rng.uniform(0.00055, 0.00105, n_r), rng.uniform(0.00105, 0.00165, n_r)).astype(np.float32)
         radial_offset = np.where(is_outer, rng.uniform(0.0006, 0.0022, n_r), rng.uniform(-0.0003, 0.0005, n_r)).astype(np.float32)
 
-        w_prof = (0.76 + 0.24 * _smoothstep(0.0, 0.08, t_vals)) * (1.0 - (_smoothstep(0.68, 1.0, t_vals) ** 1.35))
+        w_prof = (0.48 + 0.52 * _smoothstep(0.0, 0.06, t_vals)) * (1.0 - (_smoothstep(0.68, 1.0, t_vals) ** 1.35))
         hw = base_hw[:, None] * w_prof[None, :]
         center_line = pts + n_out * (radial_offset[:, None] * _smoothstep(0.04, 0.20, t_vals)[None, :])[:, :, None]
 
@@ -1002,8 +1073,9 @@ def _sample_follicles(
     head_ref: np.ndarray | None = None,
     skin_tris: np.ndarray | None = None,
     style: str = "bob",
+    parting: str = "part50",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Return (root_face, bary, pid, sid) for any count; lifts front hairline & fills temples for 'straight'."""
+    """Return (root_face, bary, pid, sid) for any count; lifts front hairline & fills parting/temples for 'straight'."""
     rf_all = tpl["root_face"].astype(np.int32)
     b_ab_all = tpl["bary_ab"].astype(np.float32) / 65535.0
     b_c_all = np.maximum(1.0 - b_ab_all[:, 0] - b_ab_all[:, 1], 0.0)
@@ -1012,10 +1084,13 @@ def _sample_follicles(
     sid_all = tpl["sid"]
 
     if style == "straight" and head_ref is not None and skin_tris is not None:
-        # Raise front forehead hairline cleanly (+12mm smooth oval) & boost temple density so sides stay lush!
+        # Smooth oval raised forehead hairline merging cleanly into natural temples (zero corner stair-step!)
+        # Clamped ±0.9mm organic scatter prevents stray isolated roots from floating below the hairline.
         anc = np.einsum("ni,nij->nj", bary_all, head_ref[skin_tris[rf_all]])
-        y_cut = 0.371 - 0.015 * _smoothstep(0.024, 0.062, np.abs(anc[:, 0]))
-        keep = ~((anc[:, 2] > 0.068) & (anc[:, 1] < y_cut))
+        p_x0 = 0.0 if parting == "part50" else (0.0165 if parting == "part60-left" else -0.0165)
+        rng = np.random.default_rng(2026122908)
+        y_cut = _straight_hairline_y(anc[:, 0], p_x0) + np.clip(rng.normal(0.0, 0.0005, len(anc)), -0.0009, 0.0009)
+        keep = ~((anc[:, 2] > 0.050) & (anc[:, 1] < y_cut))
         rf_k = rf_all[keep]
         bary_k = bary_all[keep]
         pid_k = pid_all[keep]
@@ -1024,11 +1099,14 @@ def _sample_follicles(
 
         w = np.ones(len(rf_k), dtype=np.float64)
         # Lush temple & side coverage (compensates lower raw side density)
-        w += 0.90 * _smoothstep(0.036, 0.068, np.abs(anc_k[:, 0])) * _smoothstep(-0.032, 0.028, anc_k[:, 2])
+        w += 0.95 * _smoothstep(0.036, 0.068, np.abs(anc_k[:, 0])) * _smoothstep(-0.032, 0.028, anc_k[:, 2])
+        # Dense silky root coverage directly along the diagonal parting line -> crisp pretty parting, zero dark trench!
+        t_pz = _smoothstep(-0.010, 0.095, anc_k[:, 2])
+        p_line_k = p_x0 * (0.22 + 0.78 * t_pz)
+        w += 1.45 * np.exp(-(((anc_k[:, 0] - p_line_k) / 0.018) ** 2)) * _smoothstep(-0.012, 0.055, anc_k[:, 2]) * _smoothstep(0.345, 0.382, anc_k[:, 1])
         # Full upper-front parting coverage along the raised oval hairline
-        w += 0.55 * _smoothstep(0.030, 0.088, anc_k[:, 2]) * _smoothstep(0.355, 0.395, anc_k[:, 1])
+        w += 0.50 * _smoothstep(0.030, 0.088, anc_k[:, 2]) * _smoothstep(0.352, 0.395, anc_k[:, 1])
         p = w / w.sum()
-        rng = np.random.default_rng(2026122908)
         n_k = len(rf_k)
         if n_target <= n_k:
             idx = rng.choice(n_k, size=n_target, replace=False, p=p)
@@ -1139,7 +1217,7 @@ def generate_hair_geometry(
         has_body = False
 
     sdf = CharacterSDF(surf_pts, surf_nrm, has_body=has_body)
-    rf, bary, pid, sid = _sample_follicles(tpl, n_target, head_ref=head_ref, skin_tris=skin_tris, style=style)
+    rf, bary, pid, sid = _sample_follicles(tpl, n_target, head_ref=head_ref, skin_tris=skin_tris, style=style, parting=parting)
 
     tri_idx = skin_tris[rf]
     anchor = np.sum(head_canon[tri_idx] * bary[:, :, None], axis=1).astype(np.float32)
