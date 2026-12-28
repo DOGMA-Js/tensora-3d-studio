@@ -21,7 +21,7 @@ PINNED = {
 }
 # SHA-256 over sorted "<file sha256>  <relative POSIX path>\n" lines.
 ASSETS = {
-    "static/lab-examples": "ca2c583bf86ddf92ae560bc1320172e49ff46d0307ae75d79782b8a0e672efab",
+    "static/lab-examples": "d7e5e138213749048ebb24882e4423c2159cf4a8a71e0e3b0513b50b16bc4759",
     "presets/body-motion": "8ff5529da7bfdbbe8a2421d880c637b579e88bbcc0de1a759bd4bf24efe9ce64",
     "docs/media/example-c": "4446836b1fccfced223859c370f79781a90d905c7624016bc2ebbb314280fe43",
     "static/files": "ec159e3eecb7edaf6315aa0ba174deae9eb9e1abd1b6efa8f3b08b6c7aea97f1",
@@ -95,7 +95,10 @@ LAB_EXAMPLES = (
     "autoEars axillaGuard bustTopo deferEars earTrace guide "
     "hairV10 humanDelight light limbs photoDepth region"
 ).split()
-REQUIRED.update(f"static/lab-examples/{name}-{side}.jpg" for name in LAB_EXAMPLES for side in (0, 1))
+for name in LAB_EXAMPLES:
+    REQUIRED.add(f"static/lab-examples/{name}-0.jpg")
+    extension = "png" if name == "bustTopo" else "jpg"
+    REQUIRED.add(f"static/lab-examples/{name}-1.{extension}")
 REQUIRED.add("presets/body-motion/catalog.json")
 REQUIRED.update(f"presets/body-motion/rw{i:03d}.bin" for i in range(365))
 ALLOWED = re.compile(

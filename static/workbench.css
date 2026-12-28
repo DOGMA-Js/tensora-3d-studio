@@ -485,6 +485,7 @@ body>.topbar{gap:13px}
 .labPictures{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:7px 0;isolation:isolate}
 .labPictures figure{margin:0;min-width:0;position:relative}
 .labPictures img{width:100%;height:auto;display:block;background:#2b3036;border-radius:6px}
+[data-experiment="bustTopo"] .labPictures figure:nth-child(2) img{aspect-ratio:600/434;object-fit:contain;background:#12232f}
 .labPictures figcaption{font-size:11px;text-align:center;color:var(--sub);line-height:1.5;padding:4px 0 0}
 .labPictures figure:nth-child(2) figcaption{color:var(--hi);font-weight:650}
 #modal .labOverlay{display:flex;margin:0 auto;padding:4px 10px}

@@ -99,12 +99,12 @@ const comparisonLabels={
  autoEars:['자동 복원 전','자동 복원 후'],hairV10:['원본 두상','V10 · 단발'],
  limbs:['사진 유지','발 프리셋'],light:['기본 조명','원본 색상'],
  region:['보정 전','주변색 보정'],
- bustTopo:['기존 GNM','V4 · 보강']
+ bustTopo:['기존 GNM','V4 · 중앙 쿼드']
 };
 function experiment(id,body,date='',version=''){
  const [before,after]=comparisonLabels[id]||['적용 전','적용 후'];
  const picture=(side,label)=>`<figure><img loading="lazy" decoding="async" width="600" height="434"
-     src="/static/lab-examples/${id}-${side}.jpg" alt="${label}"><figcaption>${label}</figcaption></figure>`;
+     src="/static/lab-examples/${id}-${side}.${id==='bustTopo'&&side===1?'png':'jpg'}" alt="${label}"><figcaption>${label}</figcaption></figure>`;
  return `<div class="labExperiment" data-experiment="${id}"${id==='deferEars'?' id="manualEarRow"':''}>
   ${date?`<div class="labDate">${version?`<b>${version}</b>`:''}<time datetime="${date}+09:00">${date.slice(5,10).replace('-','.')} · ${date.slice(11)}</time></div>`:''}
   ${body}

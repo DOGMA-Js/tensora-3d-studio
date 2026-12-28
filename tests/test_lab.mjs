@@ -89,14 +89,18 @@ test('Lab groups keep every experiment reachable once, with ordered versions and
   assert.ok(!cards.includes(id),id);
  }
  assert.ok(html.includes('<b>V4</b>')&&!html.includes('<b>V5</b>'));
- const pictures=[...html.matchAll(/src="\/static\/lab-examples\/([a-zA-Z0-9]+-[01]\.jpg)"/g)].map(m=>m[1]);
+ const pictures=[...html.matchAll(/src="\/static\/lab-examples\/([a-zA-Z0-9]+-[01]\.(?:jpg|png))"/g)].map(m=>m[1]);
  assert.equal(pictures.length,2*cards.length);
  for(const id of cards){
   const pair=[0,1].map(side=>{
-   const file=id+'-'+side+'.jpg';
+   const diagram=id==='bustTopo'&&side===1;
+   const file=id+'-'+side+(diagram?'.png':'.jpg');
    assert.ok(pictures.includes(file));
    const bytes=readFileSync(new URL('../static/lab-examples/'+file,import.meta.url));
-   assert.equal(bytes.readUInt16BE(0),0xffd8);
+   if(diagram){
+    assert.equal(bytes.readUInt32BE(0),0x89504e47);
+    assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[715,562]);
+   }else assert.equal(bytes.readUInt16BE(0),0xffd8);
    return bytes;
   });
   assert.ok(!pair[0].equals(pair[1]),id);

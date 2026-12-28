@@ -32,7 +32,7 @@
   "발 프리셋":["Foot preset", "足プリセット", "脚部预设"],
   "주변색 보정":["Local color repair", "周囲の色で補正", "邻近颜色修复"],
   "기존 GNM":["Original GNM", "元のGNM", "原始 GNM"],
-  "V4 · 보강":["V4 · Refined mesh", "V4 · 補強", "V4 · 网格增强"],
+  "V4 · 중앙 쿼드":["V4 · Central quads", "V4 · 中央の四角面", "V4 · 中央四边面"],
   "적용 전":["Before", "適用前", "应用前"],
   "적용 후":["After", "適用後", "应用后"],
   "가슴 보강 토폴로지 복원": ["Enhanced chest topology", "胸部トポロジーの強化", "增强胸部拓扑"],
