@@ -55,6 +55,17 @@ class HairV10LabContract(unittest.TestCase):
 
             status, call = self.route([
                 ('X-Studio-Hair-V10', '1'),
+                ('X-Studio-Hair-Style', 'straight'),
+                ('X-Studio-Hair-Parting', 'part50'),
+                ('X-Studio-Hair-Color', 'black'),
+                ('X-Studio-Hair-Quality', 'ultra'),
+            ], mode=mode)
+            self.assertEqual(status, 202)
+            self.assertEqual(call.kwargs['hair_style'], 'straight')
+            self.assertEqual(call.kwargs['hair_quality'], 'ultra')
+
+            status, call = self.route([
+                ('X-Studio-Hair-V10', '1'),
                 ('X-Studio-Hair-Style', 'layered'),
                 ('X-Studio-Hair-Parting', 'part60-left'),
                 ('X-Studio-Hair-Color', 'blonde'),
@@ -187,10 +198,10 @@ class HairV10GeometryTests(unittest.TestCase):
         self.assertGreater(float(hair_b['xyz'][:, 1].max()), 1.45)
         self.assertTrue(np.isfinite(hair_b['xyz']).all())
 
-        # Verify all three GPU viewer quality tiers (standard ribbons, high fine strands, ultra micro-strands)
-        for q_name, n_test in [('standard', 256), ('high', 384), ('ultra', 512)]:
+        # Verify all three GPU viewer quality tiers + raised-hairline straight style
+        for q_name, st_name, n_test in [('standard', 'bob', 256), ('high', 'straight', 384), ('ultra', 'straight', 512)]:
             hair_q = hair_v10.generate_hair_geometry(
-                head_v, 'face', style='bob', parting='part50', color='brown',
+                head_v, 'face', style=st_name, parting='part50', color='brown',
                 quality=q_name, strand_count=n_test,
             )
             self.assertEqual(hair_q['quality'], q_name)

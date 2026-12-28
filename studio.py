@@ -410,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (hair_v10 not in ('0','1')
                         or ('X-Studio-Hair-V10' in self.headers and not (combined or portrait))
                         or (hair_v10!='1' and any(k in self.headers for k in hair_opts))
-                        or hair_style not in ('bob','layered','equal30')
+                        or hair_style not in ('straight','bob','layered','equal30')
                         or hair_parting not in ('part50','part60-left','part60-right')
                         or hair_color not in ('brown','black','blonde')
                         or hair_quality not in ('standard','high','ultra')):

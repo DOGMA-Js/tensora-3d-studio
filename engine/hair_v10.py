@@ -27,7 +27,7 @@ from .runtime import BODY, HEAD, head_to_body
 
 ASSET = Path(__file__).resolve().parents[1] / "presets" / "hair" / "v10-scalp.npz"
 
-STYLES = ("bob", "layered", "equal30")
+STYLES = ("straight", "bob", "layered", "equal30")
 PARTINGS = ("part50", "part60-left", "part60-right")
 COLORS = ("brown", "black", "blonde")
 QUALITIES = ("standard", "high", "ultra")
@@ -50,9 +50,9 @@ PALETTES = {
         np.array([0.138, 0.076, 0.040], dtype=np.float32),
     ),
     "black": (
-        np.array([0.011, 0.010, 0.010], dtype=np.float32),
-        np.array([0.026, 0.023, 0.022], dtype=np.float32),
-        np.array([0.040, 0.036, 0.034], dtype=np.float32),
+        np.array([0.006, 0.006, 0.007], dtype=np.float32),
+        np.array([0.014, 0.013, 0.014], dtype=np.float32),
+        np.array([0.022, 0.020, 0.021], dtype=np.float32),
     ),
     "blonde": (
         np.array([0.125, 0.088, 0.052], dtype=np.float32),
@@ -419,7 +419,16 @@ def _solve_v10_curves(
     # Target lengths per flagship V10 preset
     z_norm = np.clip((anchor[:, 2] + 0.067) / 0.179, 0.0, 1.0)
     y_norm = np.clip((anchor[:, 1] - 0.222) / 0.185, 0.0, 1.0)
-    if style == "equal30":
+    is_straight = style == "straight"
+    if is_straight:
+        # Neat long straight hair (단정한 생머리): even, silky, long straight drape past the shoulders
+        # Compute by smooth target hemline (y_tip ~ 0.015..0.045m) so top crown and lower layers align cleanly!
+        y_hem = 0.022 + 0.014 * _smoothstep(0.45, 1.0, z_norm) + 0.008 * _smoothstep(0.040, 0.075, np.abs(anchor[:, 0]))
+        arc_down = np.maximum(0.24, anchor[:, 1] - y_hem) * 1.06 + 0.016 * _smoothstep(0.35, 0.405, anchor[:, 1])
+        target_lens = np.clip(arc_down + rng_sim.normal(0.0, 0.0032, n), 0.265, 0.395).astype(np.float32)
+        wave_m = 0.0016
+        clump_strength = 0.46
+    elif style == "equal30":
         target_lens = np.full(n, 0.300, dtype=np.float32)
         wave_m = 0.0050
         clump_strength = 0.72
@@ -437,24 +446,35 @@ def _solve_v10_curves(
         clump_strength = 0.74
 
     max_raw = float(max(target_lens.max() + 0.055, 0.36))
-    n_steps = 72
+    n_steps = 76 if is_straight else 72
     ds = max_raw / float(n_steps)
     rootp = (anchor + normal * 0.0014).astype(np.float32)
 
-    part_local = (
-        part_x
-        + 0.0014 * np.sin(anchor[:, 2] * 50.0)
-        + 0.0008 * np.cos(anchor[:, 2] * 115.0)
-        + 0.0022 * part_jitter
-    )
+    if is_straight:
+        # Clean, calm salon-combed parting (minimal root jitter -> zero tangled crown!)
+        part_local = part_x + 0.0005 * np.sin(anchor[:, 2] * 36.0) + 0.0004 * part_jitter
+    else:
+        part_local = (
+            part_x
+            + 0.0014 * np.sin(anchor[:, 2] * 50.0)
+            + 0.0008 * np.cos(anchor[:, 2] * 115.0)
+            + 0.0022 * part_jitter
+        )
     dx_part = anchor[:, 0] - part_local
     side_sign = np.where(dx_part >= 0.0, 1.0, -1.0).astype(np.float32)
     dist_part = np.abs(dx_part)
 
     elev = _smoothstep(0.222, 0.405, anchor[:, 1]).astype(np.float32)
-    vol_boost = (0.0030 * front_w + 0.0045 * crown_w).astype(np.float32)
-    layer_head = (0.0024 + 0.0052 * (elev ** 1.15) + 0.48 * vol_boost + 0.0012 * layer_jitter).astype(np.float32)
-    layer_body = (0.0045 + 0.0135 * (elev ** 1.05) + 0.65 * vol_boost + 0.0022 * layer_jitter).astype(np.float32)
+    if is_straight:
+        near_part_w = np.exp(-((dist_part / 0.036) ** 2)) * _smoothstep(-0.020, 0.055, anchor[:, 2])
+        vol_boost = (0.0036 * front_w + 0.0046 * crown_w + 0.0026 * near_part_w).astype(np.float32)
+        temple_fill = 0.0026 * _smoothstep(0.042, 0.072, np.abs(anchor[:, 0])) * _smoothstep(0.24, 0.36, anchor[:, 1])
+        layer_head = (0.0028 + 0.0058 * (elev ** 1.08) + 0.52 * vol_boost + temple_fill + 0.0003 * layer_jitter).astype(np.float32)
+        layer_body = (0.0048 + 0.0135 * (elev ** 1.05) + 0.65 * vol_boost + 0.0012 * layer_jitter).astype(np.float32)
+    else:
+        vol_boost = (0.0030 * front_w + 0.0045 * crown_w).astype(np.float32)
+        layer_head = (0.0024 + 0.0052 * (elev ** 1.15) + 0.48 * vol_boost + 0.0012 * layer_jitter).astype(np.float32)
+        layer_body = (0.0045 + 0.0135 * (elev ** 1.05) + 0.65 * vol_boost + 0.0022 * layer_jitter).astype(np.float32)
 
     grav = np.zeros((n, 3), dtype=np.float32)
     grav[:, 1] = -1.0
@@ -463,12 +483,16 @@ def _solve_v10_curves(
     lat_vec = np.zeros((n, 3), dtype=np.float32)
     lat_vec[:, 0] = side_sign
     front_zone = _smoothstep(-0.015, 0.055, anchor[:, 2]) * _smoothstep(0.265, 0.335, anchor[:, 1])
-    brow_back = (-0.42 * front_zone * (1.0 - 0.60 * _smoothstep(0.042, 0.074, np.abs(anchor[:, 0])))).astype(np.float32)
+    brow_back = ((-0.16 if is_straight else -0.42) * front_zone * (1.0 - 0.60 * _smoothstep(0.042, 0.074, np.abs(anchor[:, 0])))).astype(np.float32)
     near_part = np.exp(-((dist_part / 0.048) ** 2))
     part_strength = (
         (0.92 * front_zone + 0.62 * near_part * _smoothstep(-0.035, 0.025, anchor[:, 2]))
         * _smoothstep(0.255, 0.310, anchor[:, 1])
     ).astype(np.float32)
+    if is_straight:
+        # Keep temple/sideburn follicles flowing smoothly downward/forward so sides never look empty!
+        is_temple_s = (np.abs(anchor[:, 0]) > 0.046) & (anchor[:, 2] > -0.025) & (anchor[:, 1] < 0.355)
+        part_strength[is_temple_s] *= 0.25
     lat_vec[:, 2] = brow_back
     lat_tan = _norm(lat_vec - normal * np.sum(lat_vec * normal, axis=-1, keepdims=True))
 
@@ -478,14 +502,16 @@ def _solve_v10_curves(
     whorl_tan = _norm(whorl_tan - normal * np.sum(whorl_tan * normal, axis=-1, keepdims=True))
 
     lift = np.clip(
-        0.07 + 0.10 * np.exp(-((dist_part / 0.022) ** 2)) * _smoothstep(-0.015, 0.045, anchor[:, 2]) + 0.14 * np.clip(vol_boost / 0.008, 0.0, 1.5),
+        (0.11 if is_straight else 0.07)
+        + (0.14 if is_straight else 0.10) * np.exp(-((dist_part / 0.024) ** 2)) * _smoothstep(-0.015, 0.045, anchor[:, 2])
+        + 0.14 * np.clip(vol_boost / 0.008, 0.0, 1.5),
         0.06,
-        0.26,
+        0.32 if is_straight else 0.26,
     ).astype(np.float32)
     v0_tan = _norm(
         (1.0 - 0.58 * np.clip(part_strength, 0.0, 1.0))[:, None] * g_tan
         + (0.82 * part_strength)[:, None] * lat_tan
-        + (0.175 * crown_w)[:, None] * whorl_tan
+        + ((0.11 if is_straight else 0.175) * crown_w)[:, None] * whorl_tan
     )
     v = _norm(v0_tan + lift[:, None] * normal)
 
@@ -501,11 +527,25 @@ def _solve_v10_curves(
         steer = np.zeros((n, 3), dtype=np.float32)
         steer[:, 1] = -1.0
 
-        in_brow_y = _smoothstep(0.240, 0.310, p_cur[:, 1]) * (1.0 - _smoothstep(0.375, 0.412, p_cur[:, 1]))
+        in_brow_y = _smoothstep(0.240, 0.310, p_cur[:, 1]) * (1.0 - _smoothstep(0.378 if is_straight else 0.375, 0.412, p_cur[:, 1]))
         front_face = _smoothstep(0.040, 0.098, p_cur[:, 2])
-        need_out = np.clip((0.080 - np.abs(p_cur[:, 0])) / 0.052, 0.0, 1.0) * in_brow_y * front_face
-        steer[:, 0] += side_sign * (0.72 * w_part_s * part_strength + 1.25 * need_out)
-        steer[:, 2] += -0.35 * need_out
+        if is_straight:
+            # Smooth sleek A-frame opening over the higher oval forehead, then hugging cleanly beside the temples!
+            t_fore = _smoothstep(0.388, 0.312, p_cur[:, 1])
+            x_goal_s = 0.024 + 0.042 * t_fore
+            signed_x = (p_cur[:, 0] - part_x * 0.55) * side_sign
+            need_out = np.clip((x_goal_s - np.maximum(signed_x, -0.02)) / 0.040, 0.0, 1.0) * in_brow_y * front_face
+            steer[:, 0] += side_sign * (0.68 * w_part_s * part_strength + 1.10 * need_out)
+            steer[:, 2] += -0.14 * need_out
+            # Keep temples & side strands softly draped forward beside cheeks/neck (zero empty side gaps!)
+            m_side = (np.abs(anchor[:, 0]) > 0.040) & (anchor[:, 2] > -0.025)
+            cheek_y = _smoothstep(0.160, 0.235, p_cur[m_side, 1]) * (1.0 - _smoothstep(0.310, 0.360, p_cur[m_side, 1]))
+            z_pull = np.clip((0.036 - p_cur[m_side, 2]) / 0.045, -0.25, 1.0) * cheek_y
+            steer[m_side, 2] += 0.22 * z_pull
+        else:
+            need_out = np.clip((0.080 - np.abs(p_cur[:, 0])) / 0.052, 0.0, 1.0) * in_brow_y * front_face
+            steer[:, 0] += side_sign * (0.72 * w_part_s * part_strength + 1.25 * need_out)
+            steer[:, 2] += -0.35 * need_out
 
         # V10.7 pure-gravity shoulder anticipation
         d_cur, g_cur = sdf.query(p_cur)
@@ -515,7 +555,7 @@ def _solve_v10_curves(
             steer[:, 2] += 0.55 * w_soft * g_cur[:, 2]
             steer[:, 0] += 0.14 * w_soft * g_cur[:, 0]
         low_y = 1.0 - _smoothstep(0.08, 0.20, p_cur[:, 1])
-        x_lim = (0.124 + 0.018 * elev).astype(np.float32)
+        x_lim = ((0.114 if is_straight else 0.124) + 0.018 * elev).astype(np.float32)
         over_x = np.maximum(np.abs(p_cur[:, 0]) - x_lim, 0.0)
         steer[:, 0] += -np.sign(p_cur[:, 0]) * np.clip(over_x / 0.035, 0.0, 1.0) * 0.45 * low_y
 
@@ -546,10 +586,10 @@ def _solve_v10_curves(
                 v[idx_sh, 0] *= 0.22
                 v[idx_sh] = _norm(v[idx_sh])
 
-        fy_c = (p_next[:, 1] - 0.268) / 0.072
-        in_face_z = (p_next[:, 2] > 0.068) & (np.abs(fy_c) < 1.0)
+        fy_c = (p_next[:, 1] - (0.262 if is_straight else 0.268)) / (0.066 if is_straight else 0.072)
+        in_face_z = (p_next[:, 2] > (0.072 if is_straight else 0.068)) & (np.abs(fy_c) < 1.0)
         if np.any(in_face_z):
-            x_win = 0.058 + 0.020 * np.sqrt(np.maximum(1.0 - fy_c[in_face_z] ** 2, 0.0))
+            x_win = (0.048 if is_straight else 0.058) + (0.015 if is_straight else 0.020) * np.sqrt(np.maximum(1.0 - fy_c[in_face_z] ** 2, 0.0))
             abs_x = np.abs(p_next[in_face_z, 0])
             intr = abs_x < x_win
             if np.any(intr):
@@ -586,22 +626,26 @@ def _solve_v10_curves(
     macro_ids, macro_assign = _select_clump_guides(match_pts, bucket, n_macro, rng_sim)
     q_macro = q[macro_ids].copy()
     nm = len(macro_ids)
-    m_phase = rng_sim.uniform(0.0, TAU, nm).astype(np.float32)
-    m_freq = rng_sim.uniform(1.10, 1.60, nm).astype(np.float32)
+    if is_straight:
+        azim_m = np.arctan2(anchor[macro_ids, 0], anchor[macro_ids, 2] - 0.012).astype(np.float32)
+        m_phase = (0.5 + 1.8 * np.abs(azim_m) + rng_sim.normal(0.0, 0.25, nm)).astype(np.float32)
+    else:
+        m_phase = rng_sim.uniform(0.0, TAU, nm).astype(np.float32)
+    m_freq = rng_sim.uniform(0.80, 1.15, nm).astype(np.float32) if is_straight else rng_sim.uniform(1.10, 1.60, nm).astype(np.float32)
     m_ax = (wave_m * rng_sim.uniform(0.70, 1.30, nm)).astype(np.float32)
     m_az = (wave_m * rng_sim.uniform(0.45, 0.85, nm)).astype(np.float32)
     w_env = _smoothstep(0.16, 0.50, t) * (1.0 - 0.15 * _smoothstep(0.82, 1.0, t))
     q_macro[:, :, 0] += m_ax[:, None] * np.sin(TAU * m_freq[:, None] * t + m_phase[:, None]) * w_env
     q_macro[:, :, 2] += m_az[:, None] * np.cos(TAU * (m_freq[:, None] * 0.90) * t + m_phase[:, None] + 0.6) * w_env
 
-    c_curl = 0.0085 if style == "bob" else (0.0055 if style == "layered" else 0.0032)
+    c_curl = 0.0085 if style == "bob" else (0.0055 if style == "layered" else (0.0075 if is_straight else 0.0032))
     tip_env = _smoothstep(0.66, 1.0, t) ** 1.8
     q_macro[:, :, 0] += (-c_curl * side_sign[macro_ids])[:, None] * tip_env
     m_z_dir = np.where(q_macro[:, -1, 2] >= 0.025, 1.0, -1.0).astype(np.float32)
     q_macro[:, :, 2] += (-0.35 * c_curl * m_z_dir)[:, None] * tip_env
     q_macro = _push_outside(q_macro, sdf, min_head=0.0036, min_body=0.0052)
 
-    s_var = rng_sim.uniform(0.78, 1.08, n).astype(np.float32)
+    s_var = rng_sim.uniform(0.84, 1.06, n).astype(np.float32) if is_straight else rng_sim.uniform(0.78, 1.08, n).astype(np.float32)
     t_clump0 = 0.14 if style == "bob" else 0.25
     a_macro = (clump_strength * 0.64 * s_var)[:, None] * (_smoothstep(t_clump0, 0.88, t) ** 1.10)
     gm = q_macro[macro_assign]
@@ -633,20 +677,21 @@ def _solve_v10_curves(
     # Tier 3 micro-separation and delicate rim-catching flyaways on high-density strand solves
     if n >= 2048:
         f_phase = rng_sim.uniform(0.0, TAU, n).astype(np.float32)
-        f_ax = rng_sim.normal(0.0, 0.00055, n).astype(np.float32)
-        f_az = rng_sim.normal(0.0, 0.00048, n).astype(np.float32)
+        f_s = 0.00024 if is_straight else 0.00055
+        f_ax = rng_sim.normal(0.0, f_s, n).astype(np.float32)
+        f_az = rng_sim.normal(0.0, f_s * 0.87, n).astype(np.float32)
         m_env = _smoothstep(0.10, 0.45, t) * (1.0 - 0.35 * _smoothstep(0.75, 1.0, t))
         q_out[:, :, 0] += f_ax[:, None] * np.sin(TAU * 2.4 * t + f_phase[:, None]) * m_env
         q_out[:, :, 2] += f_az[:, None] * np.cos(TAU * 2.1 * t + f_phase[:, None]) * m_env
-        is_fly = rng_sim.random(n) < 0.022
+        is_fly = rng_sim.random(n) < (0.007 if is_straight else 0.022)
         if np.any(is_fly):
             nf = int(is_fly.sum())
-            fly_out = rng_sim.uniform(0.0018, 0.0048, nf).astype(np.float32)
+            fly_out = rng_sim.uniform(0.0014, 0.0028 if is_straight else 0.0048, nf).astype(np.float32)
             fly_ph = rng_sim.uniform(0.0, TAU, nf).astype(np.float32)
             fly_env = (np.maximum(np.sin(np.pi * t), 0.0) ** 1.35) * (1.0 - 0.45 * _smoothstep(0.70, 1.0, t))
             rad_dir = _norm(q_out[is_fly] - np.array([0.0, 0.28, 0.025], dtype=np.float32)[None, None, :])
             q_out[is_fly] += rad_dir * (fly_out[:, None] * fly_env)[:, :, None]
-            q_out[is_fly, :, 0] += 0.0016 * np.sin(TAU * 1.9 * t + fly_ph[:, None]) * fly_env
+            q_out[is_fly, :, 0] += (0.0010 if is_straight else 0.0016) * np.sin(TAU * 1.9 * t + fly_ph[:, None]) * fly_env
 
     q_out[:, 0] = q[:, 0]
     q_out = _push_outside(q_out, sdf, min_head=0.0028, min_body=0.0052)
@@ -655,6 +700,16 @@ def _solve_v10_curves(
         q_out = _push_outside(q_out, sdf, min_head=0.0028, min_body=0.0054, strict=(it_s >= 2))
 
     curves = _resample_polylines(q_out, target_lens, k=n_points)
+    if is_straight:
+        # Ultra-clean gentle inward glide on the bottom 25% of straight ends so tips lie sleekly over shoulders
+        t_c = np.linspace(0.0, 1.0, n_points, dtype=np.float32)[None, :]
+        tip_g = _smoothstep(0.68, 1.0, t_c) ** 1.7
+        rx = curves[:, :, 0]
+        rz = curves[:, :, 2] - 0.012
+        rl = np.sqrt(rx * rx + rz * rz + 1e-8)
+        curves[:, :, 0] += (-0.009 * rx / rl) * tip_g
+        curves[:, :, 2] += (-0.005 * rz / rl) * tip_g
+        curves = _push_outside(curves, sdf, min_head=0.0028, min_body=0.0052)
     return curves, target_lens, macro_assign, np.array([part_x], dtype=np.float32)
 
 
@@ -664,6 +719,7 @@ def _build_scalp_veil(
     scalp_faces: np.ndarray,
     part_x: float,
     c_root: np.ndarray,
+    raise_hairline: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Opaque sleek inner scalp shadow veil preventing bald-spot shine-through."""
     s_tris = skin_tris[scalp_faces]
@@ -685,6 +741,11 @@ def _build_scalp_veil(
     front_part = _smoothstep(0.010, 0.055, veil_base[:, 2]) * _smoothstep(0.320, 0.360, veil_base[:, 1])
     part_dip = np.exp(-((veil_base[:, 0] - part_x) / 0.0030) ** 2) * front_part
     veil_lift = (0.0012 + 0.0015 * _smoothstep(0.002, 0.018, b_dist)) * (1.0 - 0.30 * part_dip)
+    if raise_hairline:
+        # Raise the forehead hairline cleanly (+12mm open oval forehead) by tucking the low front rim inside
+        y_line = 0.376 - 0.015 * _smoothstep(0.024, 0.062, np.abs(veil_base[:, 0]))
+        low_fore = _smoothstep(0.065, 0.095, veil_base[:, 2]) * (1.0 - _smoothstep(y_line - 0.005, y_line + 0.006, veil_base[:, 1]))
+        veil_lift = veil_lift * (1.0 - low_fore) - 0.0030 * low_fore
     veil_pos = veil_base + veil_nrm * veil_lift[:, None]
     veil_col = np.broadcast_to((c_root * 0.96)[None, :], veil_pos.shape).copy()
     veil_uv = np.tile(np.array([[0.5, 0.0]], dtype=np.float32), (len(veil_pos), 1))
@@ -701,6 +762,7 @@ def _build_hair_mesh_canonical(
     part_x: float,
     color_name: str,
     quality: str = "standard",
+    style: str = "bob",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Build opaque scalp shadow veil + quality-appropriate 3D hair geometry in canonical space."""
     c_root, c_mid, c_tip = PALETTES[color_name]
@@ -708,6 +770,7 @@ def _build_hair_mesh_canonical(
 
     veil_pos, veil_nrm, veil_col, veil_uv, veil_tris = _build_scalp_veil(
         head_v_canon, skin_tris, scalp_faces, part_x, c_root,
+        raise_hairline=(style == "straight"),
     )
 
     n_r = len(curves)
@@ -933,16 +996,61 @@ def _build_hair_mesh_canonical(
     return all_pos, all_nrm, all_col, all_uv, all_tris
 
 
-def _sample_follicles(tpl: dict[str, np.ndarray], n_target: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Return (root_face, bary, pid, sid) for any count; expands cleanly past 8,192 for Ultra mode."""
-    n_base = len(tpl["root_face"])
+def _sample_follicles(
+    tpl: dict[str, np.ndarray],
+    n_target: int,
+    head_ref: np.ndarray | None = None,
+    skin_tris: np.ndarray | None = None,
+    style: str = "bob",
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return (root_face, bary, pid, sid) for any count; lifts front hairline & fills temples for 'straight'."""
+    rf_all = tpl["root_face"].astype(np.int32)
+    b_ab_all = tpl["bary_ab"].astype(np.float32) / 65535.0
+    b_c_all = np.maximum(1.0 - b_ab_all[:, 0] - b_ab_all[:, 1], 0.0)
+    bary_all = np.stack([b_ab_all[:, 0], b_ab_all[:, 1], b_c_all], axis=1)
+    pid_all = tpl["pid"]
+    sid_all = tpl["sid"]
+
+    if style == "straight" and head_ref is not None and skin_tris is not None:
+        # Raise front forehead hairline cleanly (+12mm smooth oval) & boost temple density so sides stay lush!
+        anc = np.einsum("ni,nij->nj", bary_all, head_ref[skin_tris[rf_all]])
+        y_cut = 0.371 - 0.015 * _smoothstep(0.024, 0.062, np.abs(anc[:, 0]))
+        keep = ~((anc[:, 2] > 0.068) & (anc[:, 1] < y_cut))
+        rf_k = rf_all[keep]
+        bary_k = bary_all[keep]
+        pid_k = pid_all[keep]
+        sid_k = sid_all[keep]
+        anc_k = anc[keep]
+
+        w = np.ones(len(rf_k), dtype=np.float64)
+        # Lush temple & side coverage (compensates lower raw side density)
+        w += 0.90 * _smoothstep(0.036, 0.068, np.abs(anc_k[:, 0])) * _smoothstep(-0.032, 0.028, anc_k[:, 2])
+        # Full upper-front parting coverage along the raised oval hairline
+        w += 0.55 * _smoothstep(0.030, 0.088, anc_k[:, 2]) * _smoothstep(0.355, 0.395, anc_k[:, 1])
+        p = w / w.sum()
+        rng = np.random.default_rng(2026122908)
+        n_k = len(rf_k)
+        if n_target <= n_k:
+            idx = rng.choice(n_k, size=n_target, replace=False, p=p)
+            return rf_k[idx], bary_k[idx], pid_k[idx], sid_k[idx]
+        extra = n_target - n_k
+        src = rng.choice(n_k, size=extra, replace=True, p=p)
+        r1 = np.sqrt(rng.random(extra, dtype=np.float32))
+        r2 = rng.random(extra, dtype=np.float32)
+        bary_ex = np.stack([1.0 - r1, r1 * (1.0 - r2), r1 * r2], axis=1).astype(np.float32)
+        return (
+            np.concatenate([rf_k, rf_k[src]]),
+            np.vstack([bary_k, bary_ex]),
+            np.concatenate([pid_k, pid_k[src]]),
+            np.concatenate([sid_k, sid_k[src]]),
+        )
+
+    n_base = len(rf_all)
     n_use = min(n_target, n_base)
-    rf = tpl["root_face"][:n_use].astype(np.int32)
-    b_ab = tpl["bary_ab"][:n_use].astype(np.float32) / 65535.0
-    b_c = np.maximum(1.0 - b_ab[:, 0] - b_ab[:, 1], 0.0)
-    bary = np.stack([b_ab[:, 0], b_ab[:, 1], b_c], axis=1)
-    pid = tpl["pid"][:n_use]
-    sid = tpl["sid"][:n_use]
+    rf = rf_all[:n_use]
+    bary = bary_all[:n_use]
+    pid = pid_all[:n_use]
+    sid = sid_all[:n_use]
 
     if n_target <= n_base:
         return rf, bary, pid, sid
@@ -1031,7 +1139,7 @@ def generate_hair_geometry(
         has_body = False
 
     sdf = CharacterSDF(surf_pts, surf_nrm, has_body=has_body)
-    rf, bary, pid, sid = _sample_follicles(tpl, n_target)
+    rf, bary, pid, sid = _sample_follicles(tpl, n_target, head_ref=head_ref, skin_tris=skin_tris, style=style)
 
     tri_idx = skin_tris[rf]
     anchor = np.sum(head_canon[tri_idx] * bary[:, :, None], axis=1).astype(np.float32)
@@ -1042,7 +1150,7 @@ def generate_hair_geometry(
     )
     pos_c, nrm_c, col, uv, tris = _build_hair_mesh_canonical(
         curves_c, macro_assign, sdf, head_canon, skin_tris, tpl["scalp_faces"].astype(np.int32),
-        float(part_x_arr[0]), color, quality=quality,
+        float(part_x_arr[0]), color, quality=quality, style=style,
     )
 
     pos_w = to_world_pts(pos_c)

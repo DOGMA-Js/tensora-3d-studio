@@ -21,7 +21,7 @@ export function labView(flags,after,look,reliefLevel){
  return {guide:after&&flags.guide,override,level:override?(reliefLevel===100?0:100):reliefLevel};
 }
 const limbLabels={photo:'사진 유지',female:'여성 기본형',male:'남성 기본형'};
-const hairStyleLabels={bob:'시크 단발',layered:'살롱 레이어드',equal30:'균일 30cm'};
+const hairStyleLabels={straight:'단정한 생머리',bob:'시크 단발',layered:'살롱 레이어드',equal30:'균일 30cm'};
 const hairPartingLabels={part50:'5:5 중앙','part60-left':'6:4 왼쪽','part60-right':'6:4 오른쪽'};
 const hairColorLabels={brown:'다크브라운',black:'내추럴 블랙',blonde:'애쉬 블론드'};
 const hairQualityLabels={standard:'표준 (경량)',high:'고품질 GPU (정밀 스트랜드)',ultra:'울트라 GPU (초정밀 스트랜드)'};

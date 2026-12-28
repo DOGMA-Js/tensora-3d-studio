@@ -12,6 +12,9 @@ test('hair V10 starts off by default and rejects invalid stored values safely',(
  assert.ok(row,'missing lab-hairV10 switch');
  assert.match(row,/role="switch"/);
  assert.doesNotMatch(row,/checked/);
+ for(const st of ['straight','bob','layered','equal30']){
+  assert.ok(labPanel().includes(`name="lab-hair-style" value="${st}"`),'missing style option '+st);
+ }
  for(const q of ['standard','high','ultra']){
   assert.ok(labPanel().includes(`name="lab-hair-quality" value="${q}"`),'missing quality option '+q);
  }

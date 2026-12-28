@@ -4369,12 +4369,12 @@ void main() {
     float spec1 = strandSpec(T1, V, L, 88.) * .88 + strandSpec(T1, V, R, 64.) * .42;
     float spec2 = strandSpec(T2, V, L, 26.) * .78 + strandSpec(T2, V, B, 22.) * .26;
     vec3 primTint = mix(vec3(.92, .90, .88), vec3(1., .97, .93), photographic);
-    vec3 secTint = mix(baseCol * .35, baseCol * 2.05 + vec3(.06, .042, .025), photographic);
-    vec3 spec = (primTint * spec1 * mix(.05, .20, photographic) + secTint * spec2 * mix(.08, .36, photographic))
+    vec3 secTint = mix(baseCol * .35, baseCol * 2.10 + vec3(.012, .009, .006), photographic);
+    vec3 spec = (primTint * spec1 * mix(.05, .21, photographic) + secTint * spec2 * mix(.08, .34, photographic))
       * rootDepth * (1. - .55 * smoothstep(.53, 1., shadowRelief));
 
-    // Soft backlit translucency along silhouette strands
-    vec3 scatter = (baseCol * 1.30 + vec3(.038, .024, .015)) * rim * .22 * photographic;
+    // Soft backlit translucency along silhouette strands (proportional to base pigment so black stays deep glossy black)
+    vec3 scatter = (baseCol * 1.40 + vec3(.006, .004, .003)) * rim * .22 * photographic;
 
     vec3 c = baseCol * diffuseLight * mix(1., 1.18, photographic);
     if (shadowRelief > 0.) {
