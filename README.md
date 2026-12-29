@@ -170,6 +170,19 @@ The viewer and optional MCP server are prebuilt. To rebuild them after changing 
 
 TENSORA 3D Studio is created and maintained by **[DOGMA-Js](https://github.com/DOGMA-Js)** (CHIEFLEE) and is independent of Google. The examples show individual runs and do not measure accuracy.
 
+## Contributors
+
+### [JS190-prog](https://github.com/JS190-prog)
+
+**Facial Reconstruction & Texture Enhancement**
+
+- Camera distance-aware perspective correction
+- Multi-view facial geometry reconstruction
+- Photometric consistency and texture seam reduction
+- Neck pose correction and corneal material refinement
+
+Our sincere thanks to JS190-prog for generously sharing their research and implementation, advancing the facial reconstruction capabilities of TENSORA 3D Studio.
+
 ## License and support
 
 TENSORA 3D Studio is **source available** under the [TENSORA 3D Studio Community License v1.1](LICENSE). You can use and modify it for your own work, including at a company, and share free noncommercial forks with the required notices.
