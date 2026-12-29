@@ -341,7 +341,7 @@
   "사진 ZIP은 전신+얼굴에서 불러오세요.": ["Switch to Body + Head to load a photo ZIP.", "写真の ZIP は「全身と顔」で開いてください。", "请切换到全身和头部模式导入照片 ZIP。"],
   "사진 ZIP 한 개만 선택하세요.": ["Choose just one photo ZIP.", "写真の ZIP を1つだけ選んでください。", "请只选择一个照片 ZIP。"],
   "ZIP에서 전신 8장과 얼굴 4장을 불러왔습니다.": ["Loaded 8 body views and 4 head views from the ZIP.", "ZIP から全身8枚と頭部4枚を読み込みました。", "已从 ZIP 导入 8 张全身照和 4 张头部照。"],
-  "TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D 메시 작업실": ["TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D mesh studio", "TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3Dメッシュ制作", "TENSORA 3D Studio 1.0.1 by CHIEFLEE · 3D 网格工作室"],
+  "TENSORA 3D Studio 1.2.0 by CHIEFLEE · 3D 메시 작업실": ["TENSORA 3D Studio 1.2.0 by CHIEFLEE · 3D mesh studio", "TENSORA 3D Studio 1.2.0 by CHIEFLEE · 3Dメッシュ制作", "TENSORA 3D Studio 1.2.0 by CHIEFLEE · 3D 网格工作室"],
   "작업실 새로고침": ["Reload studio", "スタジオを再読み込み", "重新加载工作室"],
   "작업실": ["Studio", "スタジオ", "工作室"],
   "작업 기록": ["History", "履歴", "历史记录"],

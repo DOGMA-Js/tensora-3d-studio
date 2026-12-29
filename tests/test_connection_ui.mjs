@@ -18,7 +18,8 @@ function fixture() {
  });
  vm.runInContext(conn+req,context);
  const response=(status,json={})=>({status,ok:status>=200&&status<300,json:async()=>json});
- const service=response(200,{service:'TENSORA-3D-Studio/1.0.1'});
+ const version=fs.readFileSync(new URL('../VERSION',import.meta.url),'utf8').trim();
+ const service=response(200,{service:'TENSORA-3D-Studio/'+version});
  return {context,responses,events,calls,labels,response,service};
 }
 test('transient fetch retries; real health and state reconnect; 403 reports session stale',async()=>{

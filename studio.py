@@ -18,7 +18,7 @@ STATIC=BASE/'static'
 WELCOME_ASSETS=frozenset(('docs/landing.css','docs/landing.js','static/mark.svg',
     'static/files/Manrope.woff2','static/files/Manrope-LICENSE','docs/media/clean-expressions.mp4'))
 # The launcher and local service must identify the same release.
-TAG='TENSORA-3D-Studio/1.0.1'
+TAG='TENSORA-3D-Studio/1.2.0'
 EXAMPLE_C_SHA256='224781e1890ca2dc5a354e825f96ef8f4ef385868c2b7ede6ec3b0d4a4ac3b26'
 MIME={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.obj':'application/octet-stream','.ico':'image/x-icon'}
 types='Content-Type'

@@ -4,7 +4,7 @@ set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "TS_MESSAGES=%~dp0launcher_app\startup-errors.json"
 set "TS_STAGE=folder"
 cd /d "%~dp0" || goto fail
-title TENSORA 3D Studio 1.0.1 by CHIEFLEE
+title TENSORA 3D Studio 1.2.0 by CHIEFLEE
 if not exist "studio.py" goto extract
 if not exist "engine\runtime.py" goto extract
 if not exist "static\index.html" goto extract

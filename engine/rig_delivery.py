@@ -12,7 +12,7 @@ import zipfile
 import pipeline as pipe
 
 
-GENERATOR = "TENSORA 3D Studio by CHIEFLEE 1.0.1"
+GENERATOR = "TENSORA 3D Studio by CHIEFLEE 1.2.0"
 SOURCE = "https://huggingface.co/google/gnm-v4/tree/8d61589a34a9d2edbaf29a36bf280421f3aab632"
 UPSTREAM = "https://github.com/google/GNM/blob/69a73d4e70c0daacdb2af9e71cc8e52260868781/LICENSE"
 CHANGES = ("Fitted geometry and textures, transferred skinning and morph targets, "

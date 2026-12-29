@@ -1,4 +1,4 @@
-"""Read-only preflight for the TENSORA 3D Studio 1.0.1 source distribution."""
+"""Read-only preflight for the TENSORA 3D Studio 1.2.0 source distribution."""
 import argparse
 from hashlib import sha256
 from pathlib import Path

@@ -64,7 +64,7 @@ from typing import Any, Callable, Iterable, Mapping
 # ---------------------------------------------------------------------------
 
 DEFAULT_REPO = "DOGMA-Js/tensora-3d-studio"
-DEFAULT_CURRENT_VERSION = "1.0.0"
+DEFAULT_CURRENT_VERSION = "1.2.0"
 VERSION_FILE = "VERSION"
 GITHUB_API_BASE = "https://api.github.com"
 LATEST_RELEASE_URL = GITHUB_API_BASE + "/repos/{repo}/releases/latest"

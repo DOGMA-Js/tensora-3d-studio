@@ -40,7 +40,7 @@ const titles={face:'얼굴',body:'전신',combined:'전신+얼굴'};
 const defaultIdentityHint='0%는 T자 기본 얼굴을 유지합니다. 100%는 GNM 추적점 729개를 이용해 얼굴을 사진에 최대한 맞춥니다. 가려진 점은 적게 반영합니다.';
 const defaultEarHint='반영률과 별개로 기준 측면의 귀 굴곡을 양쪽에 대칭으로 적용합니다. 귀 텍스처는 각 방향 사진을 그대로 사용합니다.';
 let currentNote='',lastStage='',lastToast='',cancelLabel='생성 취소';
-let appVersion='1.0.1',appBuild='';
+let appVersion='1.2.0',appBuild='';
 let connState='online',userExited=false,healthTimer=0,probing=false;
 const connLabel=()=>connState==='online'?'로컬 연결됨':connState==='stale'?'새 연결 필요':'연결 끊김';
 function setConn(next){
@@ -951,7 +951,7 @@ on('conn',()=>{
   box.hidden=true;box.replaceChildren();
   try{
    const info=await (await req('update/check',{method:'POST',body:''})).json();
-   const cur=info.current_version||'1.0.1';
+   const cur=info.current_version||appVersion;
    if(info.status==='up_to_date'){
     status.textContent=t('최신 버전입니다 (v{0}).',cur);
    }else if(info.status==='no_release'){

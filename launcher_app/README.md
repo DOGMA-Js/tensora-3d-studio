@@ -24,7 +24,7 @@ python launcher_app/updater.py --apply --base-dir .
 python launcher_app/updater.py --current-version
 
 # Apply a local release ZIP with SHA256SUMS.txt verification (offline test)
-python launcher_app/updater.py --apply --zip TENSORA-3D-Studio-1.0.1.zip --sums SHA256SUMS.txt --base-dir . --new-version 1.0.1
+python launcher_app/updater.py --apply --zip TENSORA-3D-Studio-1.2.0.zip --sums SHA256SUMS.txt --base-dir . --new-version 1.2.0
 ```
 
 To skip the startup update check when launching via `Start-TENSORA-3D-Studio.cmd`, set `TENSORA_SKIP_UPDATE_CHECK=1`.

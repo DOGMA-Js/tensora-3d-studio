@@ -1,4 +1,4 @@
-# TENSORA 3D Studio 1.0.1 by CHIEFLEE
+# TENSORA 3D Studio 1.2.0 by CHIEFLEE
 
 [Download Studio ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [Windows setup](#setup) · [한국어](README.ko.md)
 

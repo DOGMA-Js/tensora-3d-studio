@@ -1,4 +1,4 @@
-# TENSORA 3D Studio 1.0.1 distribution checklist
+# TENSORA 3D Studio 1.2.0 distribution checklist
 
 ## Product identity and release approval
 
