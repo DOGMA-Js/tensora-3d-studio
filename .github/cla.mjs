@@ -3,6 +3,17 @@ export const context = 'CLA / consent'
 export const statement = sha =>
   'I agree to the TENSORA 3D Studio Contributor License Agreement v1.2 for my contributions in this pull request through commit ' + sha + '.'
 
+// Only the individual receiving the grant can omit their own comment.
+// GitHub account and repository node IDs are public identities, not credentials.
+const recipientId = 'U_kgDOE1H3ZQ'
+const projectId = 'R_kgDOWeXYlg'
+
+function recipientSubmission(author, source) {
+  return author?.id === recipientId && source?.project === projectId
+    && source.owner === recipientId && source.headProject === projectId
+    && source.base === 'main' && source.actor === recipientId
+}
+
 function requireEvidence(condition, reason = 'Incomplete GitHub evidence') {
   if (!condition) throw new Error(reason)
 }
@@ -21,12 +32,12 @@ function revision(activity, ref, sha) {
   requireEvidence(Number.isSafeInteger(row.id) && row.id > 0 && row.ref === ref && row.after === sha)
   requireEvidence(['push', 'force_push', 'branch_creation', 'pr_merge', 'merge_queue_merge'].includes(row.activity_type))
   instant(row.timestamp)
-  return { id: row.id, at: row.timestamp }
+  return { id: row.id, at: row.timestamp, actor: row.actor?.node_id }
 }
 
 // GitHub resolves primary and Co-authored-by identities by account, without
 // returning email fields. A missing identity or incomplete list blocks approval.
-export function verify(sha, author, commits, comments, openedAt, revisionAt) {
+export function verify(sha, author, commits, comments, openedAt, revisionAt, source) {
   const cutoff = Math.max(instant(openedAt), instant(revisionAt))
   requireEvidence(/^[0-9a-f]{40}$/.test(sha) && commits.some(c => c.commit.oid === sha))
   const required = new Set([author?.id])
@@ -40,6 +51,8 @@ export function verify(sha, author, commits, comments, openedAt, revisionAt) {
   for (const id of required) {
     requireEvidence(typeof id === 'string' && id.length > 0, 'Unlinked contributor account')
   }
+  // First validate every author and trailer, including those on earlier commits.
+  if (recipientSubmission(author, source)) required.delete(recipientId)
   const accepted = new Set(comments
     .filter(c => c.lastEditedAt === null && c.isMinimized === false && c.body === statement(sha)
       && instant(c.createdAt) > cutoff)
@@ -64,9 +77,10 @@ export async function inspect(graphql, sha, readActivity) {
     const open = kind === 'open'
     const query = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
       repository(owner: $owner, name: $repo) {
+        id owner { id }
         ${open ? fields.open : ''}
         pullRequest(number: $number) {
-          id number state createdAt updatedAt headRefOid headRefName
+          id number state createdAt updatedAt baseRefName headRefOid headRefName
           headRepository { id nameWithOwner }
           author { ... on User { id } }
           ${open ? '' : fields[kind]}
@@ -87,11 +101,13 @@ export async function inspect(graphql, sha, readActivity) {
         && typeof pr.headRefName === 'string' && pr.headRefName.length > 0)
       instant(pr.createdAt)
       instant(pr.updatedAt)
-      const identity = JSON.stringify([pr.id, pr.headRepository.id, repositoryName,
+      const source = { project: repository.id, owner: repository.owner?.id,
+        headProject: pr.headRepository.id, base: pr.baseRefName }
+      const identity = JSON.stringify([pr.id, source, repositoryName,
         pr.headRefName, pr.createdAt, pr.updatedAt])
       snapshot ??= identity
       requireEvidence(snapshot === identity, 'PR changed during verification')
-      branch ??= { repository: repositoryName, ref: 'refs/heads/' + pr.headRefName }
+      branch ??= { source, repository: repositoryName, ref: 'refs/heads/' + pr.headRefName }
       openedAt ??= pr.createdAt
       author ??= pr.author
       requireEvidence(author?.id && author.id === pr.author?.id, 'Cannot verify PR author')
@@ -120,8 +136,9 @@ export async function inspect(graphql, sha, readActivity) {
   const open = await read('open')
   requireEvidence(open.filter(p => p.headRefOid === sha).length === 1, 'Ambiguous PR head')
   const after = await currentRevision()
-  requireEvidence(before.id === after.id && before.at === after.at, 'Branch changed during verification')
-  return verify(sha, author, commits, comments, openedAt, after.at)
+  requireEvidence(before.id === after.id && before.at === after.at && before.actor === after.actor,
+    'Branch changed during verification')
+  return verify(sha, author, commits, comments, openedAt, after.at, { ...branch.source, actor: after.actor })
 }
 
 export async function run(env = process.env, request = fetch) {
@@ -157,7 +174,7 @@ export async function run(env = process.env, request = fetch) {
   try {
     const missing = await inspect(graphql, HEAD_SHA, readActivity)
     state = missing ? 'failure' : 'success'
-    description = missing ? `Missing ${missing} current CLA acceptance(s). See CONTRIBUTING.md.` : 'All identified contributors accepted CLA v1.2 for this head.'
+    description = missing ? `Missing ${missing} current CLA acceptance(s). See CONTRIBUTING.md.` : 'CLA v1.2 requirements met for this head.'
   } catch {
     // Never print GitHub responses, commit messages, comment bodies or author details.
   }

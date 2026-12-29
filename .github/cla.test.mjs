@@ -76,6 +76,77 @@ function fixture(modify = () => {}) {
   }
 }
 
+const recipient = 'U_kgDOE1H3ZQ', project = 'R_kgDOWeXYlg'
+const ownerActivity = async () => [{ ...change, activity_type: 'branch_creation', actor: { node_id: recipient } }]
+
+function ownerFixture({ owner = recipient, openerId = recipient, base = 'main', target = project,
+  source = project, changes = [commit(head, recipient)], replies = [] } = {}) {
+  const read = fixture((kind, pr, page) => {
+    pr.author = { id: openerId }
+    pr.baseRefName = base
+    pr.headRepository = { id: source, nameWithOwner: 'DOGMA-Js/tensora-3d-studio' }
+    if (kind === 'open') return
+    page.nodes = kind === 'commits' ? changes : replies
+    page.totalCount = page.nodes.length
+    page.pageInfo = { hasNextPage: false, endCursor: null }
+  })
+  return async (query, cursor) => {
+    assert.match(query, /id owner \{ id \}/)
+    assert.match(query, /baseRefName/)
+    const data = await read(query, cursor)
+    Object.assign(data.repository, { id: target, owner: { id: owner } })
+    return data
+  }
+}
+
+test('only the grant recipient on an authenticated upstream change can omit their own comment', async () => {
+  assert.equal(await inspect(ownerFixture(), head, ownerActivity), 0)
+  const push = async () => [{ ...change, actor: { node_id: recipient } }]
+  assert.equal(await inspect(ownerFixture(), head, push), 0)
+  // No exemption based on names, the triggering actor, a role or commit metadata alone.
+  for (const opts of [{ owner: 'other' }, { target: 'copy' }, { source: 'fork' }, { base: 'other' },
+    { openerId: 'other', changes: [commit(head, 'other')] }]) {
+    assert.equal(await inspect(ownerFixture(opts), head, ownerActivity), 1)
+  }
+  for (const actor of [undefined, { login: 'DOGMA-Js' }, { node_id: 'another-admin' }]) {
+    assert.equal(await inspect(ownerFixture(), head, async () => [{ ...change, actor }]), 1)
+  }
+  assert.equal(await inspect(ownerFixture({ replies: [comment(recipient)] }), head, activity), 0)
+})
+
+test('earlier contributors and co-authors must still accept the current head on an owner PR', async () => {
+  const changes = [commit(old, 'earlier'), commit(head, recipient, 'joint')]
+  for (const [replies, expected] of [[[], 2], [[comment(recipient)], 2], [[comment('joint')], 1],
+    [[comment('joint'), comment('earlier')], 0],
+    [[comment('joint'), { ...comment('earlier'), body: statement(old) }], 1]]) {
+    assert.equal(await inspect(ownerFixture({ changes, replies }), head, ownerActivity), expected)
+  }
+  const back = async () => [{ ...change, actor: { node_id: recipient }, activity_type: 'force_push',
+    timestamp: '2026-03-08T11:00:03Z' }]
+  const replies = [comment('joint'), comment('earlier')]
+  assert.equal(await inspect(ownerFixture({ changes, replies }), head, back), 2)
+})
+
+test('owner changes still reject unlinked, incomplete or changing evidence', async () => {
+  const malformed = commit(head, recipient, 'joint')
+  malformed.commit.authors.nodes.pop()
+  for (const changes of [[commit(head, recipient, null)], [malformed]]) {
+    await assert.rejects(inspect(ownerFixture({ changes }), head, ownerActivity))
+  }
+  let calls = 0
+  await assert.rejects(inspect(ownerFixture(), head, async () =>
+    [{ ...change, actor: { node_id: ++calls === 1 ? recipient : 'other' } }]))
+  for (const modify of [r => { r.owner.id = 'other' }, r => { r.id = 'other' },
+    r => { r.pullRequest.baseRefName = 'other' }]) {
+    const read = ownerFixture()
+    await assert.rejects(inspect(async (query, cursor) => {
+      const data = await read(query, cursor)
+      if (query.includes('pullRequests(')) modify(data.repository)
+      return data
+    }, head, ownerActivity))
+  }
+})
+
 test('reads all pages and checks live head again before success', async () => {
   assert.equal(await inspect(fixture(), head, activity), 0)
   await assert.rejects(inspect(fixture((kind, pr) => { if (kind === 'open') pr.headRefOid = old }), head, activity))
