@@ -9,7 +9,7 @@ import sys
 PINNED = {
     "presets/demo-motion.json": "0d01b7168b5fa3975554f66381cc050add1b5721d6d303fdabd43f4101d77fc8",
     "presets/expressions.json": "59cc0bcec3acb5ad4046e5eabb591a4a7c46730f30c618bb872144122512753f",
-    "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
+    "engine/fit_one.py": "d66010fa3f050113d1450ef75e8253f19a1c7d6b4fed474443f90c160d8df266",
     "mcp/server.mjs": "f4a5a6905adc8c4394197361af8102840a146c7b027e11492fadaebb71c867fc",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
     "static/viewport/index.js": "63b27fea5d4942103c62afd9b7d3053bacb2b9427f73c677b4c49ffc27f9ac67",
@@ -43,7 +43,7 @@ for folder, names in {
     "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py portrait.py portrait_surface.py profile_lips.py
-        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py""",
+        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py views_fit.py""",
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
     "launcher_app": "__init__.py README.md updater.py",
