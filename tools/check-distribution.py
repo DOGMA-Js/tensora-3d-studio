@@ -43,7 +43,7 @@ for folder, names in {
     "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py portrait.py portrait_surface.py profile_lips.py
-        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py""",
+        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py views_fit.py""",
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
     "launcher_app": "__init__.py README.md updater.py",
