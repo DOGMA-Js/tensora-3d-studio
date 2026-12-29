@@ -176,7 +176,7 @@ TENSORA 3D Studio is **source available** under the [TENSORA 3D Studio Community
 
 - **Selling your work.** You can sell models, deliver client projects and use your exports in paid games and films. Check [output rights](OUTPUT-LICENSE.md) for permissions and third-party materials.
 - **Providing Studio to customers.** You need a [separate written agreement](COMMERCIAL.md) to distribute Studio commercially or let customers use its fitting, generation, editing or export features through a commercial product, service or API. This includes commercial free tiers, ad- or affiliate-funded generators, services used to gather sales leads or monetize user data, and copies or access bundled with paid training or membership. You can charge for teaching with your own demonstration.
-- **Contributing.** We currently accept issue reports only. See the [contribution policy](CONTRIBUTING.md) and [CLA v1.2](CLA.md) for the requirements before code can be merged.
+- **Contributing.** We welcome [bug reports and suggestions](https://github.com/DOGMA-Js/tensora-3d-studio/issues). We review [external code contributions](CONTRIBUTING.md) only when the project maintainer has specifically requested them. See [CLA v1.2](CLA.md).
 
 For a source release or offline package, follow the [distribution checklist](docs/distribution.md). See the [project notices](NOTICE), [third-party licenses](THIRD-PARTY-NOTICES.md) and [demo media terms](docs/dependencies.md#demo-media-inputs-and-exports). Google GNM and other dependencies keep their own licenses.
 
