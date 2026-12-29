@@ -173,8 +173,9 @@ export function labPanel(){
    ${experiment('bustTopo',`<div class="labRow">
     <div><label for="lab-bustTopo">가슴 보강 토폴로지 복원</label><span>V4 · 전신+얼굴 완료 작업에서 별도 GLB 저장</span>
      <p class="sub" id="topoHint">자동 보정 결과와 원본 사진 00·01·02·06·07이 필요합니다. 원본은 유지합니다. 보강 사본은 골격 포즈 전용이며 표정·조형·기존 작업으로 다시 열기는 지원하지 않습니다.</p>
+     <p class="sub" id="topoLimit">V4의 한계 · 체형에 비해 가슴이 매우 큰 경우 사진 속 크기와 형태를 그대로 복원하지 못합니다.</p>
     </div>
-    <input id="lab-bustTopo" type="checkbox" role="switch" aria-describedby="topoHint">
+    <input id="lab-bustTopo" type="checkbox" role="switch" aria-describedby="topoHint topoLimit">
    </div>`,'2026-12-29T00:01','V4')}
    <div class="labOptions labGeneration" id="labChestNotice">
    <div class="labRow"><div><strong>가슴 입체 보정</strong>
