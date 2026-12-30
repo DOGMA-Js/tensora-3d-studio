@@ -820,6 +820,16 @@ function exportDialog(result,label,reveal){
   zip.textContent='ZIP · '+result.bundle.file;
   $('#destination').append(zip);
  }
+ if(result.wrinkleRig?.file){
+  const wr=document.createElement('div');
+  wr.textContent='Blender · '+result.wrinkleRig.file;
+  $('#destination').append(wr);
+ }
+ if(result.wrinkleRig?.bundle?.file){
+  const wrz=document.createElement('div');
+  wrz.textContent='Wrinkle ZIP · '+result.wrinkleRig.bundle.file;
+  $('#destination').append(wrz);
+ }
  on('openFolder',reveal);on('ok',closeModal);
 }
 function revealLook(result){

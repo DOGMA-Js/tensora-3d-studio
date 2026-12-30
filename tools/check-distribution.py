@@ -40,17 +40,18 @@ REQUIRED = set("""
 """.split()).union(PINNED).union(BINARIES)
 for folder, names in {
     "docs": "mesh-editing.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
-    "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
-        ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
+    "engine": """arkit_rig.py blender_wrinkle_rig.py body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
+        ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py face_wrinkles.py facial_anatomy.py
         identity.py mesh_edit.py portrait.py portrait_surface.py profile_lips.py
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py views_fit.py""",
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
     "launcher_app": "__init__.py README.md updater.py",
+    "scripts": "generate_wrinkle_rig.py",
     "src/viewport": "ambient.js finish.js model.js rig.js viewer.js",
     "static": """app.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js review-text.js review.css rig-ui.js style.css theme.js""",
-    "tests": "__init__.py test_updater.py",
+    "tests": "__init__.py test_arkit_rig.py test_blender_wrinkle_rig.py test_face_wrinkles.py test_facial_anatomy.py test_updater.py",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
 ALLOWED = re.compile(
