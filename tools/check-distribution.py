@@ -12,7 +12,7 @@ PINNED = {
     "engine/fit_one.py": "d66010fa3f050113d1450ef75e8253f19a1c7d6b4fed474443f90c160d8df266",
     "mcp/server.mjs": "f4a5a6905adc8c4394197361af8102840a146c7b027e11492fadaebb71c867fc",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "63b27fea5d4942103c62afd9b7d3053bacb2b9427f73c677b4c49ffc27f9ac67",
+    "static/viewport/index.js": "99dad102619698682b97a03ed6bd7ba0a019c0514e6fbde632855eed7e31848c",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
@@ -21,7 +21,7 @@ PINNED = {
 # SHA-256 over sorted "<file sha256>  <relative POSIX path>\n" lines.
 ASSETS = {
     "docs/media/example-c": "4446836b1fccfced223859c370f79781a90d905c7624016bc2ebbb314280fe43",
-    "static/files": "ec159e3eecb7edaf6315aa0ba174deae9eb9e1abd1b6efa8f3b08b6c7aea97f1",
+    "static/files": "fa234cc8ce335131caa0a2d0b42580d16447fdfdb45a705a443043d8b82a5511",
     "docs/media": "2d2561bcee5610f5ec92f9043e8d8ebfb1770b53b2575358fb08aa66e2f9853e",
 }
 BINARIES = {
@@ -41,22 +41,23 @@ REQUIRED = set("""
 for folder, names in {
     "docs": "mesh-editing.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
     "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
-        ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
+        ear_detail.py eye_details.py eye_pipeline.py eye_reconstruction.py eye_textures.py eyelash_system.py eyelid_anatomy.py
+        face.py face_auto.py face_outline.py face_texture.py face_views.py
         identity.py mesh_edit.py portrait.py portrait_surface.py profile_lips.py
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py views_fit.py""",
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
     "launcher_app": "__init__.py README.md updater.py",
-    "src/viewport": "ambient.js finish.js model.js rig.js viewer.js",
-    "static": """app.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
+    "src/viewport": "ambient.js eyes.js finish.js model.js rig.js viewer.js",
+    "static": """app.js combined.js eye-ui.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js review-text.js review.css rig-ui.js style.css theme.js""",
-    "tests": "__init__.py test_updater.py",
+    "tests": "__init__.py test_eye_reconstruction.py test_eyelash_system.py test_eyelid_anatomy.py test_updater.py",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
 ALLOWED = re.compile(
     r"\.gitignore|\.github/FUNDING\.yml"
     r"|(?:LICENSES|mcp)/[A-Za-z0-9_-][\w.-]*\.(?:md|txt)"
-    r"|static/files/[\w-]+\.woff2|docs/media/[\w-]+\.(?:gif|png|mp4)"
+    r"|static/files/[\w-]+\.(?:woff2|png)|docs/media/[\w-]+\.(?:gif|png|mp4)"
 )
 SECRET = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|hf_)[A-Za-z0-9_]{20,}"

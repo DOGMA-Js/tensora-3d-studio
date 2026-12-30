@@ -70,7 +70,9 @@ def package(handler,key,variant,action,body):
                     for node,tr in zip(joints,t):doc['nodes'][node]['translation']=tr
                 for node,quat in zip(joints,q):doc['nodes'][node]['rotation']=quat
                 for mesh in doc['meshes']:mesh['weights']=v
-                md=doc['extras']['gnm'];shape=v[md['expressionCount']:]
+                md=doc['extras']['gnm']
+                id_end=min([md[k] for k in ('pupilTargetStart','eyelidTargetStart') if k in md] or [len(v)])
+                shape=v[md['expressionCount']:id_end]
                 if any(shape):
                     import numpy as np
                     basis_id = md['jointIdentity'] if md['mode']=='face' else md['fittedJointIdentity']
