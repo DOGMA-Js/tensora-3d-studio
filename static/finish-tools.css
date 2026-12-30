@@ -1,0 +1,55 @@
+/* Texture and surface tools use the same inspector as the native sculpt controls. */
+#generationTools{margin:12px 0 16px}
+#generationTools .genTool{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}
+#generationTools label,#sculptExtras label.scGuide,#sculptExtras .nextGeneration>label,.finishControls .scGuide{
+ display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;cursor:pointer}
+#generationTools input,#sculptExtras input,.finishControls input{margin:0;accent-color:var(--wb-accent)}
+#generationTools .sub,#sculptExtras .sub{font-size:11px;line-height:1.55;margin:4px 0;color:var(--sub)}
+#generationTools .sub{margin-left:21px}
+#fitTracedEars,#launchPhotoFit{padding:5px 9px;background:var(--wb-select);color:var(--hi);border:1px solid var(--line);font-size:12px;border-radius:6px;height:auto}
+#fitTracedEars{margin:5px 0 0 21px}
+#sculptExtras{border-bottom:1px solid var(--line);padding:0 0 10px;margin-bottom:12px}
+#sculptExtras .scFinishGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#sculptPane #sculptExtras .scFinishGrid button{display:flex;align-items:center;justify-content:flex-start;gap:6px;font-size:12px;background:var(--wb-inset);border-radius:6px;border:1px solid var(--line);padding:7px;height:auto;min-height:36px;line-height:1.3;white-space:normal;margin:0;min-width:0;overflow-wrap:anywhere;text-align:left}
+#sculptPane #sculptExtras .scFinishGrid button:enabled:hover{background:var(--wb-select);border-color:var(--wb-accent)}
+#sculptExtras .scFinishGrid i{display:flex;color:var(--hi)}
+#sculptExtras [hidden],#sculptPane .hullSwitch[hidden],#generationTools [hidden],#scene #lightCompare[hidden]{display:none!important}
+#sculptExtras .scGuide{margin:10px 0 4px}
+.nextGeneration{font-size:12px;margin-top:9px}
+.nextGeneration summary,.toolGallery summary{cursor:pointer;color:var(--hi);font-weight:600}
+.nextGeneration>label,.nextGeneration .labOptions{margin-top:10px}
+.nextGeneration .limbRow{display:flex;gap:4px;flex-wrap:wrap;font-size:11px}
+.nextGeneration .limbRow label{display:flex;gap:3px;align-items:center}
+.nextGeneration .labRow{display:flex;justify-content:space-between;align-items:center}
+.nextGeneration .labRow span{display:none}
+.toolGallery{margin:15px 0}
+.toolGallery .labExperiment{padding:10px 0;border-bottom:1px solid var(--line)}
+#scene #lightCompare{flex:none;align-items:center;gap:5px;font-size:12px;padding:0 10px;border:1px solid var(--line);color:var(--fg);min-height:34px}
+#scene #lightCompare[aria-pressed=true],#finishDialog button[aria-pressed=true]{background:var(--wb-select);color:var(--hi);border-color:var(--wb-accent)}
+#lightCompare i,#lightCompare svg{display:block;width:15px;height:15px}
+@media(max-width:1300px){#lightCompare span{display:none}#scene #lightCompare{padding:0 7px}}
+#finishDialog{background:var(--ivory);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:0;width:min(1040px,95vw);max-height:94dvh;box-shadow:0 18px 60px #0004}
+#finishDialog::backdrop{background:#10142188}
+.finishHead,.finishActions{display:flex;align-items:center;gap:6px}
+.finishHead{padding:12px 17px;border-bottom:1px solid var(--line);justify-content:space-between}
+.finishHead h2{font-size:17px;color:var(--fg);margin:0}
+.finishHead button{font-size:24px;background:none;width:32px}
+.finishMain{display:grid;grid-template-columns:minmax(0,1fr) 295px;min-height:440px;height:min(71dvh,680px)}
+.finishView{position:relative;overflow:hidden;background:var(--wb-inset)}
+#finishStage{position:absolute;inset:0}
+#finishStage canvas{width:100%;height:100%;display:block;touch-action:none}
+.finishActions{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ivory);border-radius:10px;padding:4px;border:1px solid var(--line);box-shadow:0 3px 14px #0002}
+.finishActions button{height:32px;min-width:40px;font-size:12px;padding:4px 9px;border-radius:6px;white-space:nowrap}
+.finishControls{display:flex;flex-direction:column;gap:15px;overflow:auto;padding:18px;border-left:1px solid var(--line)}
+.finishControls fieldset{padding:0;border:0;min-width:0;margin:0}
+.finishControls legend{padding:0;margin-bottom:7px;color:var(--fg);font-size:13px;font-weight:600}
+.finishControls .sub,#finishStatus{font-size:12px;line-height:1.65;color:var(--sub)}
+.finishOptions{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.finishOptions label{position:relative;min-width:0;cursor:pointer}
+.finishOptions label span{display:flex;align-items:center;justify-content:center;font-size:12px;text-align:center;padding:6px 3px;min-height:38px;height:100%;background:var(--wb-inset);border-radius:6px;border:1px solid var(--line)}
+.finishOptions input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.finishOptions input:checked+span{border-color:var(--wb-accent);color:var(--hi);background:var(--wb-select);font-weight:600}
+.finishOptions input:focus-visible+span{outline:2px solid var(--hi)}
+.finishBottom{margin-top:auto}
+#finishSave{width:100%;height:39px;margin-top:9px}
+@media(max-width:730px){.finishMain{display:flex;flex-direction:column;min-height:0;height:auto}.finishView{height:42dvh;min-height:210px}.finishControls{padding:12px;gap:9px}.finishActions{max-width:95%;overflow:auto}.finishActions button{flex:none}}

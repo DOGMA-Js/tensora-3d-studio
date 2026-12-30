@@ -15,6 +15,7 @@ TENSORA 3D Studio 1.2.0 distributes source code, two prebuilt JavaScript files, 
 | Manrope 4.505 | One variable WOFF2 file, matching the Latin weight file in Fontsource Variable Manrope 5.3.2 | [SIL Open Font License 1.1](../static/files/Manrope-LICENSE) |
 | Noto Sans KR 2.004-H2 | 124 variable WOFF2 subsets | [SIL Open Font License 1.1](../static/files/Noto-LICENSE) and [Adobe credit and reserved font name](../NOTICE) |
 | Optional MCP server | [One Node.js bundle](../mcp/server.mjs) with code from eight npm packages | [MIT, ISC and BSD-3-Clause texts and the CC BY-SA credits for individual snippets](../mcp/NOTICES.txt) and [supplemental credits](dependencies-notices.txt) |
+| TENSORA Rig V2.7.4 (`engine/tensora_rig/`) | Embedded offline CPU adaptive rig solver (revision `c3fcef0`, 108-bone LBS) | [Included MIT License](../engine/tensora_rig/LICENSE) and [NOTICE](../NOTICE) |
 
 Keep the license files and attribution notices with redistributed copies. Preserve the viewer header if you extract the compiled JavaScript. Retain upstream source notices and identify modifications to Apache-licensed files. The [Apache redistribution terms](https://www.apache.org/licenses/LICENSE-2.0) do not generally require publishing your source. The MIT, ISC and BSD terms here require retention of the applicable notices. The BSD non-endorsement condition also applies to fast-uri.
 

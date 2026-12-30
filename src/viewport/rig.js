@@ -1,7 +1,7 @@
+import {createPoseDriver} from './pose-driver.js';
+import {rigInteractions} from './rig-tools.js';
 import * as T from 'three';
 import {createHeelShoes} from './heel-shoes.js';
-import {createPocketFit} from './pocket-fit.js';
-import {createBodyContact,createArmGuard,fitHands} from './body-contact.js';
 // Decode only active morph deltas. Allocating all 735 targets on the GPU would exceed
 // the WebGL texture array limit on many devices.
 // Rebuild smooth normals in native GNM topology, not the UV-split render mesh.
@@ -36,13 +36,17 @@ function updateRigNormals(items,count){
   g.attributes.normal.needsUpdate=true;
  }
 }
-export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
+function rigData(data){
  const size=new DataView(data).getUint32(12,true);
  const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(data,20,size)));
- const m=doc.extras.gnm, n=m.nativeCount, count=m.controlCount;
  const block=(i,C=Float32Array)=>{const v=doc.bufferViews[i];return new C(data,28+size+(v.byteOffset||0),v.byteLength/C.BYTES_PER_ELEMENT)};
+ return {doc,block};
+}
+export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
+ const {doc,block}=rigData(data);
+ const m=doc.extras.gnm, n=m.nativeCount, count=m.controlCount;
  const attr=(i,C)=>block(doc.accessors[i].bufferView,C);
- const joints=doc.skins[0].joints.map(i=>doc.nodes[i]), names=doc.meshes[0].extras.targetNames;
+ const joints=doc.skins[0].joints.map(i=>doc.nodes[i]), names=m.poseChannels??doc.meshes[0].extras.targetNames;
  const angles=Array.from({length:count},()=>[0,0,0]),weights=Array(names.length).fill(0);
  const ctrl=block(m.controlWeights),groups=block(m.groups),dom=new Uint8Array(n);
  for(let k=1;k<count;k++)for(let i=0;i<n;i++)if(ctrl[k*n+i]>ctrl[dom[i]*n+i])dom[i]=k;
@@ -53,95 +57,81 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   return groups[m.groupNames.indexOf(key)*n+i]>.001;
  };
  const parts=[...new Set(['head','neck','eyes','left_eye','right_eye','nose_region','ears','mouth','upper_lip','lower_lip','teeth','tongue',...Object.keys(ranges),...m.groupNames])];
+ const skinItems=model.items.filter(item=>!item.hair);
  const prims=doc.meshes.flatMap(x=>x.primitives),packs=new Map(),items=[];
- if(prims.length!==model.items.length)throw Error('모델이 변경되었습니다.');
- model.items.forEach(({mesh},i)=>{
+ if(prims.length!==skinItems.length)throw Error('모델이 변경되었습니다.');
+ skinItems.forEach(({mesh,positionId},i)=>{
   const g=mesh.geometry,p=prims[i],a=p.attributes,key=a.POSITION;
   if(!packs.has(key)){
    const ids=block(m.maps[key],Uint16Array);
    const slots=[0,1].filter(k=>a['JOINTS_'+k]!=null).map(k=>[attr(a['JOINTS_'+k],Uint8Array),attr(a['WEIGHTS_'+k])]);
-   packs.set(key,{ids,slots,base:g.attributes.position.array.slice(),norm:g.attributes.normal.array.slice(),targets:p.targets,
+   packs.set(key,{ids,slots,positionId,base:g.attributes.position.array.slice(),norm:g.attributes.normal.array.slice(),targets:p.targets,
     color:new T.BufferAttribute(new Float32Array(ids.length),1),geoms:new Set()});
   }
   const pack=packs.get(key);
   if(pack.ids.length!==g.attributes.position.count)throw Error('정점 순서가 일치하지 않습니다.');
   pack.geoms.add(g);items.push({mesh,g,pack,index:g.index});
  });
+ // Late morph data only fills the channel bank. Never rebind the current
+ // mesh, replace its painted material, or reset edits made while loading.
+ let morphs=m.poseChannels?null:{doc,block};
+ function installMorphs(buffer){
+  const next=rigData(buffer),meta=next.doc.extras.gnm,source=next.doc.meshes.flatMap(x=>x.primitives);
+  if(meta.poseChannels||meta.nativeCount!==n||meta.controlCount!==count||meta.adaptive?.version!==m.adaptive?.version||
+     JSON.stringify(meta.centers)!==JSON.stringify(m.centers)||source.length!==prims.length||
+     JSON.stringify(next.doc.meshes[0].extras.targetNames)!==JSON.stringify(names)||
+     !source.every((p,i)=>p.attributes.POSITION===prims[i].attributes.POSITION&&
+       p.targets?.length===names.length&&p.targets.every(a=>next.doc.accessors[a.POSITION]?.count===items[i].pack.ids.length)))
+    throw Error('모델이 변경되었습니다.');
+  source.forEach((p,i)=>{items[i].pack.targets=p.targets});
+  morphs=next;
+ }
  for(const {g,pack} of items)g.setAttribute('rigHighlight',pack.color);
  const scene=model.root.children[0],lines=new T.BufferGeometry(),dots=new T.BufferGeometry();
  let shoes;
  const sticks=new T.LineSegments(lines,new T.LineBasicMaterial({color:0x0586b5,depthTest:false,transparent:true,depthWrite:false}));
  const pivots=new T.Points(dots,new T.PointsMaterial({size:5,color:0x054362,depthTest:false,transparent:true,depthWrite:false}));
  for(const [i,o] of [sticks,pivots].entries()){o.visible=false;o.frustumCulled=false;o.renderOrder=10+i;scene.add(o)}
- let displayBones=false;const bones=(v)=>{displayBones=v;sticks.visible=pivots.visible=v&&!solo;schedule()};
- const baseBind=m.centers.map(v=>new T.Vector3(...v)),axes=m.axes.map(v=>new T.Vector3(...v).normalize());
- let rotation,translation,selected='',solo=false;
- function solve(pose){
-  const local=pose?.rotations??angles.map(v=>new T.Quaternion().setFromEuler(new T.Euler(...v.map(T.MathUtils.degToRad))));
-  const bind=baseBind.map(v=>v.clone()),direction=block(m.fittedJointIdentity);
-  // Corrective targets can follow the identity table without joint deltas.
-  const identityEnd=Math.min(weights.length,m.expressionCount+direction.length/(3*count));
-  for(let j=m.expressionCount;j<identityEnd;j++)if(weights[j]){
-   for(let i=0;i<count;i++){
-    const k=((j-m.expressionCount)*count+i)*3;
-    bind[i].addScaledVector(new T.Vector3().fromArray(direction,k),weights[j]);
-   }
-  }
-  const world=[],pos=[],points=[],edges=[];
-  for(let i=0;i<count;i++){
-   const p=m.parents[i];
-   world[i]=local[i].clone();pos[i]=p<0?bind[i].clone():bind[i].clone().sub(bind[p]);
-   if(p<0&&pose)pos[i].add(pose.offset);
-   if(p>=0){world[i].premultiply(world[p]);pos[i].applyQuaternion(world[p]).add(pos[p]);edges.push(...pos[p].toArray(),...pos[i].toArray())}
-   points.push(...pos[i].toArray());
-  }
-  if(pose?.guard||pose?.heelCm){pose.pos=pos;pose.world=world}
-  for(const [g,raw] of [[lines,edges],[dots,points]]){
-   if(!g.attributes.position)g.setAttribute('position',new T.Float32BufferAttribute(raw,3));
-   else {g.attributes.position.array.set(raw);g.attributes.position.needsUpdate=true}
-  }
-  const dq=m.control.map((c,d)=>{
-   const q=world[c].clone(),k=m.driver[d];
-   if(k>=0){
-    const a=axes[c],b=local[k],dot=b.x*a.x+b.y*a.y+b.z*a.z;
-    const rad=2*Math.atan2(dot,b.w),t=Math.atan2(Math.sin(rad),Math.cos(rad));
-    q.multiply(new T.Quaternion().setFromAxisAngle(a,t*(m.fraction[d]-(k===c?1:0))));
-   }
-   return q.normalize();
-  });
-  rotation=dq.map((q,i)=>{const p=m.parents[i];return (p<0?q:dq[p].clone().invert().multiply(q)).toArray()});
-  translation=m.control.map((c,i)=>{const p=m.parents[i];return (p<0?pos[c]:pos[c].clone().sub(pos[m.control[p]]).applyQuaternion(dq[p].clone().invert())).toArray()});
-  return dq.map((q,i)=>{
-   const c=m.control[i],off=pos[c].clone().sub(bind[c].clone().applyQuaternion(q));
-   return new T.Matrix4().makeRotationFromQuaternion(q).setPosition(off).elements;
-  });
- }
+ let displayBones=false;const bones=(v)=>{displayBones=v;sticks.visible=pivots.visible=v&&!solo;if(!sticks.visible)tools.hide();schedule()};
+ const solver=createPoseDriver({m,block,angles,weights,packs,dom,model,lines,dots});
+ const {baseBind,adaptive}=solver;
+ if(model.body)model.wardrobe?.bindRig(m);
+ let selected='',solo=false;
+ const chest=m.control.indexOf(3);
  function deform(pose){
-  let mats=solve(pose);
-  if(pose?.guard?.(mats,pose))mats=solve(pose);
-  const correction=pose?.contact?.residual(mats)??0;
-  if(correction){
-   pose.offset.y+=correction;
-   for(const mat of mats)mat[13]+=correction;
-   translation[0][1]+=correction;
-   for(const g of [lines,dots]){
-    const pos=g.attributes.position;
-    for(let k=1;k<pos.array.length;k+=3)pos.array[k]+=correction;
-    pos.needsUpdate=true;
-   }
+  const {mats}=solver.evaluate(pose);
+  model.lumiPose={mats,heels:!!pose?.heelCm,stride:pose?.stride};
+  model.atelierHead=mats[model.body?5:1];
+  for(const item of model.items)if(item.hair){
+   item.mesh.matrixAutoUpdate=false;item.mesh.matrix.fromArray(model.atelierHead);
+   item.mesh.matrixWorldNeedsUpdate=true;
   }
+  // Apply the sparse rest-space deformation before skinning. Never feed
+  // posed coordinates back into the bind mesh or the next simulation step.
+  const soft=pose?.drive?.(mats[chest]);
   const morphing=weights.some(Boolean);
   for(const p of packs.values()){
-   const base=morphing?p.base.slice():p.base,normal=p.norm;
+   let base=morphing?p.base.slice():p.base,normal=p.norm;
+   if(soft&&p.positionId===soft.positionId){
+    base=p.flex??=p.base.slice();
+    normal=p.flexNormals??=p.norm.slice();
+    for(let j=0;j<soft.ids.length;j++){
+     const i=3*soft.ids[j],k=3*j;
+     for(let a=0;a<3;a++){
+      base[i+a]=p.base[i+a]+soft.delta[k+a];
+      normal[i+a]=soft.normals[k+a];
+     }
+    }
+   }
    const xyz=p.xyz??=new Float32Array(base.length),out=p.outputNormals??=new Float32Array(normal.length);
    xyz.fill(0);out.fill(0);
    weights.forEach((v,i)=>{
     if(!v)return;
-    const a=doc.accessors[p.targets[i].POSITION],s=a.sparse;
+    const a=morphs.doc.accessors[p.targets[i].POSITION],s=a.sparse;
     if(s){
-     const ids=block(s.indices.bufferView,Uint16Array),values=block(s.values.bufferView);
+     const ids=morphs.block(s.indices.bufferView,Uint16Array),values=morphs.block(s.values.bufferView);
      for(let k=0;k<ids.length;k++)for(let j=0;j<3;j++)base[ids[k]*3+j]+=v*values[k*3+j];
-    }else{const values=block(a.bufferView);for(let j=0;j<base.length;j++)base[j]+=v*values[j]}
+    }else{const values=morphs.block(a.bufferView);for(let j=0;j<base.length;j++)base[j]+=v*values[j]}
    });
    for(const [ji,wt] of p.slots)for(let j=0;j<ji.length;j++){
     const v=wt[j];if(!v)continue;
@@ -167,49 +157,9 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
  // Clip quaternions are relative to the GNM template. A fitted character
  // can have a different resting arm/leg angle. Rotate each segment in its
  // parent's corrected frame without modifying joint lengths or saved angles.
- function bodyPlayer(reference){
-  if(count!==64||reference.length!==count)throw Error('전신 리그가 필요합니다.');
-  const ref=reference.map(p=>new T.Vector3(...p));
-  const corrections=angles.map(()=>new T.Quaternion());
-  const segments=[[0,1],[1,2],[2,3],[3,4],[4,5],[8,9],[9,10],[10,11],[11,20],
-   [32,33],[33,34],[34,35],[35,44],[56,57],[57,58],[58,59],[60,61],[61,62],[62,63]];
-  for(const [i,j] of segments){
-   const actual=baseBind[j].clone().sub(baseBind[i]),ideal=ref[j].clone().sub(ref[i]);
-   if(actual.lengthSq()>1e-9&&ideal.lengthSq()>1e-9)
-    corrections[i].setFromUnitVectors(actual.normalize(),ideal.normalize());
-  }
-  for(const [lo,hi,parent] of [[59,59,58],[63,63,62],[5,7,4]]){
-   for(let i=lo;i<=hi;i++)corrections[i].copy(corrections[parent]);
-  }
-  fitHands(baseBind,ref,corrections,m.parents);
-  const parentInverse=corrections.map((_,i)=>m.parents[i]<0?new T.Quaternion():corrections[m.parents[i]].clone().invert());
-  const contact=createBodyContact(baseBind,ref,packs,dom);
-  const rotations=angles.map(()=>new T.Quaternion()),offset=new T.Vector3(),end=new T.Quaternion();
-  const pose={rotations,offset,contact};
-  let guard,pocket;
-  return {
-   sample(data,a,b,mix,timeRatio,travel,options){
-    const stride=3+count*4,first=a*stride,last=b*stride;
-    for(let i=0;i<count;i++){
-     const j=3+i*4;
-     const q=rotations[i].fromArray(data,first+j).slerp(end.fromArray(data,last+j),mix);
-     q.premultiply(parentInverse[i]).multiply(corrections[i]).normalize();
-    }
-    contact.apply(pose,data,a,b,mix,timeRatio,travel,options);
-    if(options?.arm==='pockets'||options?.arm==='pocketR'){
-     pocket??=createPocketFit(baseBind,packs,dom,m.parents);
-     pocket(pose,options.arm);
-    }
-    const guardArms=options?.kind==='run';
-    pose.guard=guardArms?(guard??=createArmGuard(packs,dom)):null;
-    model.motionOrigin=offset;
-    deform(pose);
-   },
-   restore(){contact.clear();model.motionOrigin=null;deform()}
-  };
- }
+ function bodyPlayer(reference,drive){return solver.player(reference,drive,deform)}
  function select(key='',only=false){
-  selected=key;solo=only&&!!key;bones(displayBones);
+  selected=key;solo=only&&!!key;model.atelierSolo=solo?key:'';bones(displayBones);
   for(const p of packs.values()){
    for(let j=0;j<p.ids.length;j++)p.color.array[j]=key&&has(key,p.ids[j])?1:0;
    p.color.needsUpdate=true;
@@ -233,13 +183,7 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   }
   if(!box.isEmpty())frame(box.getBoundingSphere(new T.Sphere()));
  }
- const abort=new AbortController(),listen=(ev,fn)=>canvas.addEventListener(ev,fn,{signal:abort.signal});
- let start;
- listen('pointerdown',e=>{start=e.isPrimary&&e.button===0&&!e.shiftKey&&!e.ctrlKey?[e.clientX,e.clientY]:null});
- listen('pointercancel',()=>start=null);
- listen('pointermove',e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>4)start=null});
- listen('pointerup',e=>{
-  if(!start||!e.isPrimary)return;start=null;
+ function meshPick(e){
   const r=canvas.getBoundingClientRect(),cast=new T.Raycaster();
   cast.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera);
   const hit=cast.intersectObjects(items.map(t=>t.mesh).filter(x=>x.visible),false)[0];
@@ -248,11 +192,38 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   const key=['left_eye','right_eye','upper_lip','lower_lip','tongue','teeth','ears','nose_region','chin_region','mouth','head'].find(k=>has(k,idx))||
    Object.keys(ranges).find(k=>has(k,idx))||'skin';
   onPick(key,joint);
- });
- solve();
- return {parts,names,joints:joints.slice(0,count).map(x=>x.name),jointCount:joints.length,exprCount:m.expressionCount,angles,weights,select,focus,bones,deform,bodyPlayer,
-  state:()=>({rotation,translation,weights}),dispose(){
-   model.motionOrigin=null;abort.abort();select();
+ }
+ function selectControl(index,editor){
+  const key=({5:'head',6:'left_eye',7:'right_eye'})[index]||
+   Object.keys(ranges).find(k=>index>=ranges[k][0]&&index<=ranges[k][1])||'skin';
+  onPick(key,index,editor);
+ }
+ solver.evaluate();
+ const tools=rigInteractions({canvas,camera,scene,dots,parents:m.parents,angles,adaptive:!!adaptive,
+  visible:()=>pivots.visible,meshPick,select:selectControl,deform,schedule});
+ function configureTools(flags,ui){
+  const extended=tools.configure(flags,ui);
+  const material=pivots.material;
+  if(extended===material.vertexColors)return;
+  if(extended&&!dots.attributes.color){
+   const colors=new Float32Array(joints.length*3);
+   joints.forEach((_,i)=>new T.Color(i<count?0x007da5:0x929ba0).toArray(colors,3*i));
+   dots.setAttribute('color',new T.BufferAttribute(colors,3));
+   // A corrective can sit exactly on its driver. Draw editable points last
+   // without reordering the position array used for projection and picking.
+   dots.setIndex(joints.map((_,i)=>(i+count)%joints.length));
+  }
+  material.vertexColors=extended;
+  material.color.setHex(extended?0xffffff:0x054362);
+  material.size=extended?7:5;material.needsUpdate=true;
+ }
+ return {tools,configureTools,parts,names,adaptive:m.adaptive?.version,joints:joints.slice(0,count).map(x=>x.name),jointCount:joints.length,exprCount:m.expressionCount,angles,weights,select,focus,bones,deform,bodyPlayer,
+  get jointsOnly(){return !morphs},installMorphs,
+  state:()=>solver.state(),dispose(){
+   for(const item of model.items)if(item.hair){
+    item.mesh.matrix.identity();item.mesh.matrixAutoUpdate=true;item.mesh.matrixWorldNeedsUpdate=true;
+   }
+   model.motionOrigin=null;model.lumiPose=null;model.atelierHead=null;tools.hide();select();
    for(const p of packs.values())for(const g of p.geoms){
     g.attributes.position.array.set(p.base);g.attributes.normal.array.set(p.norm);g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true;
     g.boundingSphere=g.boundingBox=null;

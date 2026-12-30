@@ -6,6 +6,140 @@ const futureTools={
  'hair':['헤어 디자인','헤어 디자인 도구는 준비 중입니다. 현재는 모델 생성과 리깅 작업을 이용할 수 있습니다.']
 };
 const toolTargets={generate:'#meshTab','sculpt-face':'#sculptTab','sculpt-body':'#sculptTab',motion:'#bodyMotionTab',rig:'#rigToggle',review:'#reviewOpen',export:'#save'};
+function initFloatingPanels(showInspector){
+ const inspector=one('#wbInspector'),canvas=one('#canvas'),handle=one('#wbPanelHandle');
+ if(!inspector||!canvas||!handle)return;
+ const open=one('#wbFloat'),back=one('#wbDock'),title=one('#wbPanelTitle'),modal=one('#modal');
+ const tabs=all('[data-wb-drag="tab"]',inspector);
+ const active=()=>tabs.find(tab=>tab.getAttribute('aria-pressed')==='true');
+ const enabled=()=>inspector.hasAttribute('data-wb-popups');
+ const clamp=(v,a,b)=>Math.max(a,Math.min(v,Math.max(a,b)));
+ let position=null,drag=null,pending=null,suppress=null;
+ function place(x,y){
+  const box=canvas.getBoundingClientRect(),pad=6,style=inspector.style;
+  if(!box.width||!box.height||!inspector.getClientRects().length)return;
+  style.setProperty('--wb-space-w',Math.max(0,box.width-2*pad)+'px');
+  // Leave the model reachable below the panel on a phone-sized canvas.
+  const gap=box.width<480?Math.min(240,box.height*.32):0;
+  style.setProperty('--wb-space-h',Math.max(0,box.height-2*pad-gap)+'px');
+  const {width,height}=inspector.getBoundingClientRect();
+  x=clamp(x??box.right-width-18,box.left+pad,box.right-width-pad);
+  y=clamp(y??box.top+64,box.top+pad,box.bottom-height-pad);
+  position={x,y};
+  style.setProperty('--wb-x',x+'px');style.setProperty('--wb-y',y+'px');
+ }
+ function chrome(){
+  open.hidden=!enabled()||!!position;
+  open.disabled=!!active()?.disabled;
+  handle.hidden=back.hidden=!position;
+  inspector.toggleAttribute('data-wb-floating',!!position);
+  const label=active()?.textContent.trim()||'';
+  if(title.textContent!==label)title.textContent=label;
+ }
+ function dock(focus=true){
+  pending=position=null;chrome();
+  for(const name of ['x','y','space-w','space-h'])inspector.style.removeProperty('--wb-'+name);
+  if(focus)(active()?.disabled?open:active())?.focus({preventScroll:true});
+ }
+ function update(){
+  if(!enabled())return;
+  if(pending&&active()===pending.tab){
+   const {x,y}=pending;pending=null;
+   showInspector(true);position={x,y};chrome();place(x,y);
+   handle.focus({preventScroll:true});
+  }else{
+   // A failed/cancelled rig load must not detach an unrelated later tab.
+   if(pending&&!pending.tab.disabled&&!modal.open)pending=null;
+   chrome();
+  }
+ }
+ function request(tab,x,y){
+  if(!enabled()||!tab||tab.disabled||(one('#regionDialog[open]')&&tab!==active()))return;
+  // Only the native tab path owns confirmations, async rig setup and editing.
+  // Re-dragging the selected tool must never re-enter it or clear Undo.
+  if(active()!==tab)tab.click();
+  // Closing motion can schedule a temporary mesh state before sculpt opens.
+  queueMicrotask(()=>{if(enabled()){pending={tab,x,y};update()}});
+ }
+ function clearDrag(){
+  drag=null;
+  delete document.body.dataset.wbDropping;
+  document.body.style.removeProperty('--wb-drag-x');document.body.style.removeProperty('--wb-drag-y');
+ }
+ function cancel(){
+  if(!drag)return;
+  const {source,id,start,moved}=drag;
+  clearDrag();
+  if(source.hasPointerCapture(id))source.releasePointerCapture(id);
+  if(start&&moved&&position)place(start.x,start.y);
+ }
+ inspector.addEventListener('pointerdown',e=>{
+  if(!enabled()||drag||!e.isPrimary||e.button!==0)return;
+  suppress=null;
+  const source=e.target.closest('[data-wb-drag]');
+  if(!source||source.disabled)return;
+  source.setPointerCapture(e.pointerId);
+  drag={source,id:e.pointerId,x:e.clientX,y:e.clientY,start:source===handle?position:null,moved:false};
+ });
+ inspector.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.moved&&Math.hypot(dx,dy)<7)return;
+  drag.moved=true;suppress=drag.source;
+  if(drag.start){place(drag.start.x+dx,drag.start.y+dy);return}
+  document.body.dataset.wbDropping=drag.source.textContent.trim();
+  document.body.style.setProperty('--wb-drag-x',e.clientX+'px');
+  document.body.style.setProperty('--wb-drag-y',e.clientY+'px');
+ });
+ inspector.addEventListener('pointerup',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const {source,moved,start}=drag;
+  clearDrag();
+  if(!moved||start)return;
+  const box=canvas.getBoundingClientRect(),strip=source.parentElement.getBoundingClientRect(),x=e.clientX,y=e.clientY;
+  if(x>=strip.left&&x<=strip.right&&y>=strip.top&&y<=strip.bottom)return;
+  if(x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom)request(source,x-90,y-18);
+ });
+ for(const type of ['lostpointercapture','pointercancel'])inspector.addEventListener(type,e=>{
+  if(e.pointerId===drag?.id)cancel();
+ });
+ window.addEventListener('blur',cancel);
+ inspector.addEventListener('click',e=>{
+  // Pointer capture also sends a click to the source after drop. Stop it before
+  // the workTabs capture handler can close the active sculpt/motion session.
+  if(suppress?.contains(e.target)&&e.detail){suppress=null;e.preventDefault();e.stopImmediatePropagation();return}
+  if(e.target.closest('#workTabs button'))pending=null;
+ },true);
+ open.addEventListener('click',()=>request(active()));
+ back.addEventListener('click',()=>dock());
+ modal.addEventListener('close',update);
+ window.addEventListener('keydown',e=>{
+  if(!enabled()||e.defaultPrevented||e.isComposing||one('dialog[open]'))return;
+  const tab=e.target.closest?.('[data-wb-drag="tab"]');
+  if(e.key==='Escape'&&drag)cancel();
+  else if(e.key==='Escape'&&position&&(tab||handle===e.target||back===e.target))dock();
+  else if(tab&&e.altKey&&e.key==='Enter'&&!e.repeat)request(tab);
+  else if(position&&e.target===handle&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+   const step=e.shiftKey?48:12;
+   place(position.x+step*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),
+    position.y+step*((e.key==='ArrowDown')-(e.key==='ArrowUp')));
+  }else return;
+  e.preventDefault();e.stopPropagation();
+ },true);
+ const bounds=new ResizeObserver(()=>{if(position)place(position.x,position.y)});
+ bounds.observe(canvas);bounds.observe(inspector);
+ function syncPreference(){
+  for(const tab of tabs){
+   if(enabled())tab.setAttribute('aria-keyshortcuts','Alt+Enter');
+   else tab.removeAttribute('aria-keyshortcuts');
+  }
+  if(enabled())update();
+  else{cancel();dock(false)}
+ }
+ new MutationObserver(syncPreference).observe(inspector,{attributes:true,attributeFilter:['data-wb-popups']});
+ syncPreference();
+ return update;
+}
 function init(){
  const menubar=one('.wb-menubar');
  if(!menubar)return;
@@ -135,7 +269,7 @@ function init(){
   const b=e.target.closest('[data-wb-action]');
   if(!b||!menu||!submenu?.sub.contains(b)||b.disabled)return;
   const target=targetFor(b);close(true);
-  if(['past','reset','meshTab','rigToggle','sculptTab','addPhotos','addZip'].includes(target?.id)){if(preview)closePreview();if(target.id!=='past')showInspector(true)}
+  if(['past','meshTab','rigToggle','sculptTab','addPhotos','addZip'].includes(target?.id)){if(preview)closePreview();if(target.id!=='past')showInspector(true)}
   proxy(target,b.dataset.wbLab!==undefined?'#labChoice':b.dataset.wbMotion!==undefined?'#motionChoice':null);
  });
  document.addEventListener('click',e=>{if(menu&&!menubar.contains(e.target))close()});
@@ -183,6 +317,7 @@ function init(){
   toggle?.setAttribute('aria-expanded',String(open));
  }
  toggle?.addEventListener('click',()=>showInspector(!document.body.classList.contains('wb-inspector-open')));
+ const updateFloating=initFloatingPanels(showInspector);
  function openPreview(tool){
   if(!futureTools[tool]||!future)return;
   preview=tool;future.hidden=false;update();
@@ -222,6 +357,7 @@ function init(){
  const put=(selector,value)=>{const el=one(selector);if(el&&el.textContent!==value)el.textContent=value};
  function update(){
   syncActions();
+  updateFloating?.();
   const rig=one('#rigToggle'),compare=one('#compareBox');
   const sculpt=one('#sculptTab');
   const real=one('#bodyMotionTab')?.getAttribute('aria-pressed')==='true'?'motion':sculpt?.getAttribute('aria-pressed')==='true'
@@ -240,7 +376,7 @@ function init(){
   if(preview){put('#futureTitle',t(futureTools[preview][0]));put('#futureDescription',t(futureTools[preview][1]))}
   put('#wbConnection',one('#connected')?.textContent||'');
   put('#wbGeometry',one('#titleplate')?.hidden?'':one('#dimensions')?.textContent||'');
-  put('#wbMode',preview?t(futureTools[preview][0]):real==='motion'?'전신 모션':real==='rig'?(one('#rigTabLabel')?.textContent||t('부위 · 리깅')):
+  put('#wbMode',preview?t(futureTools[preview][0]):real==='motion'?t('전신 모션'):real==='rig'?(one('#rigTabLabel')?.textContent||t('부위 · 리깅')):
    t(real==='sculpt-body'?'신체 조형':real==='sculpt-face'?'얼굴 조형':'메시 생성'));
  }
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(()=>{scheduled=false;update()})}}
@@ -248,6 +384,7 @@ function init(){
  // Observe the original controls only, never our own mirrors or chrome.
  const originals=new Set([one('#meshTab'),one('#rigToggle'),one('#compareBox'),one('#connected'),one('#dimensions'),one('#titleplate'),one('#rigTabLabel'),...Object.values(toolTargets).map(one),...all('[data-wb-action]',menubar).map(targetFor)].filter(Boolean));
  for(const el of originals)observer.observe(el,{attributes:true,attributeFilter:['disabled','hidden','aria-pressed','aria-disabled','data-sculpt-area','data-mesh-mode'],childList:true,characterData:true,subtree:true});
+ window.addEventListener('gnm:input-reset',()=>{if(preview)closePreview();showInspector(true)});
  window.addEventListener('gnm:language',schedule);
  update();
 }

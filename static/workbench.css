@@ -252,6 +252,50 @@ body.wide #scene{grid-column:1}
 }
 @media(max-height:560px) and (min-width:671px){.wb-rail-main{gap:3px}#wbInspector{overflow:hidden}#wbInspector .fields.dual{flex:1;overflow:auto}.wb-menu-panel{max-height:calc(100dvh - var(--head) - 30px);overflow:auto}}
 
+/* Float the existing inspector, keeping all four tab panels in their original DOM. */
+#wbInspector[data-wb-popups] .wb-inspector-head{display:flex;padding-inline:12px 8px}
+#wbInspector[data-wb-popups] .wb-inspector-head small,
+#wbInspector[data-wb-floating] .wb-docked-title{display:none}
+#wbInspector[data-wb-popups] [data-wb-drag]:not(:disabled){cursor:grab;touch-action:none;user-select:none}
+#wbInspector[data-wb-popups] [data-wb-drag]:active{cursor:grabbing}
+#wbInspector .wb-inspector-head button{height:30px;padding:0 7px;border-radius:4px;color:var(--wb-accent);flex:none}
+#wbInspector .wb-inspector-head button:hover{background:var(--wb-select)}
+#wbInspector #wbPanelHandle{flex:1;min-width:0;height:100%;padding-right:8px}
+#wbPanelHandle::before{content:"";width:10px;height:15px;flex:none;background:radial-gradient(circle,var(--sub) 1px,transparent 1.3px) 0 0/5px 5px}
+#wbPanelTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wbPanelHandle:focus-visible{outline:2px solid var(--wb-accent);outline-offset:-3px}
+body:not(.wide)>main:has(>#wbInspector[data-wb-floating]){grid-template-columns:var(--rail) minmax(0,1fr)}
+#wbInspector[data-wb-floating]{
+ position:fixed;inset:var(--wb-y) auto auto var(--wb-x);z-index:12;
+ width:min(366px,var(--wb-space-w));height:min(660px,var(--wb-space-h));
+ border:1px solid color-mix(in srgb,var(--wb-accent) 42%,var(--line));border-radius:8px;
+ box-shadow:0 12px 34px #0003,0 2px 7px #0001;overscroll-behavior:contain;
+}
+#wbInspector[data-wb-floating] :is(.fields,#rigPane,#sculptPane,#bodyMotionPane){overscroll-behavior:contain}
+#wbInspector[data-wb-floating] #bodyMotionPane{overflow-y:auto;scrollbar-width:thin}
+#wbInspector[data-wb-floating] #bmList{min-height:96px}
+@media(max-width:540px){
+ #wbInspector[data-wb-floating] #bmCategories button{height:32px;flex-direction:row;gap:3px}
+ #wbInspector[data-wb-floating] #bmCategories svg{width:16px;height:16px}
+ #wbInspector[data-wb-floating] .bm-player{padding-block:6px}
+}
+body[data-wb-dropping] #canvas::after{
+ content:"";position:absolute;inset:6px;pointer-events:none;border:2px dashed var(--wb-accent);border-radius:8px;
+ background:color-mix(in srgb,var(--wb-accent) 6%,transparent)
+}
+body[data-wb-dropping]::after{
+ content:attr(data-wb-dropping);position:fixed;left:var(--wb-drag-x);top:var(--wb-drag-y);transform:translate(-50%,-50%);
+ z-index:14;pointer-events:none;padding:7px 12px;border:1px solid var(--wb-accent);border-radius:5px;box-shadow:0 3px 8px #0002;
+ color:var(--fg);background:var(--wb-select);font-size:12px;font-weight:650;white-space:nowrap
+}
+@media(max-height:600px){
+ #wbInspector[data-wb-floating]{overflow-y:auto}
+ #wbInspector[data-wb-floating] .wb-inspector-head{position:sticky;top:0;z-index:3}
+ #wbInspector[data-wb-floating]>.fields{min-height:130px}
+ #wbInspector[data-wb-floating] :is(#bodyMotionPane,#sculptPane){min-height:355px}
+ #wbInspector[data-wb-floating] #rigPane{min-height:180px}
+}
+
 /* One compact, anchored application menu at the extreme upper-left. */
 body>.topbar{gap:13px}
 .wb-menubar{width:32px;justify-content:center}
@@ -323,10 +367,10 @@ body>.topbar{gap:13px}
 #motionPrefs :is(.motionTop,.motionCaption,.motionRow,.motionReset){display:flex;align-items:center;justify-content:space-between;gap:12px}
 #motionPrefs label,.motionCaption>span{font-size:13px;font-weight:620}
 #motionPrefs .motionTop label{font-size:15px}
-:is(#motionEnabled,#presetEnabled,#labPrefs [role=switch]){appearance:none;flex:none;width:39px;height:22px;border:1px solid var(--line);border-radius:13px;background:var(--sub);cursor:pointer;margin:0;display:grid;align-items:center;padding:0 3px}
-:is(#motionEnabled,#presetEnabled,#labPrefs [role=switch]):checked{background:var(--wb-accent)}
-:is(#motionEnabled,#presetEnabled,#labPrefs [role=switch]):before{content:'';width:15px;height:15px;background:#fff;border-radius:50%;box-shadow:0 1px 2px #0002}
-:is(#motionEnabled,#presetEnabled,#labPrefs [role=switch]):checked:before{transform:translateX(16px)}
+:is(#motionEnabled,#presetEnabled,#labPrefs [role=switch],:is(#generalPrefs,#rigPane) .rigOptions [role=switch]){appearance:none;flex:none;width:39px;height:22px;border:1px solid var(--line);border-radius:13px;background:var(--sub);cursor:pointer;margin:0;display:grid;align-items:center;padding:0 3px}
+:is(#motionEnabled,#presetEnabled,#labPrefs [role=switch],:is(#generalPrefs,#rigPane) .rigOptions [role=switch]):checked{background:var(--wb-accent)}
+:is(#motionEnabled,#presetEnabled,#labPrefs [role=switch],:is(#generalPrefs,#rigPane) .rigOptions [role=switch]):before{content:'';width:15px;height:15px;background:#fff;border-radius:50%;box-shadow:0 1px 2px #0002}
+:is(#motionEnabled,#presetEnabled,#labPrefs [role=switch],:is(#generalPrefs,#rigPane) .rigOptions [role=switch]):checked:before{transform:translateX(16px)}
 #motionPrefs .motionRow{margin:14px 0}
 #motionPrefs .motionRow label{flex:none}
 #motionScope{min-width:0;max-width:66%;width:222px;padding:6px 9px;height:35px;cursor:pointer;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--fg);font:inherit}
@@ -387,24 +431,35 @@ body>.topbar{gap:13px}
 #labLimbShape{accent-color:var(--wb-accent);height:15px;width:15px;margin:0}
 @media(pointer:coarse){.limbRow label span{min-height:40px}}
 
-#photoPrefs{margin-top:16px;padding:15px 0 0;border-top:1px solid var(--line)}
-#photoPrefsLabel{font-weight:650;font-size:14px;cursor:pointer}
-.presetAreas{display:flex;gap:8px;margin:12px 0 10px;flex-wrap:wrap}
-.presetAreas label{display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;flex:1 1 102px;border:1px solid var(--line);border-radius:6px;min-height:37px;padding:5px 8px;font-size:12px}
+#blenderPrefs .actionRow{justify-content:flex-start;flex-wrap:wrap;gap:6px}
+#blenderPrefs #blenderStatus{margin:4px 0 8px;line-height:1.5;overflow-wrap:anywhere}
+#blenderPrefs{margin-top:16px;padding:15px 0 0;border-top:1px solid var(--line)}
+#photoPrefs{margin:12px 0;border:1px solid var(--line);border-radius:7px;background:var(--wb-inset)}
+#photoPrefs .presetHeader{display:flex;align-items:center;gap:8px;padding:0 10px}
+#wbInspector #photoPrefLink{flex:1;min-width:0;justify-content:flex-start;gap:6px;padding:9px 0;height:auto;border:0;background:transparent;text-align:left;color:var(--fg);font-size:13px;font-weight:600}
+#photoPrefLink:hover #photoPrefsLabel{color:var(--hi)}
+#photoPrefLink output{margin-left:auto;color:var(--hi);font-size:12px;font-variant-numeric:tabular-nums}
+#photoPrefLink svg{height:15px;width:15px;flex:none;transform:rotate(-90deg)}
+#photoPrefLink[aria-expanded=true] svg{transform:none}
+#photoPrefLink[aria-expanded=true] output{display:none}
+#photoPrefs #presetEnabled{margin:0}
+#photoPrefs #presetEnabled:disabled{opacity:.55;cursor:default}
+#photoPrefOptions{padding:10px;border-top:1px solid var(--line)}
+#photoPrefs .presetAreas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 9px}
+#photoPrefs .presetAreas[hidden]{display:none}
+.presetAreas label{display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;border:1px solid var(--line);border-radius:5px;min-height:34px;padding:5px 3px;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
 .presetAreas label:has(input:checked:enabled){background:var(--wb-select);border-color:var(--wb-accent);color:var(--hi)}
 .presetAreas label:has(input:disabled){opacity:.55;cursor:default}
-.presetAreas input{accent-color:var(--wb-accent);width:14px;height:14px;margin:0}
-.gradientControl{margin:12px 0 0;padding:10px 12px;border-radius:7px;background:var(--wb-inset);font-size:13px}
-.gradientControl:has(input:disabled){opacity:.6}
-#skinGradient{display:block;width:100%;height:22px;margin:5px 0;accent-color:var(--wb-accent)}
+.presetAreas input{flex:none;accent-color:var(--wb-accent);width:13px;height:13px;margin:0}
+.gradientControl{margin-top:12px;font-size:12px}
+.gradientControl:has(input:disabled){opacity:.65}
+#skinGradient{display:block;width:100%;height:22px;margin:3px 0;accent-color:var(--wb-accent)}
 #skinGradientValue{color:var(--hi);font-weight:650;font-variant-numeric:tabular-nums}
-#photoPrefs #gradientHint,#photoPrefs #presetNote{margin:0;font-size:12px;line-height:1.6}
-.presetApplyRow{display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+#photoPrefs #gradientHint,#photoPrefs #presetNote,#photoPrefs #crownNote{margin:0;font-size:11px;line-height:1.55;color:var(--sub)}
+.presetApplyRow{display:flex;gap:5px;margin-top:9px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .presetApplyRow small{font-size:11px;color:var(--sub)}
-#presetApply{height:auto;min-height:34px;padding:6px 10px;font-size:12px}
-#wbInspector #photoPrefLink{width:100%;padding:8px 10px;height:auto;background:var(--wb-inset);font-size:12px;gap:6px;border:1px solid var(--line);margin:12px 0;border-radius:5px}
-#photoPrefLink output{margin-left:auto;color:var(--hi);font-weight:630}
-#photoPrefLink svg{height:15px;width:15px}
+#wbInspector #presetApply:enabled{color:var(--hi);font-weight:600}
+#wbInspector #presetApply{height:auto;min-height:30px;padding:5px 8px;font-size:11px;white-space:normal}
 
 /* Lab switches share the existing settings control and theme. */
 #labPrefs .between strong{font-size:15px}
@@ -509,3 +564,34 @@ body>.topbar{gap:13px}
  #labPrefs .limbRow{grid-template-columns:36px repeat(3,minmax(0,1fr))}
  #labPrefs .limbRow label span{overflow-wrap:anywhere}
 }
+
+#generalPrefs .rigOptions{margin:16px 0;padding:14px 16px;border:1px solid var(--line);border-radius:9px;background:var(--wb-inset)}
+:is(#modal,#rigPane) .rigOptions .between{margin-bottom:4px;align-items:center}
+:is(#modal,#rigPane) .rigOptions output{color:var(--wb-accent);font-size:12px;font-weight:650}
+:is(#modal,#rigPane) .rigOptions .labRow{padding:10px 0;align-items:center}
+:is(#modal,#rigPane) .rigOptions .labRow label{font-size:13px}
+:is(#modal,#rigPane) .rigOptions .sub{font-size:12px;line-height:1.55;margin:4px 0 0}
+:is(#modal,#rigPane) .rigOptions input:disabled{opacity:.55;cursor:not-allowed}
+
+#wbInspector #rigPane.rigOptionsOnly>:not(.rigOptions){display:none!important}
+#wbInspector #rigPane .rigOptions{padding:0 0 12px;margin:0 0 15px;border-bottom:1px solid var(--line)}
+#wbInspector #rigPane.rigOptionsOnly .rigOptions{border-bottom:0}
+#wbInspector #rigPane .rigOptions .between{margin-bottom:6px}
+#wbInspector #rigPane .rigOptions .labRow{padding:7px 0;gap:8px}
+#wbInspector #rigPane .rigOptions .labRow label{font-size:12.5px}
+#wbInspector #rigPane .rigOptions .sub{line-height:1.55;margin:5px 0 0}
+#wbInspector #rigPane .rigOptions output{font-weight:650;letter-spacing:.035em}
+#rigPane .checks{flex-wrap:wrap;gap:6px 12px}
+#rigDirectHint{display:block;margin:6px 0;color:var(--sub);line-height:1.5}
+#rigDirectHint[hidden],#rigDirectRow[hidden]{display:none}
+/* The selection ring stays at the exact projected pivot near viewport edges. */
+.rigPointPin,.rigPointEditor{position:absolute;top:0;left:0;z-index:3;cursor:default}
+.rigPointPin{width:16px;height:16px;margin:-8px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #007da5,0 1px 7px #15202f52;pointer-events:none}
+.rigPointEditor{width:min(176px,calc(100% - 8px));max-height:calc(100% - 8px);overflow:auto;padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--fg);background:var(--wb-menu);box-shadow:0 5px 24px #17130926;font-size:12px;touch-action:auto}
+.rigPointEditor>div,.rigPointEditor label{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.rigPointEditor strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rigPointEditor label{margin-top:4px;color:var(--sub);font-weight:650;font-variant-numeric:tabular-nums}
+.rigPointEditor button{flex:none;width:25px;height:25px;border-radius:5px;font-size:15px;background:var(--wb-inset);color:var(--fg)}
+.rigPointEditor button:hover{background:var(--wb-select)}
+.rigPointEditor input{width:70px;min-width:0;padding:3px 4px;text-align:right;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--fg)}
+.rigPointEditor small{display:block;margin-top:6px;color:var(--sub);text-align:right}

@@ -17,7 +17,7 @@ import studio
 class HumanDelightLab(unittest.TestCase):
     def route(self, headers=(), mode='combined', auto='1'):
         req=object.__new__(studio.Handler)
-        req.server=SimpleNamespace(build='abcdef12',slots=BoundedSemaphore())
+        req.server=SimpleNamespace(features=studio.feature_registry.Registry(studio.BASE, local=False), build='abcdef12',slots=BoundedSemaphore())
         req.auth=lambda post:True
         req.path='/api/jobs'
         req.headers=Message()

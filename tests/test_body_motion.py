@@ -40,12 +40,12 @@ class BodyMotionLibrary(unittest.TestCase):
 
     def test_only_studio_sessions_can_read_motion(self):
         h=self.session()
-        for name in ['catalog','rw000','rw364']:
+        for name in ['catalog','bundle','rw000','rw364','rw365']:
             path='/api/body-motion/'+name
             for bad in [{},{'Cookie':h['Cookie']},{**h,'Origin':'https://example.invalid'},
                         {**h,'X-Studio-Key':'expired'},{**h,'X-GNM-Client':'bridge'}]:
                 self.assertEqual(self.request(path,bad)[0],403)
-        for path in ['/api/body-motion/rw365','/api/body-motion/rw999','/api/body-motion/rw000.bin',
+        for path in ['/api/body-motion/rw366','/api/body-motion/rw999','/api/body-motion/rw000.bin',
                      '/api/body-motion/extra','/api/body-motion/st415','/api/body-motion/cc001',
                      '/presets/body-motion/catalog.json','/static/../presets/body-motion/rw001.bin',
                      '/api/body-motion/../studio.py']:
@@ -61,7 +61,7 @@ class BodyMotionLibrary(unittest.TestCase):
         data=json.loads(raw)
         self.assertEqual(len(data['reference']),64)
         groups=data['groups']
-        self.assertEqual(len(groups),25)
+        self.assertEqual(len(groups),26)
         self.assertEqual(len({g['id'] for g in groups}),len(groups))
         self.assertEqual({g['category'] for g in groups},{'walk','pose','arms','turn','jog'})
         arms=[g for g in groups if g['category']=='arms']
@@ -82,13 +82,32 @@ class BodyMotionLibrary(unittest.TestCase):
             for height in (0,3,5,7,9):
                 self.assertEqual(len({v['strideSeconds'] for v in variants if v['heelCm']==height}),1)
 
+    def test_complete_export_bundle(self):
+        h=self.session()
+        status,data,_=self.request('/api/body-motion/bundle',h)
+        self.assertEqual(status,200)
+        manifest=json.loads(self.request('/api/body-motion/catalog',h)[1])['hashes']
+        i=0
+        for key in sorted(manifest):
+            self.assertEqual(data[i:i+5].decode('ascii'),key)
+            size=int.from_bytes(data[i+5:i+9],'little')
+            self.assertEqual(data[i+9:i+41].hex(),manifest[key])
+            i+=41
+            self.assertEqual(hashlib.sha256(data[i:i+size]).hexdigest(),manifest[key])
+            i+=size
+        self.assertEqual(i,len(data))
+        original=Path.read_bytes
+        with patch.object(Path,'read_bytes',autospec=True,side_effect=lambda p:
+                b'bad' if p.name=='rw365.bin' else original(p)):
+            self.assertEqual(self.request('/api/body-motion/bundle',h)[0],409)
+
     def test_motion_payloads(self):
         h=self.session()
         code,raw,_=self.request('/api/body-motion/catalog',h)
         self.assertEqual(code,200)
         data=json.loads(raw)
         variants=[v for g in data['groups'] for v in g['variants']]
-        self.assertEqual(sorted(v['id'] for v in variants),[f'rw{i:03d}' for i in range(365)])
+        self.assertEqual(sorted(v['id'] for v in variants),[f'rw{i:03d}' for i in range(366)])
         self.assertEqual(set(data['hashes']),{v['id'] for v in variants})
         for v in variants:
             name=v['id']

@@ -2,8 +2,12 @@
 import cv2
 import numpy as np
 
-from body_views import depth_map, ramp
-from runtime import BODY
+if __package__:
+    from .body_views import depth_map, ramp
+    from .runtime import BODY
+else:
+    from body_views import depth_map, ramp
+    from runtime import BODY
 
 
 def _samples(coords, faces, dims):

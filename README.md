@@ -128,9 +128,15 @@ The installer checks model file hashes and the head-to-body mapping. The reposit
 
 The body fit uses the GNM body template and Studio’s silhouette and texture processing. It estimates obscured surfaces. Perspective, inconsistent reference images, loose clothing and shadows can cause visible seams or distortions. Treat dimensions as estimates.
 
+### Generation and sculpting tools
+
+Use **Create mesh** for ear contours, automatic pointed ears and underarm shadow protection. Enable photo matching in **Settings → Lab → Sculpt**. Compare texture lighting at the upper left of the viewer without changing the saved model.
+
+**Sculpt** contains hand and foot presets, Shape Atlas V5, local texture repair, body de-lighting and the symmetry guide. On a completed Body + Head job, select hands and feet independently to preview changes. Turn off shape for texture-only changes. Save a copy to keep the original. Set defaults for future jobs under **Sculpt → New model settings**.
+
 ### Apply preset textures
 
-In **Settings → General → Apply preset textures**, switch all three areas on or off or select arm surfaces, inner legs and crown separately. All three start enabled. Preferences are saved in this browser for future jobs. **Regenerate from these photos** creates a new result and keeps the old one in History.
+Under **Create mesh**, expand **Preset textures** to switch all three areas on or off or select arm surfaces, inner legs and crown separately. All three start enabled. Preferences are saved in this browser for future jobs. **Regenerate from these photos** creates a new result and keeps the old one in History.
 
 New meshes place the photo layer above the preset layer. Clear areas keep their photographed colors. The underlay shows through where the subject is hidden or the camera samples the background. When the photos cannot resolve individual fingers or toes, the selected limb presets supply detail.
 
@@ -195,6 +201,19 @@ Faces may be recognizable. An external AI provider may receive and retain approv
 The viewer and optional MCP server are prebuilt. To rebuild them after changing their sources, run `npm ci` and `npm run build` with Node.js 24. The application uses Python for inference.
 
 TENSORA 3D Studio is created and maintained by **[DOGMA-Js](https://github.com/DOGMA-Js)** (CHIEFLEE) and is independent of Google. The examples show individual runs and do not measure accuracy.
+
+## Contributors
+
+### [JS190-prog](https://github.com/JS190-prog)
+
+**Facial Reconstruction & Texture Enhancement**
+
+- Camera distance-aware perspective correction
+- Multi-view facial geometry reconstruction
+- Photometric consistency and texture seam reduction
+- Neck pose correction and corneal material refinement
+
+Our sincere thanks to JS190-prog for generously sharing their research and implementation, advancing the facial reconstruction capabilities of TENSORA 3D Studio.
 
 ## License and support
 

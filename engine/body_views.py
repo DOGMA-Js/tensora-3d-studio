@@ -2,7 +2,10 @@
 import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
-from body_silhouettes import _span, _rotation
+if __package__:
+    from .body_silhouettes import _span, _rotation
+else:
+    from body_silhouettes import _span, _rotation
 
 SIZE = 2048
 PAD = 256   # Separate projection for the eyes and a reserved oral strip.

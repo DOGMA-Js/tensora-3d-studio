@@ -1,0 +1,122 @@
+
+<header>
+ <button type="button" id="closeStudio" title="스튜디오로 돌아가기 (Esc)" aria-label="스튜디오로 돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 5-7 7 7 7"/></svg><span>스튜디오</span></button>
+ <div class="brand"><svg viewBox="0 0 46 40" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 35C3 5 34 0 43 10M11 37C8 16 32 4 43 14M21 37C10 18 33 10 43 18M32 37C12 25 33 15 43 22M42 36C25 31 27 20 43 26"/></svg><div><b>TENSORA</b><span>Hair Atelier</span></div></div>
+ <div id="hist"><button data-icon="undo" id="undo" title="실행 취소 (Ctrl Z)"></button><button id="redo" data-icon="redo" title="다시 실행 (Ctrl Y)"></button></div>
+ <div class="actions"><button id="returnModel" hidden>현재 모델</button><button id="removeStudio" hidden>적용 해제</button><button id="open" data-icon="open">불러오기</button><button id="save" data-icon="save">작업 저장</button><button id="export" data-icon="download">내보내기</button><button id="applyStudio" class="main" data-icon="apply">모델에 적용</button></div>
+</header>
+<main>
+<section id="stage">
+ <div id="livePane"><div id="viewport"></div><div id="ring"></div><div id="handles"></div></div>
+ <div id="comparison" hidden>
+  <div id="referencePane"><canvas id="referenceCrop" role="img"></canvas></div>
+  <div class="compareTitles"><span id="compareTitle"></span><span>참고 이미지</span></div>
+  <div id="compareBar" role="group" aria-label="비교 방향">
+   <button data-compare-angle="0">정면</button><button data-compare-angle="-90">오른쪽</button><button data-compare-angle="180">후면</button><button data-compare-angle="90">왼쪽</button>
+   <button id="compareClose" title="비교 종료 (Esc)">비교 종료</button>
+  </div>
+ </div>
+ <div class="model"><i></i><span id="headName">Example C</span><small>GNM v4</small></div>
+ <button id="scalp" aria-pressed="false" title="원본 GLB의 두피 확인">두피 보기</button>
+ <select id="density" aria-label="화면 표시 밀도"><option value="3072">빠르게 · 3K</option><option selected value="8192">표준 · 8K</option><option value="16384">정밀 · 16K</option></select>
+ <div class="motionBar">
+ <button id="play" class="on" title="움직임 재생 또는 멈춤"><i></i>실시간</button>
+ <button id="shake" title="가볍게 흔든 뒤 놓기">흔들기</button>
+ <button id="lift" title="누르고 있으면 들고, 손을 떼면 떨어집니다">들었다 놓기</button>
+ <button id="breeze" aria-pressed="false" title="바람 켜기 또는 끄기">바람</button>
+ </div>
+ <div class="tools"><button data-tool="orbit" data-icon="orbit" class="active" title="회전 (V)">회전</button><button data-tool="tie" data-icon="tie" title="묶음 이동 (T)">묶기</button><button data-tool="palm" data-icon="palm" title="손으로 쓸기 (H)">손쓸기</button><button data-tool="comb" data-icon="comb" title="빗질 (B)">빗질</button><button data-tool="cut" data-icon="cut" title="커트 (C)">커트</button><button data-tool="smooth" data-icon="smooth" title="결 정돈 (S)">정돈</button></div>
+ <div id="handMode" hidden><span>손쓸기</span><button id="holdStyle" title="놓은 모양을 저장합니다">모양 고정</button><button id="letGo" title="놓으면 중력에 따라 돌아옵니다">자연 낙하</button></div>
+ <div class="camera"><button data-icon="home" id="home" title="기본 구도"></button><button id="hairPortrait" title="얼굴과 묶은 위치 확대">얼굴</button><button data-angle="0">정면</button><button data-angle="-90">오른쪽</button><button data-angle="180">후면</button><button data-angle="90">왼쪽</button><button data-angle="top">위</button><button id="shot" data-icon="camera" title="현재 화면 PNG 저장"></button></div>
+ <div id="stats"><span id="stat"></span><span id="drift"></span></div>
+ <div id="tip"></div>
+</section>
+<aside>
+ <div class="inset">
+  <div class="row"><h1>스타일</h1><button id="reset" data-icon="reset">초기화</button></div>
+  <div id="lumiLook" aria-label="루미 컬렉션"></div>
+  <div class="looks" id="looks" role="group" aria-label="기본 스타일"></div>
+  <div class="row"><h2>이미지 조형</h2><button id="compareToggle" type="button" aria-pressed="false" aria-controls="comparison" disabled>나란히 비교</button><button id="lookbookButton" aria-haspopup="dialog" aria-controls="lookbook">4방향 참고 이미지</button></div>
+  <div class="looks" id="photoLooks" role="group" aria-label="이미지 조형"></div>
+  <div class="row palette"><strong>모발 색상</strong><div id="swatch"></div><label id="custom" title="색상 선택">＋<input type="color" id="tint" value="#472b20"></label></div>
+ </div>
+ <div class="inset" id="volumeZones">
+  <div class="row"><h2>부위별 볼륨</h2><button id="volumeReset" title="세 부위의 추가 볼륨만 0으로 되돌립니다">기본값</button></div>
+  <div id="volumeControls"></div>
+  <p>앞 30% · 가운데 50% · 뒤 20%에 볼륨을 더합니다.</p>
+ </div>
+ <div class="inset angles">
+  <div class="row"><h2 id="subhead">묶음 조절</h2><button id="release">풀기</button></div>
+  <div id="controls"></div>
+  <div id="brush" hidden><div id="brushControls"></div><button id="clearStrokes">모든 손질 되돌리기</button></div>
+ </div>
+ <div id="locks" class="inset">
+  <div class="row"><h2>가르마와 앞머리</h2><div><button id="frontView" title="이마와 구레나룻을 확대합니다">앞쪽 확대</button><button id="napeView" title="귀 뒤와 목덜미를 확대합니다">뒤쪽 확대</button></div></div>
+  <div id="bangsControls"></div>
+  <section id="fringe" aria-labelledby="fringeHead">
+   <div class="row"><h3 id="fringeHead">부위별 잔머리</h3><div><button id="onlyNape" title="다른 세 부위의 잔머리 밀도를 0%로 설정합니다">뒷목만</button><button id="fringeReset" title="잔머리 네 부위만 처음 설정으로 되돌립니다">기본값</button></div></div>
+   <div class="fringeLine headings" aria-hidden="true"><span>부위</span><span>길이</span><span>밀도</span></div>
+   <div id="fringeRows"></div>
+   <div class="row bandRow"><span>뒷목 범위</span><div class="chips" role="group" aria-label="뒷목 범위"><button data-band="1">밑선만</button><button data-band="0">넓게</button></div></div>
+   <p id="fringeHint">길이 100%는 원래 잔머리 길이입니다. 밀도 0%는 해당 부위의 잔머리를 끕니다.</p>
+  </section>
+  <div class="subrow">헤어라인과 가마<button id="toggleVeil" title="보조 가닥을 끄거나 켭니다">보강 켜짐</button></div>
+  <div id="veilControls" title="가닥 보강은 뿌리 근처의 결을 조절합니다."></div>
+  <div class="subrow">모근 배치<span>총 128,577개 유지</span></div>
+  <div class="chips"><button data-focus="0">원본</button><button data-focus="70">상단 집중</button><button data-focus="100">더 촘촘하게</button></div>
+ </div>
+ <div class="inset" id="motionPrefs">
+  <div class="row"><h2>실시간 움직임</h2><button id="still">기본 자세</button></div>
+  <div id="motionControls"></div> <p>화면을 돌리거나 들었다 놓기를 길게 눌러 보세요. 손쓸기는 정지와 실시간 모두 가능합니다.</p>
+ </div>
+ <div id="phys" class="inset">
+  <div class="row"><h2>모발 물성</h2><button id="defaultPhys">기본값 복원</button></div>
+  <div class="chips"><button data-fiber="0">가는 모발</button><button data-fiber="1">보통 모발</button><button data-fiber="2">굵은 모발</button></div>
+  <div id="physControls"></div>
+  <p id="explain"></p>
+ </div>
+ <div class="inset">
+  <div class="row"><h2 id="sectionTitle">묶을 영역</h2><button id="highlight">색으로 확인</button></div>
+  <div id="zones"></div>
+  <p id="help"></p>
+ </div>
+ <details class="inset" id="length"><summary>모발 길이 설정 <b id="lengthValue"></b></summary>
+  <p>앞머리는 위의 앞머리 길이로, 나머지는 여기서 조절합니다. 빗질, 정돈, 묶음 이동 중에는 구간별 길이가 고정됩니다.</p><div id="lengthControls"></div>
+ </details>
+ <div class="bottom"><span>DOT V9 &nbsp; · &nbsp; ATELIER 5 &nbsp; / &nbsp; 128,577 ROOTS</span><button id="question" data-icon="help">사용법</button></div>
+</aside>
+</main>
+<div id="loading">모근과 GNM 헤드를 불러오고 있습니다…</div>
+<div role="status" id="toast" hidden></div>
+<input type="file" accept=".glb,.json" hidden id="file">
+<dialog id="lookbook" aria-labelledby="bookTitle">
+ <div class="row"><h2 id="bookTitle">4방향 참고 이미지</h2><button id="zoomBook" aria-pressed="false">확대</button><button class="close">닫기</button></div>
+ <div id="bookScroll" tabindex="0" aria-label="스타일별 참고 그림"><img id="bookImage" width="1122" height="1402" alt="위부터 페더 픽시, 프렌치 보브, 레이어드 로브, 슬릭 퀴프, 머메이드 웨이브를 각각 네 방향에서 본 그림"></div>
+</dialog>
+<dialog id="out"><div class="row"><h2>내보내기</h2><button class="close">닫기</button></div>
+ <p>현재 커트와 손질 결과, 모근 ID를 포함하는 3D 곡선을 저장합니다. 압축 패키지의 Blender 변환기를 이용해 주세요.</p>
+ <button id="pose" class="tile"><b>현재 순간 · NPZ</b><small>움직이는 가닥의 현재 위치를 화면 밀도로 저장</small></button>
+ <button id="preview" class="tile"><b>화면 밀도 · NPZ</b><small>기본 자세를 화면 밀도로 저장</small></button>
+ <button id="full" class="tile"><b>전체 128,577가닥 · NPZ</b><small>기본 자세 · PC 권장 · 약 105MB · 가닥별 재계산</small></button>
+ <button id="image" class="tile"><b>이미지 · PNG</b><small>도구와 메뉴를 숨긴 현재 화면</small></button>
+ <p id="outNote"></p></dialog>
+<dialog id="about"><div class="row"><h2>Hair Atelier 사용법</h2><button class="close">닫기</button></div>
+ <p><b>나란히 비교</b>　이미지 조형에서 스타일을 고르고 나란히 비교를 누르세요. 왼쪽 모델을 돌리다 놓으면 가장 가까운 방향에 맞춰 오른쪽 그림이 바뀝니다. 비교 종료 또는 Esc로 원래 구도에 돌아갑니다.</p>
+ <p><b>커트 (C)</b>　가위 반경을 정하고 자를 높이에서 클릭하거나 옆으로 드래그하세요. 원의 가운데 선에서 머리끝까지 잘립니다. 묶은 머리는 고무줄 아래에서 자를 수 있습니다. 한 번의 드래그는 실행 취소 한 번으로 되돌립니다.</p>
+ <p><b>결 정돈 (S)</b>　반경과 강도를 정하고 엉킨 곳을 누르거나 쓸어 보세요. 주변 가닥을 따라 결이 정돈됩니다. 빗질과 정돈, 커트 중에는 실시간 움직임이 멈춥니다.</p>
+ <p><b>부위별 볼륨</b>　각 스타일의 기본 볼륨에 앞머리, 정수리, 뒤통수 볼륨을 더합니다. 앞머리는 위쪽과 바깥쪽으로 함께 부풀어 오릅니다.</p>
+ <p><b>손쓸기 (H)</b>　앞머리나 풀린 머리, 고무줄 아래를 잡고 쓸어 보세요. 모양 고정은 손을 놓은 모양을 남기며 실행 취소와 작업 저장을 지원합니다. 자연 낙하는 손을 놓으면 중력으로 돌아옵니다. 움직임이 멈춘 기본 자세에서 잡은 위치와 방향을 바탕으로 손질을 저장합니다.</p>
+ <p><b>긴 생머리</b>　뒷면이 먼저 열립니다. 가르마는 앞쪽에서 갈라지고 뒤는 이어집니다. 길이 설정은 가장 긴 가닥의 기준입니다. 보브와 남성 커트는 부위별 컷 길이가 다릅니다.</p>
+ <p><b>헤어라인과 가마</b>　이마와 구레나룻, 귀 뒤, 뒷목의 잔머리를 따로 조절합니다. 길이는 가닥마다 다른 원래 길이의 25~180%입니다. 밀도를 높이면 더 많은 모근을 잔머리로 사용합니다. 뒷목 범위에서 ‘밑선만’을 누르면 목선 가장자리만 남습니다. ‘뒷목만’을 누르면 이마, 구레나룻, 귀 뒤의 잔머리 밀도가 0%로 바뀝니다. 실행 취소로 되돌릴 수 있습니다. 잔머리로 다듬은 가닥은 묶음에서 빠집니다. 실제 모근을 늘리지 않고 뿌리 주변에 가는 보조 가닥을 표시합니다. NPZ에는 해당 부위의 보강 가중치가 들어갑니다. Blender 변환기는 뿌리 쪽 굵기에 이 값을 반영합니다.</p>
+ <p><b>실시간 움직임</b>　화면을 회전하거나 흔들기를 눌러 머리끝의 움직임을 확인하세요. 들었다 놓기를 누른 동안 머리끝을 들어 올립니다. 실시간 버튼으로 멈추고 내보내기에서 현재 순간을 저장하세요. 작업 저장은 스타일과 물성, 고정한 손질을 기록합니다.</p>
+ <p><b>모근 배치</b>　상단 집중은 뒤와 아래에서 모근 20,855개를 정수리와 가르마, 앞머리로 옮깁니다. 두피 텍스처는 원본 그대로 유지합니다.</p>
+ <p><b>둘러보기</b>　드래그로 회전하고 휠로 확대합니다. 우클릭 드래그로 화면을 옮기고, Alt 키를 누른 채 드래그하면 어느 도구에서든 회전합니다. 터치 화면에서는 두 손가락으로 확대하거나 이동하세요.</p>
+ <p><b>앞머리와 두피</b>　앞머리 양을 0으로 두면 앞쪽 머리도 묶입니다. 기본 길이에 이마의 굴곡과 옆쪽 층을 더해 컷합니다. 옆가닥은 묶음 조절에서 따로 바꿉니다. 두피 보기를 누르면 헤어와 고무줄이 숨겨집니다.</p>
+ <p><b>모발 물성</b>　굵기와 탄성, 중력으로 가닥이 처지는 정도를 계산합니다. 부풀기는 다발이 조밀한 곳을 넓히고, 가닥 충돌은 가까운 가닥을 밀어냅니다. 편집 도중에는 빠른 결과를 보여 주고 손을 떼면 접촉을 계산합니다. 움직이는 동안에는 가이드에 관성과 중력을 적용하고 각 구간의 길이를 고정합니다. 가닥 사이 접촉은 편집이 끝날 때 계산합니다.</p>
+ <p><b>묶기</b>　먼저 스타일을 고르고 묶기 도구를 켜세요. 뒷모습에서 원을 끌면 높이와 좌우 위치를 조절하기 쉽습니다. 영역을 끄면 그 부분만 풀립니다. 길이가 부족한 가닥은 묶음에서 빠집니다.</p>
+ <p><b>빗질과 정돈</b>　묶은 가닥은 고무줄 아래부터, 풀린 가닥은 뿌리 다음부터 바뀝니다. 부위 선택은 모근을 기준으로 합니다. 스타일을 바꾸면 커트를 포함한 손질 기록이 초기화되며 실행 취소로 복구할 수 있습니다.</p>
+ <p><b>불러오기</b>　GNM v4 원본 구조를 유지한 GLB 또는 작업 JSON을 선택하세요. 다른 헤드에서 저장한 작업은 동일한 GLB를 먼저 열고 JSON을 선택하세요. 몸통과 어깨의 간섭은 따로 확인해야 합니다. 모든 처리는 이 기기에서 실행됩니다.</p>
+ <p><b>루미 포니테일</b>　랜딩 H01에서 가져온 은빛 포니테일입니다. 꼬리 길이 74 cm는 원래 배율입니다. 가닥별 실제 길이는 서로 다릅니다.</p>
+ <p><b>모델에 적용</b>　현재 열었던 스튜디오 모델에 정지 상태의 헤어를 미리 봅니다. 실험실을 끄거나 모델을 바꾸면 미리보기가 해제됩니다. 원본 GLB는 바뀌지 않습니다. 편집은 작업 저장으로, 모발 곡선은 NPZ로 따로 보관하세요.</p>
+ <button id="demo" class="tile">기본 헤드로 돌아가기</button>
+</dialog>

@@ -1,6 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeLab,labView,labPanel,normalizeLimbs,limbHeaders,earMode} from '../static/lab.js';
+import {createLab,generationTools,sculptTools,promotedExamples,normalizeLab,labView,labPanel,normalizeLimbs,limbHeaders,earMode} from '../static/lab.js';
+
+test('floating tools and continuous painting are opt-in, persist and reset without changing generation',t=>{
+ const store=new Map(),nodes=new Map();
+ function by(id){
+  if(!nodes.has(id))nodes.set(id,{querySelector:()=>by(id+'-child'),querySelectorAll:()=>[],replaceChildren(){}});
+  return nodes.get(id);
+ }
+ const prior=['window','document','localStorage'].map(id=>[id,Object.getOwnPropertyDescriptor(globalThis,id)]);
+ t.after(()=>{for(const [id,v] of prior){if(v)Object.defineProperty(globalThis,id,v);else delete globalThis[id]}});
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
+ globalThis.window={GNM_LANG:{t:s=>s},addEventListener(){}};
+ globalThis.document={getElementById:by};
+ let enabled;
+ by('wbInspector').toggleAttribute=(name,value)=>{assert.equal(name,'data-wb-popups');enabled=value};
+ const boot=()=>{const lab=createLab(()=>{});lab.bindWorkspace();lab.attach();return lab};
+ const lab=boot(),headers=lab.generationHeaders(true);
+ assert.equal(lab.stableRigLoading(),false);
+ by('lab-stableRigLoading').onchange({target:{checked:true}});
+ assert.equal(boot().stableRigLoading(),true);
+ assert.equal(by('labReset').disabled,false);
+ by('labReset').onclick();
+ assert.equal(boot().stableRigLoading(),false);
+ assert.deepEqual(lab.generationHeaders(true),headers);
+ assert.equal(enabled,false);
+ assert.equal(lab.continuousRegionPaint(),false);
+ by('lab-continuousRegionPaint').onchange({target:{checked:true}});
+ assert.equal(by('labReset').disabled,false);
+ assert.equal(boot().continuousRegionPaint(),true);
+ by('lab-floatingPanels').onchange({target:{checked:true}});
+ assert.equal(enabled,true);assert.equal(by('labReset').disabled,false);
+ assert.deepEqual(boot().generationHeaders(true),headers);assert.equal(enabled,true);
+ by('labReset').onclick();assert.equal(enabled,false);
+ assert.equal(boot().continuousRegionPaint(),false);assert.equal(by('lab-floatingPanels').checked,false);
+ store.set('tensora.lab.settings.v1',JSON.stringify({floatingPanels:'true',continuousRegionPaint:'true'}));
+ assert.equal(boot().continuousRegionPaint(),false);assert.equal(enabled,false);
+ boot();assert.equal(by('lab-floatingPanels').checked,false);
+ store.set('tensora.lab.settings.v1',JSON.stringify({floatingPanels:'true',stableRigLoading:'true'}));
+ assert.equal(boot().stableRigLoading(),false);assert.equal(enabled,false);
+});
 
 test('only known, explicitly enabled experiments survive a restart',()=>{
  for(const bad of [undefined,null,[],{light:1,guide:'true',other:true}]){
@@ -8,7 +47,8 @@ test('only known, explicitly enabled experiments survive a restart',()=>{
  }
  const both=normalizeLab({guide:true,light:true});
  assert.deepEqual(normalizeLab(JSON.parse(JSON.stringify(both))),both);
- for(const id of Object.keys(both))assert.ok(labPanel().includes('id="lab-'+id+'"'));
+ assert.ok(sculptTools().includes('id="lab-guide"'));
+ assert.doesNotMatch(labPanel(),/id="lab-(guide|light)"/);
 });
 test('the two experiments are independent and bypass restores the original light',()=>{
  const both=normalizeLab({guide:true,light:true});
@@ -32,7 +72,7 @@ test('limb experiment is opt-in, can target one limb and never enables both phot
   'X-Studio-Hand-Texture':'photo','X-Studio-Foot-Texture':'male','X-Studio-Limb-Shape':'0'});
  assert.deepEqual(normalizeLimbs(JSON.parse(JSON.stringify(selected))),selected);
  assert.deepEqual(limbHeaders({...selected,enabled:false}),{});
- assert.ok(labPanel().includes('id="lab-limbs"'));
+ assert.ok(sculptTools().includes('id="lab-limbs"'));
 });
 
 test('legacy chest correction is a notice, never an interactive experiment',()=>{
@@ -43,28 +83,34 @@ test('legacy chest correction is a notice, never an interactive experiment',()=>
  assert.equal(normalizeLab({chest:true}).chest,undefined);
 });
 
-test('region repair starts off and does not add generation or preview flags',()=>{
- const row=labPanel().match(/<input id="lab-region"[^>]*>/)?.[0];
- assert.match(row,/role="switch"/);
- assert.doesNotMatch(row,/checked/);
- assert.deepEqual(normalizeLab({region:true}),{guide:false,light:false});
+test('promoted tools live in the workspace, independent of the experimental photo switch',()=>{
+ const compose=sculptTools(),generate=generationTools(),lab=labPanel();
+ for(const id of ['openLimbs','openRepair','openDelight','openAtlasV5','lab-guide']){
+  assert.ok(compose.includes('id="'+id+'"'));
+  assert.ok(!lab.includes('id="'+id+'"'));
+ }
+ for(const id of ['lab-earTrace','lab-autoEars','lab-axillaGuard']){
+  assert.ok(generate.includes('id="'+id+'"'));
+  assert.ok(!lab.includes('id="'+id+'"'));
+ }
+ assert.doesNotMatch(lab+generate+compose,/lab-deferEars|lab-region|atlasV5Enabled/);
+ assert.match(lab,/id="lab-photoFit"/);
+ assert.deepEqual(normalizeLab({region:true,deferEars:true}),{guide:false,light:false});
  assert.deepEqual(limbHeaders(normalizeLimbs({region:true})),{});
 });
 
-test('delayed ear photography is opt-in and is independent of preview flags',()=>{
- const row=labPanel().match(/<input id="lab-deferEars"[^>]*>/)?.[0];
- assert.match(row,/role="switch"/);
- assert.doesNotMatch(row,/checked/);
- assert.deepEqual(normalizeLab({deferEars:true}),{guide:false,light:false});
+test('manual ear holding cannot be revived by an old saved preference',()=>{
+ assert.equal(earMode({deferEars:true}),null);
+ assert.equal(earMode({deferEars:true,autoEars:true}),'auto');
 });
 
-test('automatic ear fitting is opt-in and temporarily takes priority over manual holding',()=>{
+test('automatic ear fitting remains opt-in in generation',()=>{
  assert.equal(earMode({}),null);
  assert.equal(earMode({autoEars:'true'}),null);
- assert.equal(earMode({deferEars:true}),'1');
+ assert.equal(earMode({deferEars:true}),null);
  assert.equal(earMode({deferEars:true,autoEars:true}),'auto');
  assert.equal(earMode({autoEars:true}),'auto');
- const row=labPanel().match(/<input id="lab-autoEars"[^>]*>/)?.[0];
+ const row=generationTools().match(/<input id="lab-autoEars"[^>]*>/)?.[0];
  assert.match(row,/role="switch"/);
  assert.doesNotMatch(row,/checked/);
 });
@@ -73,12 +119,16 @@ test('Lab groups keep every experiment reachable once, with ordered versions and
  const {readFileSync}=await import('node:fs');
  const html=labPanel();
  const groups=[...html.matchAll(/<details class="labGroup" id="labGroup-(\w+)">/g)];
- assert.deepEqual(groups.map(m=>m[1]),['head','body','mesh','skin','preview']);
+ assert.deepEqual(groups.map(m=>m[1]),['head','body','mesh','sculpt','history','workspace']);
  const ids=[...html.matchAll(/<input\b(?=[^>]*role="switch")[^>]*\bid="lab-([a-zA-Z0-9]+)"/g)].map(m=>m[1]);
- assert.equal(ids.length,12);
+ assert.deepEqual(ids,['hairV10','hairAtelier','keepAppliedHair','photoDepth','adaptiveRig','rigDirectManipulation','rigLinkedMotion','rigPointEditor','rigExtendedPicking','bustTopo','photoFit','continuousRegionPaint','historyDelete','stableRigLoading','floatingPanels','exportFolder']);
  assert.equal(new Set(ids).size,ids.length);
  const cards=[...html.matchAll(/data-experiment="(\w+)"/g)].map(m=>m[1]);
- assert.deepEqual(cards,ids);
+ assert.deepEqual(cards,ids.filter(id=>!['keepAppliedHair','rigDirectManipulation','rigLinkedMotion','rigPointEditor','rigExtendedPicking','photoFit','continuousRegionPaint','historyDelete','stableRigLoading','floatingPanels','exportFolder'].includes(id)));
+ const gallery=promotedExamples();
+ cards.push(...Array.from(gallery.matchAll(/data-experiment="(\w+)"/g),m=>m[1]));
+ assert.equal(cards.length,13);
+ assert.equal(new Set(cards).size,cards.length);
  for(const [i,m] of groups.entries()){
   const section=html.slice(m.index,groups[i+1]?.index);
   const dates=[...section.matchAll(/datetime="([^"]+)"/g)].map(x=>Date.parse(x[1]));
@@ -89,7 +139,7 @@ test('Lab groups keep every experiment reachable once, with ordered versions and
   assert.ok(!cards.includes(id),id);
  }
  assert.ok(html.includes('<b>V4</b>')&&!html.includes('<b>V5</b>'));
- const pictures=[...html.matchAll(/src="\/static\/lab-examples\/([a-zA-Z0-9]+-[01]\.(?:jpg|png))"/g)].map(m=>m[1]);
+ const pictures=[...(html+gallery).matchAll(/src="\/static\/lab-examples\/([a-zA-Z0-9]+-[01]\.(?:jpg|png))"/g)].map(m=>m[1]);
  assert.equal(pictures.length,2*cards.length);
  for(const id of cards){
   const pair=[0,1].map(side=>{

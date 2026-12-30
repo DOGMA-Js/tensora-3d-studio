@@ -11,6 +11,7 @@ TENSORA 3D Studio is independent of Google. The [TENSORA 3D Studio Community Lic
 | MCP bundle dependencies | [MIT, ISC, BSD-3-Clause and CC BY-SA notices](mcp/NOTICES.txt), [Zod credits and other notices](docs/dependencies-notices.txt) and [Apache 2.0](LICENSES/Apache-2.0.txt) for the credited mapOnSchema material |
 | Lucide and Feather icons | [ISC and MIT](static/Lucide-LICENSE) and [earlier credits](docs/dependencies-notices.txt) |
 | Manrope and Noto Sans KR font files | SIL Open Font License 1.1 for [Manrope](static/files/Manrope-LICENSE) and [Noto Sans KR](static/files/Noto-LICENSE) |
+| [TENSORA Rig V2.7.4 embedded CPU solver](engine/tensora_rig/) (revision `c3fcef0`, offline-only Studio adaptation) | [MIT License](engine/tensora_rig/LICENSE), Copyright (c) 2026 DOGMA-Js and TENSORA Rig contributors. This component remains available under MIT. |
 
 The [component guide](docs/dependencies.md) identifies the affected snippets, authors, source links and share-alike requirements. Check the [JavaScript inventory](docs/dependencies-node.md) when rebuilding. Separately licensed material remains available on its own terms. The Community License's commercial restrictions do not apply to those components.
 

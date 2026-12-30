@@ -1,7 +1,7 @@
 """Local, masked edits of the primary skin atlas. No changes to the mesh."""
 from __future__ import annotations
 from pathlib import Path
-import base64,io,json,hashlib,uuid,time,shutil,os
+import base64,io,json,hashlib,uuid,time,shutil,os,tempfile
 import numpy as np
 import cv2
 from PIL import Image
@@ -404,11 +404,21 @@ class Surface:
               projected=int((actual&changed).sum()),estimated=int((changed&~actual).sum()),
               missing=int(missed.sum()),protected=int((~skin).sum()))
 
-def paint(surface,ops,sources):
+def paint(surface,ops,sources,base=None):
     check(type(ops) is list and 0<len(ops)<=10,'한 사본에서 최대 10회 적용할 수 있습니다.')
     surface.prepare()
-    original=surface.image.copy()
-    missed=np.zeros(original.shape[:2],bool)
+    if base is None:
+        original=surface.image.copy()
+        missed=np.zeros(original.shape[:2],bool)
+    else:
+        # Always compare to the untouched source, including after a colour
+        # change is reversed. Only unprojected pixels survive from the old mark.
+        original=surface.image
+        surface.image=base.decode(0)
+        mark=base.decode(1)
+        check(surface.image.shape==original.shape and mark.shape==original.shape[:2])
+        missed=(mark==128)|(mark==192)
+        del mark
     reports=[]
     for op in ops:
         coords,changed,holes,info=surface.apply(op,sources)
@@ -422,6 +432,77 @@ def paint(surface,ops,sources):
     mark[missed&affected]=192
     report=dict(steps=reports,changed=int(affected.sum()),missing=int(missed.sum()))
     return encode(surface.image),encode(mark),report,affected
+
+
+# One bounded, process-local cache under the existing sculpt lock. No photo,
+# paths or brush commands are retained. TemporaryFile is deleted on close.
+HISTORY_BYTES=512*1024**2
+HISTORY_FRAMES=32
+HISTORY_IDLE=2*60*60
+
+class _Frame:
+    def __init__(self,scope,image,mark,report):
+        import pipeline as pipe
+        self.scope=scope
+        self.size=len(image)+len(mark)
+        self.split=len(image)
+        self.report=report
+        self.used=time.monotonic()
+        check(pipe._local(pipe.JOBS,directory=True))
+        check(shutil.disk_usage(pipe.JOBS).free>=self.size+512*1024**2,'임시 보정 공간이 부족합니다. 현재 결과를 저장해 주세요.')
+        self.file=tempfile.TemporaryFile(dir=pipe.JOBS,prefix='region-')
+        try:
+            self.file.write(image)
+            self.file.write(mark)
+            self.file.flush()
+        except OSError:
+            self.file.close()
+            raise
+
+    def read(self,part):
+        self.file.seek(self.split if part else 0)
+        data=self.file.read(self.size-self.split if part else self.split)
+        check(hashlib.sha256(data).hexdigest()==self.report['maskHash' if part else 'preview'],
+              '임시 보정 결과가 변경되었습니다.')
+        return data
+
+    def decode(self,part):
+        data=self.read(part)
+        image=cv2.imdecode(np.frombuffer(data,'uint8'),0 if part else cv2.IMREAD_COLOR)
+        check(image is not None)
+        return image
+
+
+def _release(frames,scope):
+    for token,frame in list(frames.items()):
+        if frame.scope==scope:
+            frames.pop(token).file.close()
+
+
+def _remember(frames,scope,keep,base,image,mark,report):
+    # Keep the active base even under disk pressure. Never evict another
+    # editor's live work. Sliders replace a provisional frame, not undo history.
+    size=len(image)+len(mark)
+    others=[f for f in frames.values() if f.scope!=scope]
+    room=HISTORY_BYTES-size-sum(f.size for f in others)
+    slots=min(HISTORY_FRAMES,128-len(others))-1
+    retained=set()
+    for token in [base,*reversed(keep)]:
+        frame=frames.get(token)
+        if frame is None or frame.scope!=scope or token in retained:continue
+        if len(retained)>=slots or frame.size>room:break
+        room-=frame.size
+        retained.add(token)
+    check(room>=0 and slots>=0 and (base is None or base in retained),
+          '임시 보정 공간이 부족합니다. 다른 보정 창을 저장하고 닫아 주세요.')
+    token=uuid.uuid4().hex
+    report.update(checkpoint=token,maskHash=hashlib.sha256(mark).hexdigest())
+    frame=_Frame(scope,image,mark,report)
+    for old,previous in list(frames.items()):
+        if previous.scope==scope and old not in retained:
+            frames.pop(old).file.close()
+    frames[token]=frame
+    return dict(report,retained=sorted(retained))
 
 def preserve_selection(source,pack):
     """Restore only prior painted pixels after a geometry edit rebakes the atlas."""
@@ -465,6 +546,7 @@ def save_copy(path,record,surface,encoded,report,affected,stamp):
                    editInfo=dict(manual=True,revision=count,changes={'surface':'patch'},
                                  textureChanged=True,moved=0,texels=report['changed']))
         new['stats']=dict(record['stats'])
+        if 'applied' in report:new['editInfo']['regionSteps']=report['applied']
         new['stats']['note']=f"부분 텍스처 복원 · {report['changed']:,}픽셀. 원본 모양을 유지했습니다."
         pipe._atomic_json(folder/'stats.json',new['stats'])
         new['revisionEvidence']=1
@@ -498,6 +580,17 @@ def route(handler,key,action,length):
         try:request=json.loads(raw.decode('utf8'))
         except (ValueError,RecursionError):return handler.error(400)
         if not isinstance(request,dict):return handler.error(400)
+        continuous=request.get('continuousRegionPaint',False)
+        check(type(continuous) is bool)
+        if continuous:
+            editor=request.get('editor')
+            check(isinstance(editor,str) and pipe.VALID_ID.fullmatch(editor))
+            if not hasattr(s,'region_frames'):s.region_frames={}
+            frames=s.region_frames
+            if request.get('release') is True:
+                check(action=='preview' and set(request)=={'continuousRegionPaint','editor','release'})
+                _release(frames,(key,h.get('X-Studio-Source'),editor))
+                return handler.reply(200,dict(released=True))
         with pipe.LOCK:
             record=pipe.records.get(key)
             source=pipe.file_for(key,'model.glb')
@@ -512,15 +605,50 @@ def route(handler,key,action,length):
             surface.prepare()
             return handler.reply(200,dict(stamp=stamp,regions=surface.presets(),
                 sources=list(sources),count=len(surface.faces),mode=record['mode']))
-        image,mark,report,affected=paint(surface,request.get('steps'),sources)
+        ops=request.get('steps')
+        if continuous:
+            scope=(key,stamp,editor)
+            base=request.get('base')
+            keep=request.get('keep',[])
+            check(base is None or isinstance(base,str) and pipe.VALID_ID.fullmatch(base))
+            check(type(keep) is list and len(keep)<=HISTORY_FRAMES and
+                  all(isinstance(k,str) and pipe.VALID_ID.fullmatch(k) for k in keep))
+            check(type(ops) is list and len(ops)<=1 and (not ops or action=='preview'))
+            now=time.monotonic()
+            for expired in {f.scope for f in frames.values() if now-f.used>HISTORY_IDLE}:
+                _release(frames,expired)
+            parent=frames.get(base)
+            if base is not None and (not parent or parent.scope!=scope):
+                return handler.error(409,'이전 보정 결과를 찾을 수 없습니다. 작업 기록을 확인해 주세요.')
+            for frame in frames.values():
+                if frame.scope==scope:frame.used=now
+            if ops:
+                image,mark,report,affected=paint(surface,ops,sources,parent)
+                report['applied']=1+(parent.report['applied'] if parent else 0)
+            else:
+                check(parent is not None)
+                report=parent.report
+                image=parent.read(0)
+                if action=='preview':
+                    mark=parent.read(1)
+                else:
+                    mask=parent.decode(1)
+                    affected=(mask==255)|(mask==192)
+                    del mask
+        else:
+            image,mark,report,affected=paint(surface,ops,sources)
         if source_stamp(source,record['mode'])!=stamp:return handler.error(409)
         if action=='preview':
             report['preview']=hashlib.sha256(image).hexdigest()
+            if continuous and ops:
+                report=_remember(frames,scope,keep,base,image,mark,report)
             meta=json.dumps(report).encode('utf8')
             body=struct.pack('<II',len(meta),len(image))+meta+image+mark
             return handler.reply(200,body,'application/octet-stream')
         if request.get('preview')!=hashlib.sha256(image).hexdigest():return handler.error(409,'미리보기와 다른 결과입니다. 다시 확인하세요.')
-        return handler.reply(201,save_copy(source,record,surface,image,report,affected,stamp))
+        saved=save_copy(source,record,surface,image,report,affected,stamp)
+        if continuous:_release(frames,scope)
+        return handler.reply(201,saved)
     except (pipe.Busy,pipe.InputError):raise
     except ValueError as exc:
         return handler.error(422,str(exc) if any('가'<=c<='힣' for c in str(exc)) else '선택 영역과 입력값을 확인하세요.')

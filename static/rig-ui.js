@@ -30,13 +30,107 @@ function expressionMap(data,rig,ids){
      Array.isArray(p.weights)&&p.weights.length===channels.length&&p.weights.every(w=>Number.isFinite(w)&&Math.abs(w)<=3)))return null;
  return new Map(presets.map(p=>[p.id,p.weights]));
 }
-export function rigDesk({req,viewport,safe,onChange,onFailure}){
+// Keep the anchor in the same CSS-pixel coordinate system as the WebGL
+// canvas. The viewport projects it again after orbit, pan, zoom and pose.
+function pointEditor(change){
+ const parent=$('canvas'),pin=document.createElement('span'),panel=document.createElement('section');
+ pin.className='rigPointPin';pin.setAttribute('aria-hidden','true');
+ panel.className='rigPointEditor';
+ panel.innerHTML=`<div><strong></strong><button type="button" aria-label="닫기">×</button></div>
+  ${['X','Y','Z'].map(axis=>`<label>${axis}<button type="button" aria-label="${axis} −0.1°">−</button>
+   <input type="number" step="0.1" min="-180" max="180" aria-label="${axis} (°)">
+   <button type="button" aria-label="${axis} +0.1°">+</button></label>`).join('')}
+  <small></small>`;
+ parent.append(pin,panel);
+ const inputs=[...panel.querySelectorAll('input')];
+ let index=null,editing=false;
+ function hide(){index=null;editing=false;panel.hidden=pin.hidden=true}
+ hide();
+ panel.querySelector('button').onclick=hide;
+ panel.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();hide()}};
+ inputs.forEach((input,axis)=>{
+  const step=d=>{
+   if(index===null)return;
+   const value=input.valueAsNumber;
+   change(index,axis,Number.isFinite(value)?Math.min(180,Math.max(-180,Math.round((value+d)*10)/10)):null);
+  };
+  input.onchange=()=>step(0);
+  input.previousElementSibling.onclick=()=>step(-.1);
+  input.nextElementSibling.onclick=()=>step(.1);
+ });
+ function sync(rig){
+  if(index===null||!editing)return;
+  panel.setAttribute('aria-label',t('관절 정밀 조절'));
+  panel.querySelector('button').setAttribute('aria-label',t('닫기'));
+  panel.querySelector('small').textContent=t('선택 관절만 · 0.1°');
+  panel.querySelector('strong').textContent=label(rig.joints[index]);
+  inputs.forEach((input,axis)=>input.value=rig.angles[index][axis].toFixed(1));
+ }
+ return {hide,sync,active:()=>index,
+  open(rig,i,precise){index=i;editing=precise;sync(rig)},
+  anchor({x,y,z}){
+   const width=parent.clientWidth,height=parent.clientHeight;
+   pin.hidden=x<0||x>width||y<0||y>height||Math.abs(z)>1;
+   panel.hidden=pin.hidden||!editing;
+   if(pin.hidden)return;
+   pin.style.transform=`translate(${x}px,${y}px)`;
+   if(!editing)return;
+   const w=panel.offsetWidth,h=panel.offsetHeight;
+   const left=Math.max(4,Math.min(width-w-4,x+w+18<=width?x+14:x-w-14));
+   const pad=height>h+120?56:4,top=Math.max(pad,Math.min(height-h-pad,y-h/2));
+   panel.style.transform=`translate(${left}px,${top}px)`;
+  }
+ };
+}
+export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,rigTools=()=>({}),setRigDirect,
+ stableLoading=()=>false,bodyRig=()=>false,progress=()=>{},refresh=()=>{}}){
  let rig=null,seq=0,loading=false,ready=false,edited=false;
+ let previewTail=null,loadingChannels=false,showingProgress=false,retryPose=null;
  const part=$('rigPart'),joint=$('rigBone'),channel=$('rigKey'),group=$('rigGroup'),amount=$('rigValue'),find=$('rigSearch'),isolate=$('rigSolo'),toggle=$('rigToggle');
  const preset=$('rigPreset'),strength=$('rigStrength'),presetError=$('rigPresetError');
  const presetIds=[...preset.options].map(o=>o.value).filter(id=>id!=='neutral'&&id!=='custom');
  let expressions=null,pendingSaved=null;
  const motion=$('rigMotion'),play=$('rigPlay'),info=$('rigMotionInfo');
+ // Preview and export share the local rig service's single build slot.
+ // Skip superseded selections before they reach that slot.
+ async function preview(path,stamp,jointsOnly){
+  const previous=previewTail;
+  const pending=(async()=>{
+   if(previous)await previous.catch(()=>{});
+   if(stamp!==seq||!allowRig())return;
+   const headers=jointsOnly?{'X-Tensora-Preview':'joints'}:{};
+   return (await req(path+'preview',{method:'POST',headers,body:''})).arrayBuffer();
+  })();
+  previewTail=pending;
+  try{return await pending}
+  finally{if(previewTail===pending)previewTail=null}
+ }
+ function channelControls(enabled){
+  for(const input of [group,find,channel])input.disabled=!enabled;
+  amount.disabled=$('rigZero').disabled=!enabled||!channel.value;
+ }
+ function loadChannels(path){
+  const stamp=seq;
+  if(!rig?.jointsOnly||loadingChannels)return;
+  requestAnimationFrame(async()=>{
+   if(stamp!==seq||!rig?.jointsOnly||loadingChannels||$('rigPane').hidden)return;
+   loadingChannels=true;refresh();
+   presetError.hidden=false;
+   presetError.querySelector('small').textContent=t('관절을 조작할 수 있습니다. 표정과 형태를 준비하고 있습니다…');
+   $('rigRetry').hidden=true;
+   try{
+    const bytes=await preview(path,stamp,false);
+    if(stamp!==seq||!bytes)return;
+    rig.installMorphs(bytes);
+    channelControls(true);loadPresets();
+   }catch{
+    if(stamp!==seq)return;
+    presetError.querySelector('small').textContent=t('표정과 형태를 불러오지 못했습니다. 관절 변경은 유지됩니다.');
+   }finally{
+    if(stamp===seq){loadingChannels=false;$('rigRetry').hidden=false;refresh()}
+   }
+  });
+ }
  let library=null,animation=0;
  function buildGroups(){
   const current=preset.value;
@@ -98,6 +192,42 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   animation=requestAnimationFrame(tick);updateMotion();
  };
  const xyz=['X','Y','Z'].map(k=>$('rig'+k));
+ let editor=null;
+ function precision(index,axis,value){
+  if(!rig||index!==+joint.value||editor.active()!==index)return;
+  if(value!==null&&rig.angles[index][axis]!==value){rig.angles[index][axis]=value;deform()}
+  bone();
+ }
+ function directHint(){
+  const hint=$('rigDirectHint');
+  hint.hidden=$('rigDirectRow').hidden||!$('rigDirect').checked;
+  hint.textContent=t(!$('rigBones').checked||isolate.checked?'선택만 보기를 끄고 골격 표시를 켜세요.':'골격의 점이나 선을 끌어 포즈를 바꿉니다. 빈 곳이나 Alt를 누르고 끌면 카메라가 회전합니다.');
+ }
+ $('rigDirect').onchange=e=>{
+  if(!rig||rig.joints.length!==64)return;
+  const enabled=e.target.checked;
+  if(enabled){
+   isolate.checked=false;select();
+   $('rigBones').checked=true;rig.bones(true);
+  }
+  setRigDirect(enabled);
+ };
+ function refreshTools(){
+  if(!rig)return;
+  const flags=rigTools();
+  const prior=$('rigDirect').checked;
+  $('rigDirectRow').hidden=rig.joints.length!==64;
+  $('rigDirect').checked=!$('rigDirectRow').hidden&&flags.rigDirectManipulation===true;
+  if(!prior&&$('rigDirect').checked&&!$('rigPane').hidden&&!isolate.checked){
+   $('rigBones').checked=true;rig.bones(true);
+  }
+  directHint();
+  rig.configureTools(flags,{
+   hide:()=>editor?.hide(),active:()=>editor?.active(),anchor:p=>editor?.anchor(p),
+   begin:stop,preview:bone,commit(){edited=true;onChange()}
+  });
+  stats();
+ }
  function showPreset(){
   updateMotion();
   preset.disabled=!expressions;
@@ -151,12 +281,20 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  }
  preset.onchange=()=>{if(/^E\d+$/.test(preset.value))strength.value=100;applyPreset()};
  strength.oninput=applyPreset;
- $('rigRetry').onclick=loadPresets;
+ let currentPath='';
+ $('rigRetry').onclick=()=>rig?.jointsOnly?loadChannels(currentPath):loadPresets();
+ function options(){
+  panel(true);
+  $('rigPane').scrollTop=0;
+ }
  function panel(v){
+  $('rigPane').classList.toggle('rigOptionsOnly',v&&!rig);
   $('rigPane').hidden=!v;document.querySelector('aside').classList.toggle('editing',v);
   toggle.setAttribute('aria-pressed',v);$('meshTab').setAttribute('aria-pressed',!v);
  }
  function close(){
+  if(showingProgress)progress('');
+  showingProgress=loadingChannels=false;retryPose=null;currentPath='';$('rigRetry').hidden=false;
   stop();edited=false;pendingSaved=null;motion.value='';library=null;buildGroups();
   seq++;loading=false;ready=false;$('rigTabLabel').textContent=t('부위 · 리깅');toggle.disabled=true;
   expressions=null;presetError.hidden=true;showPreset();
@@ -165,19 +303,23 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  }
  function select(){
   isolate.disabled=!part.value;if(!part.value)isolate.checked=false;
-  rig.select(part.value,isolate.checked);
+  rig.select(part.value,isolate.checked);directHint();
  }
  function bone(){
-  xyz.forEach((el,i)=>{el.value=rig.angles[+joint.value][i];$(el.id+'Out').textContent=el.value+'°'});
+  xyz.forEach((el,i)=>{
+   const value=rig.angles[+joint.value][i];
+   el.value=value;$(el.id+'Out').textContent=Math.round(value*10)/10+'°';
+  });
   joint.title=rig.joints[+joint.value];
+  editor?.sync(rig);
  }
  function shape(){
-  amount.disabled=!channel.value;
+  amount.disabled=rig.jointsOnly||!channel.value;
   const name=rig.names[+channel.value],skeletal=name?.startsWith('skel_'),toe=name?.includes('_Toe_');
   amount.min=toe?0:skeletal?-.35:-3;amount.max=toe?1:(skeletal ? .35 : 3);
   amount.value=channel.value?rig.weights[+channel.value]:0;
   $('rigWeight').textContent=(+amount.value).toFixed(2);
-  $('rigZero').disabled=!channel.value;
+  $('rigZero').disabled=amount.disabled;
  }
  function filter(){
   const old=channel.value,q=find.value.toLowerCase().trim();channel.replaceChildren();
@@ -192,13 +334,21 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   if(!channel.length)option(channel,'','검색 결과 없음');
   shape();
  }
- function pick(key,b){
+ function pick(key,b,precise){
+  editor?.hide();
   part.value=key;joint.value=String(b);bone();select();
+  if(precise!==undefined){
+   editor??=pointEditor(precision);
+   editor.open(rig,b,precise);
+  }
   const region=key==='left_eye'?1:key==='right_eye'?2:['mouth','upper_lip','lower_lip','chin_region','nose_region'].includes(key)?3:['tongue','pupils'].includes(key)?4:0;
   if(region||group.value){group.value=region?String(region):'';find.value='';filter()}
  }
  function stats(){
-  $('rigStats').textContent=t('{0}개 관절',rig.joints.length)+(rig.jointCount>rig.joints.length?' + '+t('보조 {0}',rig.jointCount-rig.joints.length):'');
+  $('rigStats').textContent=(rig.adaptive?'TENSORA Rig · ':'')+t('{0}개 관절',rig.joints.length)+(rig.jointCount>rig.joints.length?' + '+t('보조 {0}',rig.jointCount-rig.joints.length):'');
+  if(rig.adaptive&&rigTools().rigExtendedPicking){
+   $('rigStats').textContent='TENSORA Rig · '+t('제어 {0} · 자동 보조 {1}',rig.joints.length,rig.jointCount-rig.joints.length);
+  }
   $('rigStats2').textContent=t('표정 {0}  ·  형태 {1}',rig.exprCount,rig.names.length-rig.exprCount);
  }
  window.addEventListener('gnm:language',()=>{
@@ -211,7 +361,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   for(const o of group.options)o.text=t(sections[+o.value]);
   if(rig.names.some(name=>name.includes('_Toe_')))filter();
   if(channel.options[0]?.value==='')channel.options[0].text=t('검색 결과 없음');
-  stats();
+  stats();directHint();editor?.sync(rig);
  });
  function init(){
   stop();edited=false;motion.value='';
@@ -235,13 +385,13 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  };
  isolate.onchange=select;
  $('rigFocus').onclick=()=>part.value?rig.focus():viewport().home();
- $('rigBones').onchange=e=>rig.bones(e.target.checked);
- joint.onchange=bone;
- xyz.forEach((el,i)=>el.oninput=()=>{rig.angles[+joint.value][i]=+el.value;bone();deform()});
+ $('rigBones').onchange=e=>{rig.bones(e.target.checked);directHint()};
+ joint.onchange=()=>{editor?.hide();bone()};
+ xyz.forEach((el,i)=>el.oninput=()=>{rig.tools.angle(+joint.value,i,+el.value);bone();deform()});
  $('rigRest').onclick=()=>{rig.angles[+joint.value].fill(0);bone();deform()};
  group.onchange=filter;find.oninput=filter;channel.onchange=shape;
  amount.oninput=()=>{
-  if(!channel.value)return;
+  if(!channel.value||rig.jointsOnly)return;
   rig.weights[+channel.value]=+amount.value;
   if(+channel.value<rig.exprCount){preset.value='custom';showPreset()}
   shape();deform();
@@ -262,7 +412,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   edited=false;
   onChange();
  }
- return {close,
+ return {close,options,refreshTools,
   suspendForBody(){
    stop();panel(false);
    if(rig){rig.select();rig.bones(false)}
@@ -278,6 +428,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   },
   get attached(){return !!rig},
   get loading(){return loading},
+  get loadingChannels(){return loadingChannels},
   get posed(){return !!rig&&(!!motion.value||rig.weights.some(Boolean)||rig.angles.some(axis=>axis.some(Boolean)))},
   get dirty(){return edited&&this.posed},
   markSaved(){edited=false},
@@ -293,34 +444,55 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
     motion:motion.value||''
    };
   },
-  enable(ok){ready=ok;toggle.disabled=!ok||loading},
+  enable(ok){ready=ok;toggle.disabled=!ready||loading},
   get motion(){return rig?motion.value:''},
   state(includeObj=false){
    if(!rig)return '';
    stop();
    return JSON.stringify({...rig.state(),motion:motion.value||undefined,includeObj:includeObj||undefined});
   },
-  open:safe(async(path,{showPanel=true,saved=null,forPlayback=false}={})=>{
+  open:safe(async(path,{showPanel=true,saved=null,forPlayback=false,stable=stableLoading()}={})=>{
    if(loading||!ready)return;
-   if(rig){
-    if(saved)applySaved(saved);
-    if(showPanel){panel(true);select();rig.bones($('rigBones').checked)}
+   if(!allowRig()){
+    if(showPanel&&!forPlayback)options();
     return;
    }
+   if(rig){
+    if(saved)applySaved(saved);
+    if(showPanel){panel(true);select();rig.bones($('rigBones').checked);loadChannels(path)}
+    return;
+   }
+   if(showPanel&&!forPlayback&&$('rigPane').querySelector('.rigOptions:not([hidden])'))options();
    const stamp=++seq;loading=true;toggle.disabled=true;$('rigTabLabel').textContent=t('준비 중…');onChange();
+   currentPath=path;
+   saved??=retryPose;
+   const quick=stable&&bodyRig()&&!saved?.motion&&!saved?.weights?.some(Boolean);
+   if(stable){showingProgress=true;progress(quick?'모델을 표시했습니다. 관절을 준비하고 있습니다…':'모델을 표시했습니다. 리깅을 준비하고 있습니다…')}
    try{
-    const buf=await (await req(path+'preview',{method:'POST',body:''})).arrayBuffer();
-    if(stamp!==seq||!ready)return;
+    const buf=await preview(path,stamp,quick);
+    if(stamp!==seq||!ready||!allowRig())return;
     const view=viewport();if(showPanel)view.toggleSpin(false);
-    rig=view.openRig(buf,(k,i)=>{if(!$('rigPane').hidden)pick(k,i)});
+    rig=view.openRig(buf,(k,i,precise)=>{if(!$('rigPane').hidden)pick(k,i,precise)});
+    refreshTools();
     if(!forPlayback)panel(showPanel);
     init();
+    if($('rigDirect').checked){
+     $('rigBones').checked=true;rig.bones(showPanel);directHint();
+    }
     if(saved)applySaved(saved);
-    loadPresets();
+    retryPose=null;
+    channelControls(!rig.jointsOnly);
+    if(!rig.jointsOnly)loadPresets();
+    else if(showPanel)loadChannels(path);
    }catch(e){
     if(stamp!==seq)return;
-    if(!forPlayback)onFailure();throw e;
+    if(stable){
+     if(rig){viewport().closeRig();rig=null}
+     retryPose=saved;panel(false);
+    }else if(!forPlayback)onFailure();
+    throw e;
    }finally{
+    if(stamp===seq&&showingProgress){showingProgress=false;progress('')}
     if(stamp===seq){toggle.disabled=!ready;$('rigTabLabel').textContent=t('부위 · 리깅');loading=false;onChange()}
    }
   })};

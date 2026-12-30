@@ -42,6 +42,13 @@ def installation():
     if configured:
         candidates = [Path(configured)]
     elif os.name == "nt":
+        from . import blender_path
+        selected = blender_path.preference()
+        if selected is not None:
+            path = blender_path.verified(selected)
+            if not path:
+                raise pipe.InputError(blender_path.INVALID)
+            return path
         def order(path):
             return tuple(map(int, re.findall(r"[0-9]+", path.parent.name)))
         candidates = []
@@ -74,6 +81,11 @@ def installation():
         if not explicit and (path == root_resolved or root_resolved in path.parents):
             continue
         if path.is_file() and not path.as_posix().startswith("//") and os.access(path, os.X_OK):
+            return path
+    if not explicit and os.name == 'nt':
+        # Portable installs may leave only a desktop shortcut. Never run its arguments.
+        path = blender_path.desktop()
+        if path:
             return path
     raise pipe.InputError(NOT_FOUND)
 

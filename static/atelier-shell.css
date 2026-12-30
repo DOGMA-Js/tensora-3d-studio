@@ -1,0 +1,10 @@
+#atelierDialog{background:#faf9f6;color:#302a27;border:0;padding:0;margin:0;position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;overflow:hidden;border-radius:0;box-shadow:none}
+#atelierDialog::backdrop{background:#17191d96}
+#atelierDialog:not([open]){display:none}
+.atelier-host{width:100%;height:100%;min-width:0;min-height:0}
+.atelier-load{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;padding:25px;text-align:center;height:100%;font-size:15px}
+.atelier-load button{border-radius:7px;background:#382f2a;color:white;border:0;cursor:pointer;padding:9px 22px}
+#atelierRail[data-enabled=true] .wb-future-dot{display:none}
+#atelierRail.atelier-applied{color:var(--wb-accent);background:var(--wb-select)}
+#atelierRail.atelier-applied .wb-future-dot{display:block;background:currentColor}
+#atelierRail[aria-busy=true]{cursor:progress}

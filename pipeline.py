@@ -290,6 +290,8 @@ def _required_reports(record):
 def _completion_files(base, record):
     names=["model.glb","model.obj","stats.json"]
     if record.get("compare"):names.append("base.glb")
+    if ((record.get('editInfo') or {}).get('atlasV5') or {}).get('restHash'):
+        names.append('atlas-rest.bin')
     if record.get('surfaceStats'):
         names.extend(['detail-model.glb','detail-model.obj'])
         if record.get('compare'):names.append('detail-base.glb')
@@ -323,9 +325,117 @@ def _recover(base, record):
     if done.get("compare"):_validate_glb(base/"base.glb",done["stats"]["triangles"])
     return done
 
+def _history_folder(folder, record=None):
+    """Validate the complete tree without following junctions or linked files."""
+    if not VALID_ID.fullmatch(folder.name) or not plain_local(folder,directory=True):
+        raise InputError("작업 저장 위치와 파일을 확인해 주세요.")
+    state=folder/"state.json"
+    if not plain_local(state):raise InputError("작업 저장 위치와 파일을 확인해 주세요.")
+    saved=json.loads(state.read_text("utf-8"),parse_constant=_reject_constant)
+    if (not isinstance(saved,dict) or saved.get("id")!=folder.name
+            or saved.get("status") not in ("done","failed","cancelled")
+            or saved.get("mode") not in ("face","body")
+            or record is not None and (any(saved.get(k)!=record.get(k) for k in ("id","mode","created","editOf"))
+                # restore() can downgrade a damaged model without changing its input history.
+                or saved["status"]!=record.get("status") and (saved["status"],record.get("status"))!=("done","failed"))):
+        raise InputError("작업 기록이 변경되었습니다. 다시 열어 주세요.")
+    pending=[folder]
+    while pending:
+        with os.scandir(pending.pop()) as children:
+            for entry in children:
+                # Windows DirEntry.stat() reports st_nlink=0 even for plain files.
+                info=os.lstat(entry.path)
+                if getattr(info,"st_file_attributes",0)&stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise InputError("작업 저장 위치와 파일을 확인해 주세요.")
+                if stat.S_ISDIR(info.st_mode):pending.append(entry.path)
+                elif not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:
+                    raise InputError("작업 저장 위치와 파일을 확인해 주세요.")
+
+
+def _undo_history_move(batch):
+    """Only unfinished batches are rolled back. Never replace an existing job."""
+    if not plain_local(batch,directory=True):raise ValueError("Invalid recovery directory")
+    for folder in batch.iterdir():
+        _history_folder(folder)
+        dest=JOBS/folder.name
+        if os.path.lexists(dest):raise FileExistsError("Job already exists")
+        folder.rename(dest)
+    batch.rmdir()
+
+
+def _recover_history_moves():
+    trash=JOBS/".history-trash"
+    if not plain_local(trash,directory=True):return
+    for batch in trash.glob("*.pending"):
+        if not VALID_ID.fullmatch(batch.stem):continue
+        try:_undo_history_move(batch)
+        except (OSError,ValueError,RecursionError):
+            # Keep blocked recovery data intact. Do not follow redirects on startup.
+            print("Could not restore an unfinished history move.",flush=True)
+
+
+def delete_history(keys):
+    """Move an explicit set of completed jobs to recoverable, non-routable storage."""
+    if (not isinstance(keys,list) or not keys
+            or any(not isinstance(key,str) or not VALID_ID.fullmatch(key) for key in keys)
+            or len(keys)!=len(set(keys))):
+        raise InputError("삭제할 작업을 다시 선택해 주세요.")
+    selected=set(keys)
+    with LOCK:
+        if active:raise Busy("진행 중인 작업이 끝나면 다시 시도해 주세요.")
+        if JOBS!=ROOT/"jobs" or not _local(JOBS,directory=True):
+            raise InputError("작업 저장 위치와 파일을 확인해 주세요.")
+        for key in keys:
+            record=records.get(key)
+            if not record or record.get("id")!=key:
+                raise InputError("작업 기록이 변경되었습니다. 다시 열어 주세요.")
+            if record.get("status") not in ("done","failed","cancelled"):
+                raise Busy("진행 중인 작업이 끝나면 다시 시도해 주세요.")
+        # Like _generation_source, carry the leaf's required reports through
+        # the entire editOf chain. An intermediate revision may need fewer.
+        checked=set()
+        for key,child in records.items():
+            if key in selected or not child.get("editOf"):continue
+            required=tuple(_required_reports(child))
+            while (key,required) not in checked:
+                checked.add((key,required))
+                parent=records[key].get("editOf")
+                if not isinstance(parent,str) or parent not in records:break
+                base=JOBS/key
+                if _local(base/"completion.json") or (required and all(_local(base/name) for name in required)):break
+                if parent in selected:
+                    raise Busy("이전 사본에 필요한 원본입니다. 사본도 함께 선택해 주세요.")
+                key=parent
+        trash=JOBS/".history-trash"
+        batch=trash/(uuid.uuid4().hex+".pending")
+        try:
+            for key in keys:_history_folder(JOBS/key,records[key])
+            trash.mkdir(mode=0o700,exist_ok=True)
+            if not plain_local(trash,directory=True):raise ValueError("Invalid recovery directory")
+            batch.mkdir(mode=0o700)
+            try:
+                for key in keys:
+                    source=JOBS/key
+                    if (not _local(source,directory=True) or not plain_local(batch,directory=True)
+                            or os.path.lexists(batch/key)):
+                        raise ValueError("Invalid history move")
+                    source.rename(batch/key)
+                # A single directory rename commits the entire batch on this volume.
+                batch.rename(batch.with_suffix(""))
+            except (OSError,ValueError):
+                _undo_history_move(batch)
+                raise
+        except InputError:raise
+        except (OSError,ValueError,RecursionError) as exc:
+            raise InputError("작업을 옮기지 못했습니다. 저장 위치와 파일을 확인해 주세요.") from exc
+        for key in keys:del records[key]
+        return dict(deleted=keys)
+
+
 def restore():
     JOBS.mkdir(exist_ok=True)
     if not _local(JOBS,directory=True):raise ValueError("Invalid jobs directory")
+    _recover_history_moves()
     for base in JOBS.iterdir():
         if not VALID_ID.fullmatch(base.name):continue
         try:
@@ -495,7 +605,7 @@ def stage_inputs(folder,record):
             (folder/f'rig-state-{variant}.json').write_bytes(data)
 
 
-def stage_revision(folder, record, changes, revision, source_hash, *, manual=False):
+def stage_revision(folder, record, changes, revision, source_hash, *, manual=False, atlas_writer=None):
     """Prepare an unpublished mesh copy. The caller rechecks ownership before commit."""
     from engine import mesh_edit
     key=record['id']
@@ -517,15 +627,18 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     origin={'guide_source':source} if guided or align_waist or record.get('regionPaint') else {}
     if record.get('pendingEars'):
         origin['pending_ears']=record['pendingEars']
-    info=mesh_edit.write_copy(base,folder,record['mode'],changes,manual=manual,**origin)
+    info=(atlas_writer(folder) if atlas_writer is not None else
+          mesh_edit.write_copy(base,folder,record['mode'],changes,manual=manual,**origin))
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
                                'profileSide','headPitch','headOffset','settings','chest','skinFill','auto','photoPreset','skinGradient',
-                               'handTexture','footTexture','limbShape','limbPreset','limbBuild','hairV10','chestLab','humanDelight','photoDepth','localChest','photoCurves','bustSix') if k in record}
+                               'handTexture','footTexture','limbShape','limbPreset','limbBuild','limbShapes','limbStrength','hairV10','chestLab','humanDelight','photoDepth','atlasPrefit','localChest','photoCurves','bustSix') if k in record}
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
     if manual:new['editInfo']['manual']=True
+    if 'atlasV5' in info or record.get('atlasV5'):
+        new['atlasV5']=info.get('atlasV5',record.get('atlasV5'))
     if record.get('deferEars'):
         new['deferEars']=True
         new['earHoldSides']=record.get('earHoldSides',record.get('pendingEars',[]))
@@ -590,10 +703,14 @@ def check_head_controls(mode, head_pitch, head_offset):
 
 def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,
            axilla_guard=False,chest_lab_build=None,human_delight=False,delight_build=None,
-           photo_depth=False,depth_build=None,defer_ears=False,auto_ears=False,
+           photo_depth=False,depth_build=None,defer_ears=False,auto_ears=False,atlas_prefit=False,atlas_build=None,
            hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_quality="standard",hair_build=None):
     global active
     check_head_controls(mode,head_pitch,head_offset)
+    if (type(atlas_prefit) is not bool or (not atlas_prefit and atlas_build is not None)
+            or (atlas_prefit and (mode!='combined' or auto is not True
+                or not isinstance(atlas_build,str) or not re.fullmatch('[a-f0-9]{8}',atlas_build)))):
+        raise InputError('Shape Atlas V5는 전신+얼굴 자동 보정에서만 사용할 수 있습니다.')
     if type(hair_v10) is not bool or (not hair_v10 and hair_build is not None):
         raise InputError('헤어 V10 설정을 확인해 주세요.')
     hair_lab=None
@@ -798,7 +915,11 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
                 (folder/'skin-fill.json').write_text(json.dumps({'enabled':True}),encoding='utf-8')
         r['auto']=auto
         if auto:
-            (folder/'auto.json').write_text(json.dumps({'enabled':True}),encoding='utf-8')
+            auto_options = {'enabled':True}
+            if atlas_prefit:
+                auto_options['atlasPrefit'] = True
+                r['atlasPrefit'] = dict(enabled=True, build=atlas_build)
+            (folder/'auto.json').write_text(json.dumps(auto_options),encoding='utf-8')
         if views:
             for i,frame in extras.items():frame.save(folder/f"view{i}.png",compress_level=2)
             r['views']=list(extras)
@@ -993,7 +1114,12 @@ def run(key):
             if r['compare']:_validate_glb(base/'base.glb',data['triangles'])
             if r.get("auto"):
                 from review import ratings
-                r['autoReport']=ratings(json.loads(_checked_file(base/'auto-report.json').read_text('utf-8-sig')))
+                auto_report=json.loads(_checked_file(base/'auto-report.json').read_text('utf-8-sig'))
+                r['autoReport']=ratings(auto_report)
+                if r.get('atlasPrefit'):
+                    fit=auto_report['atlasPrefit']
+                    r['atlasPrefit'].update(status=fit['status'],moved=fit['moved'],
+                                            beforePx=fit.get('beforePx'),afterPx=fit.get('afterPx'))
                 if not r['compare'] or not r['autoReport']:raise ValueError("Missing auto report")
             if r.get('autoEars') and r.get('pendingEars'):
                 _auto_fit_ears(base,r,data)
@@ -1017,5 +1143,9 @@ def run(key):
                 except (OSError,ValueError,TypeError):
                     r.update(status='failed',message="완료 결과를 안전하게 기록하지 못했습니다.")
             else:r.update(status='failed',message=err)
-            active=process=None
-            persist(r)
+            # Keep the job active until its final state is published. A reader
+            # opening state.json early can prevent an atomic replace on Windows.
+            try:
+                persist(r)
+            finally:
+                active=process=None

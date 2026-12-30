@@ -18,11 +18,29 @@ Slider input drives temporary frames in the viewport while the local engine calc
 
 ## Manual sculpting
 
+### 작업 기록과 초기화
+
+**작업 기록 → 삭제 기능 켜기**를 한 번 누르면 개별 삭제와 선택 삭제를 사용할 수 있습니다. 여러 항목을 체크하거나 **전체 선택**을 누르고 **선택 삭제**에서 대상과 수량을 확인하세요. 확인한 작업은 이 PC의 `jobs/.history-trash` 아래에 보관되므로 디스크 공간은 바로 늘어나지 않습니다. 원래 입력 사진과 이미 내보낸 파일은 유지됩니다. 이 기능은 설정의 실험실에서도 켜거나 끌 수 있습니다.
+
+초기화 버튼은 확인 후 실행합니다. 취소하거나 Esc를 누르면 편집값이 그대로 유지됩니다.
+
+### Windows 내보내기 위치
+
+**내보내기 → 저장 폴더 직접 선택**을 켠 다음 파일 형식을 고르면 매번 Windows 폴더 선택창이 열립니다. V5의 내보내기에서도 같은 설정을 변경할 수 있습니다. 취소하면 저장을 건너뜁니다. 일반 GLB와 OBJ, 리깅 파일 및 Blender 프로젝트에 적용되며 관련 ZIP은 같은 폴더에 저장됩니다. 작업 기록에 사본을 저장하는 기능은 그대로 유지됩니다.
+
+### 도구 팝업
+
+**설정 → 실험실 → 작업 화면 → 도구 팝업**을 켜고 메시 생성, 조형, 부위·리깅, 모션 탭을 모델 위로 끌어 놓으세요. 제목을 끌어 위치를 바꾸고 **패널 복귀**를 누르면 원래 위치로 돌아갑니다. 부분 텍스처 보정은 메인 모델 위에서 별도 도구 팝업으로 열립니다.
+
+### 부분 텍스처 보정 미리보기
+
+영역을 선택한 뒤 강도, 색 맞춤, 경계 부드럽게, 의상 보호를 조절하면 수정본을 자동으로 계산합니다. 계산 중에도 값을 바꿀 수 있습니다. 마지막 미리보기만 한 번 적용하며 **영역 적용**을 누르면 그 결과를 확정하고 다음 보정을 이어갈 수 있습니다. 확정 전에 **사본 저장**을 누르면 현재 미리보기까지 저장합니다. 다른 영역으로 바꾸기 전에 유지할 보정은 먼저 확정하세요.
+
 ### 조형 도구 사용법
 
 기본 도구는 **손바닥(화면 이동)**입니다. 모델을 끌어도 모양은 바뀌지 않습니다. 다른 도구를 쓰다가 손바닥 버튼이나 **H**로 돌아올 수 있습니다. 마우스가 닿는 표면의 파란빛은 편집 위치를 알려 주며 저장 파일에 남지 않습니다.
 
-바디 슬라이더를 끌면 손을 놓기 전에도 화면에서 형태가 바뀝니다. 움직이는 동안에는 계산한 두 메시 사이의 미리보기를 표시합니다. **조형 결과 저장**은 최종 조절값의 검증이 끝나면 사용할 수 있습니다.
+전신, 두상, 얼굴, Shape Atlas V5 슬라이더를 끌면 손을 놓기 전에도 화면에서 형태가 바뀝니다. 움직이는 동안에는 계산한 두 메시 사이의 미리보기를 표시합니다. **조형 결과 저장**은 최종 조절값의 검증이 끝나면 사용할 수 있습니다.
 
 1. 완성된 결과 메시에서 **조형** 탭이나 왼쪽 도구막대의 얼굴·전신 아이콘을 선택합니다. 두상 2개, 얼굴 8개, 바디 12개 부위로 나뉩니다. **세부 설정**을 켜면 선택한 부위의 나머지 항목이 나타납니다. 꺼도 이미 조절한 값은 유지됩니다.
 2. 모델에서 직접 형태를 바꾸려면 우클릭 메뉴에서 **부위 조절**을 선택하세요. 표면을 클릭하면 가까운 부위와 슬라이더가 선택됩니다. 모델을 끌어 값을 바꾸거나, 같은 부위에서 조절할 슬라이더를 먼저 선택한 뒤 끌 수 있습니다.
@@ -106,13 +124,13 @@ Approval is bound to one client and one revision chain for up to 15 minutes. Dis
 
 ## 사진에 맞춰 조형하기
 
-**사진 맞춤**에서 두상이나 전신을 선택한 뒤 **사진에 맞추기**를 누르면 해당 부위의 모양이 사진 윤곽에 가까워집니다. 점을 끌거나 슬라이더로 맞춘 정도를 조절하세요. **사진 맞춤 저장**은 바뀐 부분에 사진을 다시 입히고 작업 기록에 새 모델을 남깁니다. 원본은 그대로 유지됩니다.
+**설정 → 실험실 → 조형 → 사진 맞춤**을 켜고 조형 탭의 **사진 맞춤**에서 두상이나 전신을 선택한 뒤 **사진에 맞추기**를 누르면 해당 부위의 모양이 사진 윤곽에 가까워집니다. 점을 끌거나 슬라이더로 맞춘 정도를 조절하세요. **사진 맞춤 저장**은 바뀐 부분에 사진을 다시 입히고 작업 기록에 새 모델을 남깁니다. 원본은 그대로 유지됩니다.
 
 한 번의 편집에서 사진 맞춤과 직접 조형을 합쳐 최대 128단계까지 되돌릴 수 있습니다. 점이나 슬라이더를 한 번 드래그하면 한 단계입니다. Ctrl+Z로 되돌리고 Ctrl+Y 또는 Ctrl+Shift+Z로 다시 실행합니다. 저장하거나 편집을 종료하면 기록은 초기화됩니다. 저장한 모델은 먼저 맞춘 부위가 아니라 처음 불러온 사진과 모델을 기준으로 외곽선을 표시합니다.
 
 ## Photo fit in the sculpting workspace
 
-1. Open a completed face or combined body job with its original images. Choose **Sculpt → Photo fit**. The amber line follows the photographed silhouette and the teal sections show the approximate 3D envelope. Switch between the head and body where available. Select front, left, right or back to inspect the outline from that camera.
+1. Open a completed face or combined body job with its original images. Enable **Settings → Lab → Sculpt → Photo matching**, then open Photo fit in Sculpt. The amber line follows the photographed silhouette and the teal sections show the approximate 3D envelope. Switch between the head and body where available. Select front, left, right or back to inspect the outline from that camera.
 2. Click a handle to fit it to its measured limit. Click again to return that adjustment to zero, or drag along the guide. The percentage is the fraction of travel toward the target. The distance next to a feature is the estimated full travel, including depth, in model millimetres.
 3. **Fit to photos** applies the available targets in the selected group. Undo and Redo share the latest 128 edits in the current session. A drag is one edit. Saving or closing starts a new history. Back in **Sculpt**, existing sliders and brush strokes still apply. The overlay guides these photo controls. It does not hard-clip arbitrary freehand brush strokes.
 4. Compare the original and clay preview before saving. **Save photo fit** creates a new History entry. The original photographic registration is reused across revisions. The side guides follow the original pose at several heights while retaining the measured widths. It projects visible camera detail onto the adjusted areas and interpolates hidden scalp color behind extended ears. The original images and mesh stay intact.

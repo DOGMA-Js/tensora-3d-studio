@@ -43,7 +43,30 @@ function label(value,kind){
 function option(value,label){
  const el=document.createElement('option');el.value=value;el.textContent=label;return el;
 }
-export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,onSpeed,onLoop,onTravel,onClose}){
+// Playback belongs to motionDesk. Rebuild labels on a language change without
+// reloading the clip, changing timeline position or losing the current filters.
+export function createMotionPanel(options){
+ let panel=mountMotionPanel(options);
+ function translate(){
+  const snapshot=panel.snapshot();
+  panel.destroy();
+  panel=mountMotionPanel(options,snapshot);
+ }
+ window.addEventListener('gnm:language',translate);
+ return {
+  sync(state){panel.sync(state)},
+  destroy(){window.removeEventListener('gnm:language',translate);panel.destroy()}
+ };
+}
+
+function mountMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,onSpeed,onLoop,onTravel,onClose},prior={}){
+ const {t,bind}=window.GNM_LANG;
+ const caption=value=>value?.split(' · ').map(part=>t(part)).join(' · ');
+ groups=groups.map(g=>({...g,title:t(g.title),description:t(g.description),
+  tags:[...g.tags,g.title,t(g.description)],variants:g.variants.map(v=>({...v,
+   label:caption(v.label),armLabel:t(v.armLabel),description:t(v.description)
+  }))
+ }));
  const index=new Map(),saved=new Set(),byGroup=new Set(),keywords=new Map(),categoryButtons=new Map();
  for(const g of groups){
   byGroup.add(g.id);
@@ -55,9 +78,8 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
   if(Array.isArray(initial))for(const id of initial)if(byGroup.has(id))saved.add(id);
  }catch{/* An unavailable browser store still permits in-memory favorites. */}
  let state={clipId:null,playing:false,loading:false,time:0,duration:0,speed:1,loop:true,travel:false,error:''};
- let category='all',favorites=false,visible=[],destroyed=false;
- let mood='all',gaitOpen=false,heelCm=7;
- let walkHeight=0,walkArm='signature';
+ let {category='all',favorites=false,mood='all',gaitOpen=false,heelCm=7,walkHeight=0,walkArm='signature'}=prior;
+ let visible=[],destroyed=false;
  const rows=new Map();
  const get=id=>root.querySelector('#'+id);
  root.innerHTML=`
@@ -101,11 +123,14 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
     <button type="button" id="bmLoop" aria-label="반복 재생" title="반복 재생">${icon('loop')}</button>
     <button type="button" id="bmTravel"></button>
    </div>
+   <button type="button" id="bmExport">캐릭터 GLB 내보내기</button>
   </div>`;
+ bind(root);
  const query=get('bmSearch'),list=get('bmList'),variant=get('bmVariant'),favorite=get('bmFavorites');
  const timeline=get('bmSeek'),at=get('bmAt'),end=get('bmEnd'),speed=get('bmSpeed'),loop=get('bmLoop');
  const now=get('bmNow'),origin=get('bmOrigin'),travel=get('bmTravel'),toggle=get('bmToggle'),stop=get('bmStop'),error=get('bmError');
- const autoRate=option('0','자동');
+ query.value=prior.query||'';
+ const autoRate=option('0',t('자동'));
  speed.append(autoRate);
  for(const value of [.25,.5,.75,1,1.1,1.15,1.2,1.25,1.5,2])speed.append(option(value,value+'×'));
  get('bmClose').onclick=()=>onClose();
@@ -125,7 +150,7 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
   if(v.heelCm===0)armSelect.append(option(v.arm,v.armLabel));
   if(v.arm!=='signature')continue;
   const b=document.createElement('button');b.type='button';b.dataset.walkCm=v.heelCm;
-  b.textContent=v.heelCm?v.heelCm+'cm':'맨발';b.onclick=()=>setMix(v.heelCm,walkArm);
+  b.textContent=v.heelCm?v.heelCm+'cm':t('맨발');b.onclick=()=>setMix(v.heelCm,walkArm);
   walkHeights.append(b);
  }
  armSelect.onchange=()=>setMix(walkHeight,armSelect.value);
@@ -154,10 +179,10 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
  for(const v of heelOptions){
   const b=document.createElement('button');b.type='button';b.textContent=v.label;
   b.dataset.heelCm=v.heelCm;b.onclick=()=>switchHeight(v.heelCm);
-  title(b,v.heelCm?'굽 높이 '+v.label:'맨발로 걷기');heights.append(b);
+  title(b,v.heelCm?t('굽 높이 {0}',v.label):t('맨발로 걷기'));heights.append(b);
  }
  for(const [id,text] of [['all','전체'],['chic','도도한'],['grace','우아한']]){
-  const b=button('walk',text);b.textContent=text;b.dataset.mood=id;
+  const b=button('walk',t(text));b.textContent=t(text);b.dataset.mood=id;
   b.onclick=()=>{mood=id;renderList()};moods.append(b);
  }
  const phasePanel=get('bmGaitPanel'),phaseButton=get('bmGait'),stepBar=get('bmPhaseSteps');
@@ -166,7 +191,7 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
                [50,50,'밀어내기'],[60,60,'발끝 떼기'],[75,78,'발 넘기기'],[87,94,'착지 준비']];
  for(const [,at,name] of stages){
   const b=document.createElement('button');b.type='button';b.dataset.phase=at;
-  b.append(label(at+'%',''),label(name,''));title(b,'오른발 '+at+'% · '+name+'에서 정지');
+  b.append(label(at+'%',''),label(t(name),''));title(b,t('오른발 {0}% · {1}에서 정지',at,t(name)));
   b.onclick=()=>{
    const period=index.get(state.clipId)?.variant.strideSeconds;
    if(!period||state.loading)return;
@@ -184,8 +209,8 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
   if(phasePanel.hidden)return;
   const p=seconds>=state.duration?100:(seconds/period*100+1e-6)%100;
   const stage=stages.findLastIndex(([from])=>p>=from);
-  const support=p<10||p>=50&&p<60||p===100?'양발 지지':p<50?'오른발 지지':'왼발 지지';
-  const phaseName='오른발 '+Math.floor(p)+'% · '+stages[stage][2];
+  const support=t(p<10||p>=50&&p<60||p===100?'양발 지지':p<50?'오른발 지지':'왼발 지지');
+  const phaseName=t('오른발 {0}% · {1}',Math.floor(p),t(stages[stage][2]));
   if(get('bmSupport').textContent!==support)get('bmSupport').textContent=support;
   if(get('bmPhaseName').textContent!==phaseName)get('bmPhaseName').textContent=phaseName;
   if(stepBar.dataset.active!==String(stage)){
@@ -195,12 +220,12 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
   phasePanel.style.setProperty('--phase',p+'%');
  }
  phaseButton.onclick=()=>{gaitOpen=!gaitOpen;syncGait(index.get(state.clipId)?.variant,state.time)};
- const initialHint='동작을 선택하면 재생됩니다. 정지하면 이전 자세로 돌아갑니다.';
- query.placeholder='걷기, 주머니, 옆으로 서기…';
- const categories={all:'전체',walk:'걷기',arms:'팔 동작',pose:'포즈',turn:'회전',jog:'조깅'};
+ const initialHint=t('동작을 선택하면 재생됩니다. 정지하면 이전 자세로 돌아갑니다.');
+ query.placeholder=t('걷기, 주머니, 옆으로 서기…');
+ const categories={all:'전체',walk:'걷기',arms:'팔 동작',pose:'포즈',turn:'회전',jog:'달리기'};
  function initCategories(){
   for(const [id,text] of Object.entries(categories)){
-   const b=button(id,text);b.dataset.bmCat=id;b.append(label(text,'bm-cat-name'));
+   const b=button(id,t(text));b.dataset.bmCat=id;b.append(label(t(text),'bm-cat-name'));
    b.onclick=()=>{
     category=id;mood='all';renderList();
     if(category==='arms'&&index.get(state.clipId)?.group.category!=='arms'){
@@ -213,7 +238,7 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
   renderList();
  }
  function starState(el,g){
-  pressed(el,saved.has(g.id));title(el,g.title+(saved.has(g.id)?' 즐겨찾기 해제':' 즐겨찾기 추가'));
+  pressed(el,saved.has(g.id));title(el,t(saved.has(g.id)?'{0} 즐겨찾기 해제':'{0} 즐겨찾기 추가',g.title));
  }
  function selectedVariant(group){
   const entry=index.get(state.clipId);
@@ -234,9 +259,9 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
   pressed(play,active);play.parentElement.classList.toggle('bm-current',active);
   marker.innerHTML=icon(active&&state.playing?'soundless':(v.styleId?g.category:v.arm||g.category));
   play.dataset.bmClip=v.id;
-  duration.textContent=(v.duration||0).toFixed(1)+'초';
+  duration.textContent=t('{0}초',(v.duration||0).toFixed(1));
   if(g.category==='arms')play.querySelector('.bm-versions').textContent=v.label;
-  if(v.styleId)play.querySelector('.bm-versions').textContent=walkHeight?walkHeight+'cm':'맨발';
+  if(v.styleId)play.querySelector('.bm-versions').textContent=walkHeight?walkHeight+'cm':t('맨발');
   title(play,g.title+' · '+(g.description||v.source+' · '+v.clip));
  }
  function renderList(){
@@ -250,7 +275,7 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
    words.every(word=>keywords.get(g.id).includes(word)));
   for(const [key,b] of categoryButtons)pressed(b,category===key);
   pressed(favorite,favorites);
-  get('bmCount').textContent=visible.length===groups.length?groups.length+'종':visible.length+' / '+groups.length;
+  get('bmCount').textContent=visible.length===groups.length?t('{0}종',groups.length):visible.length+' / '+groups.length;
   const fragment=document.createDocumentFragment();
   rows.clear();
   for(const g of visible){
@@ -258,7 +283,7 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
    const play=button('play',g.title);play.className='bm-play';play.dataset.bmClip=g.variants[0].id;
    const marker=label('','bm-play-mark'),name=label(g.title,'bm-title'),duration=label('','bm-seconds');
    play.replaceChildren(marker,name);
-   if(g.variants.length>1)play.append(label(g.variants.length+'종','bm-versions'));
+   if(g.variants.length>1)play.append(label(t('{0}종',g.variants.length),'bm-versions'));
    play.append(duration);play.onclick=()=>choose(g);
    play.onkeydown=e=>{
     if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
@@ -276,8 +301,8 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
   }
   if(!visible.length){
    const empty=document.createElement('div');empty.className='bm-empty';
-   empty.append(label(favorites&&!saved.size?'별을 눌러 모션을 모아 보세요.':'조건에 맞는 모션이 없습니다.',''));
-   const clear=button('all','전체 모션 보기');clear.textContent='전체 모션 보기';
+   empty.append(label(t(favorites&&!saved.size?'별을 눌러 모션을 모아 보세요.':'조건에 맞는 모션이 없습니다.'),''));
+   const clear=button('all',t('전체 모션 보기'));clear.textContent=t('전체 모션 보기');
    clear.onclick=()=>{query.value='';category='all';mood='all';favorites=false;renderList()};
    empty.append(clear);fragment.append(empty);
   }
@@ -322,25 +347,25 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
     }else{origin.textContent=initialHint;origin.title=origin.textContent}
     travel.disabled=!has||entry.variant.travel===false;
    }
-   now.textContent=state.loading?'불러오는 중…':has?entry.group.title:'모션을 선택하세요';
+   now.textContent=state.loading?t('불러오는 중…'):has?entry.group.title:t('모션을 선택하세요');
    now.title=has?entry.group.title:'';
    toggle.innerHTML=icon(state.playing?'pause':'play');
-   title(toggle,state.playing?'일시 정지':state.error?'다시 불러오기':'재생');
+   title(toggle,t(state.playing?'일시 정지':state.error?'다시 불러오기':'재생'));
    toggle.disabled=state.loading||(!has&&!visible.length);
    stop.disabled=!has&&!state.loading;
-   error.hidden=!state.error;error.textContent=state.error||'';
+   error.hidden=!state.error;error.textContent=t(state.error||'');
    const prior=index.get(previous.clipId)?.group; if(prior&&prior!==entry?.group)rowState(prior.id);
    if(has)rowState(entry.group.id);
   }
   const rate=String(state.autoSpeed?0:state.speed);
-  const rateLabel='자동 '+(state.defaultSpeed||1)+'×';
+  const rateLabel=t('자동')+' '+(state.defaultSpeed||1)+'×';
   if(autoRate.textContent!==rateLabel)autoRate.textContent=rateLabel;
   if(speed.value!==rate)speed.value=rate;
   if(loop.getAttribute('aria-pressed')!==String(state.loop))pressed(loop,state.loop);
   if(travel.getAttribute('aria-pressed')!==String(state.travel)){
    pressed(travel,state.travel);
-   travel.innerHTML=icon(state.travel?'travel':'still');travel.append(label(state.travel?'이동':'제자리',''));
-   title(travel,state.travel?'이동 경로 켜짐 · 제자리로 전환':'제자리 재생 · 이동 경로로 전환');
+   travel.innerHTML=icon(state.travel?'travel':'still');travel.append(label(t(state.travel?'이동':'제자리'),''));
+   title(travel,t(state.travel?'이동 경로 켜짐 · 제자리로 전환':'제자리 재생 · 이동 경로로 전환'));
   }
   timeline.disabled=!has||state.loading||!duration||!!state.error;
   if(timeline.max!==String(duration))timeline.max=String(duration);
@@ -351,6 +376,8 @@ export function createMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,o
   if(timeline.valueAsNumber!==pos)timeline.value=String(pos);
   timeline.style.setProperty('--bm-pct',(duration?pos*100/duration:0)+'%');
  }
- initCategories();sync(state);
- return {sync,destroy(){destroyed=true;rows.clear();index.clear();keywords.clear();categoryButtons.clear();byGroup.clear();root.replaceChildren()}};
+ initCategories();sync(prior.state||state);
+ list.scrollTop=prior.scrollTop||0;
+ const snapshot=()=>({state,category,favorites,mood,gaitOpen,heelCm,walkHeight,walkArm,query:query.value,scrollTop:list.scrollTop});
+ return {sync,snapshot,destroy(){destroyed=true;rows.clear();index.clear();keywords.clear();categoryButtons.clear();byGroup.clear();root.replaceChildren()}};
 }

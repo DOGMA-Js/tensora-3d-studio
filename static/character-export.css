@@ -1,0 +1,23 @@
+#characterDialog{padding:0;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--fg);width:min(460px,94vw);max-height:92vh;overflow:auto;box-shadow:0 24px 80px #0004}
+#characterDialog::backdrop{background:#15161866;backdrop-filter:blur(3px)}
+#characterDialog [hidden]{display:none!important}
+#characterDialog .chHeader,#characterDialog .chActions,#characterDialog .chIncludes,#characterDialog label{display:flex;align-items:center;gap:10px}
+#characterDialog .chHeader{padding:18px 22px;border-bottom:1px solid var(--line);justify-content:space-between}
+#characterDialog h2{font-size:17px;margin:0}
+#characterDialog .chBody{padding:18px 22px 22px;font-size:13px}
+#characterDialog .chIncludes{flex-wrap:wrap;gap:6px;margin-bottom:15px}
+#characterDialog .chIncludes span{font-size:12px;background:var(--wb-select);color:var(--wb-accent);padding:5px 8px;border-radius:5px}
+#characterDialog label{justify-content:space-between;gap:14px;margin:10px 0;font-weight:600}
+#characterDialog select{width:64%;padding:8px 9px;border-radius:6px;border:1px solid var(--line);color:var(--fg);background:var(--wb-inset);font-size:13px}
+#characterDialog #chTravelRow{justify-content:flex-start;gap:7px}
+#characterDialog p{font-size:12px;line-height:1.65;color:var(--sub)}
+#characterDialog #chStatus{min-height:22px;color:var(--wb-accent)}
+#characterDialog #chStatus.failure{color:#c76043}
+#characterDialog progress{width:100%;height:6px;accent-color:var(--wb-accent)}
+#characterDialog .chActions{justify-content:flex-end;border-top:1px solid var(--line);padding-top:16px}
+#characterDialog button{padding:8px 14px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:620}
+#characterDialog #chClose{background:transparent;color:var(--sub);font-size:20px;padding:0 5px}
+#characterDialog #chCancel{border:1px solid var(--line);background:var(--wb-inset);color:var(--fg)}
+#characterDialog #chMake{background:var(--wb-accent);color:var(--paper);min-width:104px}
+#characterDialog button:disabled{opacity:.5;cursor:default}
+#bodyMotionPane #bmExport{width:100%;border-radius:5px;margin:7px 0 0;padding:7px 6px;background:var(--wb-select);color:var(--wb-accent);font-weight:650;font-size:12px;border:1px solid var(--line)}

@@ -418,7 +418,7 @@ def normals(vertices, faces):
     return normal
 
 
-def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=None, upper=None, chest_lab=None, human_delight=False, photo_depth=False):
+def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=None, upper=None, chest_lab=None, human_delight=False, photo_depth=False, atlas_camera=None):
     tri = model.tri
     n = normals(v,tri)
     if not np.isfinite(v).all() or np.ptp(v[:,1]) < 1.1:
@@ -532,6 +532,28 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
             n = normals(v,tri)
             report['applied'] = True
             report['summary'] += ' 얼굴을 제외한 전신의 사진별 촬영각과 원근을 확인했습니다.'
+    if atlas_camera is not None:
+        if __package__:
+            from .atlas_v5 import prefit
+        else:
+            from atlas_v5 import prefit
+        fitted, fit = prefit(v, tri, views)
+        report['atlasPrefit'] = fit
+        if fit['moved']:
+            # BodyViews caches the baseline bake. Preserve the original camera
+            # calibration, adding only the V5 displacement in photo coordinates.
+            camera_v, original_points = atlas_camera
+            scale = np.ptp(original_points[:,0]) / np.ptp(camera_v[:,0].astype(float))
+            delta = fitted.astype(float) - v.astype('<f4')
+            points = original_points + delta * np.array([scale, -scale, scale])
+            raw_normals = normals((camera_v + delta).astype(camera_v.dtype), tri)
+            v = fitted
+            n = normals(v, tri)
+            multi.cache = None
+            report['applied'] = True
+            if depth_maps:
+                from chest_depth_lab import refresh_visibility
+                depth_maps = refresh_visibility(model, v, views, cameras, job, depth_maps, depth_report)
     with (job/"model.obj").open("w",encoding="ascii",newline="\n") as f:
         f.write("# TENSORA 3D Studio by CHIEFLEE - body, Y up, metres\n")
         np.savetxt(f,v,fmt="v %.7f %.7f %.7f")
@@ -773,8 +795,12 @@ def main(job, head=None):
             raise PhotoError('인체 디라이팅 설정을 확인해 주세요.')
         use_delight=options['enabled']
     auto = job/"auto.json"
-    if auto.is_file() and json.loads(auto.read_text(encoding="utf-8")).get("enabled") is True:
+    options = json.loads(auto.read_text(encoding="utf-8")) if auto.is_file() else {}
+    if options.get("enabled") is True:
         from body_auto import refine
+        atlas_camera = None
+        if head is not None and multi is not None and options.get('atlasPrefit') is True:
+            atlas_camera = (v.copy(), points.copy())
         export(job,model,v.copy(),points,front,multi=multi,chest=chest)
         (job/"model.glb").replace(job/"base.glb")
         progress(86,"몸통과 다리 윤곽의 오차 측정")
@@ -798,7 +824,8 @@ def main(job, head=None):
                 raise PhotoError('다중 시점 깊이 설정을 확인해 주세요.')
             use_depth=params['enabled']
         export(job,model,updated.copy(),projection,front,normals(v,model.tri),multi,chest,
-               upper=(photos,report),chest_lab=chest_lab,human_delight=use_delight,photo_depth=use_depth)
+               upper=(photos,report),chest_lab=chest_lab,human_delight=use_delight,photo_depth=use_depth,
+               atlas_camera=atlas_camera)
         # Report the actual maximum and union of affected vertices, not
         # the sum of the global and local passes in their overlap.
         from rig import Pack, correspondence

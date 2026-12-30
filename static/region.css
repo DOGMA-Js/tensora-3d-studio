@@ -1,41 +1,83 @@
-#regionDialog{--rp-bg:#131c24;--rp-surface:#1c2934;--rp-line:#394a59;--rp-text:#eff5f7;--rp-hint:#adbecc;--rp-mint:#8de1cb;box-sizing:border-box;background:var(--rp-bg);color:var(--rp-text);border:1px solid var(--rp-line);border-radius:16px;padding:0;max-width:97vw;max-height:96dvh;width:1390px;height:960px;font-size:13px;overflow:hidden;margin:auto;color-scheme:dark}
-#regionDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-#regionDialog::backdrop{background:#081117ba;backdrop-filter:blur(5px)}
-#regionDialog>header,#regionDialog>footer{position:static;min-width:0;height:auto;border:0;padding:13px 18px;display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap;background:var(--rp-surface);color:var(--rp-text)}
-#regionDialog>header{border-bottom:1px solid var(--rp-line)}
-#regionDialog>footer{border-top:1px solid var(--rp-line)}
-#regionDialog h2,#regionDialog h3{color:inherit;line-height:1.4;margin:0;font-size:18px}
-#regionDialog h3{font-size:14px;margin:16px 0 9px}#regionDialog h3:first-child{margin-top:0}
-#regionDialog small{font-size:11px;color:var(--rp-mint)}
-#regionDialog p{margin:8px 0 0;color:var(--rp-hint);line-height:1.55;font-size:12px;word-break:keep-all}
-#regionDialog .rpGrid{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(308px,28%)}
-#regionDialog .rpWork{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:9px;padding:13px 15px;min-width:0;min-height:0}
-#regionDialog .rpControls{background:#18232d;border-left:1px solid var(--rp-line);overflow:auto;min-height:0;padding:16px;scrollbar-width:thin}
-#regionDialog .rpRow{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
-#regionDialog button,#regionDialog select{background:#243442;border:1px solid #435566;border-radius:7px;color:var(--rp-text);font:inherit;font-size:12px;min-height:31px;cursor:pointer;padding:5px 9px;width:auto;max-width:100%}
-#regionDialog select{width:100%;min-width:0;flex:1}
-#regionDialog button:disabled,#regionDialog select:disabled{opacity:.45;cursor:default}
-#regionDialog button[aria-pressed=true],#regionDialog #rpApply{border-color:#76ddc2;color:#97ebd5;background:#163936}
-#regionDialog #rpSave{background:var(--rp-mint);border-color:var(--rp-mint);color:#0c2926;font-weight:700}
-#regionDialog button:not(:disabled):hover{border-color:var(--rp-mint)}
-#regionDialog label{display:grid;grid-template-columns:78px minmax(0,1fr) 30px;align-items:center;gap:5px;min-height:32px;font-size:12px;color:var(--rp-text)}
-#regionDialog label.rpCheck{display:flex;gap:6px}
-#regionDialog input{min-width:0;accent-color:var(--rp-mint)}#regionDialog input[type=range]{width:100%}
-#regionDialog output{color:var(--rp-mint);text-align:right}
-#rpStage{position:relative;overflow:hidden;isolation:isolate;min-height:0;background:radial-gradient(ellipse at 50% 45%,#374854,#19232c);border:1px solid #35495b;border-radius:10px}
+/* Use the single Studio scene. The sculpt view stays mounted behind the repair pass. */
+#canvas:has(#rpStage.rpReady)>:not(#rpStage),#rpStage:not(.rpReady) .rpCanvas{visibility:hidden!important}
+#scene:has(#regionDialog) > :is(.viewbar,.tools,.bottom,.axis,#compareBox,#expand,#titleplate,#labGuide,#labDock){visibility:hidden;pointer-events:none}
+#sculptPane[inert]{opacity:.48}
+@media(max-width:920px){
+ body:has(#regionDialog) #wbInspector{display:none!important}
+ body:has(#regionDialog) #wbInspectorToggle{visibility:hidden}
+}
+#rpStage{position:absolute;inset:0;overflow:hidden;isolation:isolate;cursor:default}
 #rpStage>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #rpStroke{z-index:3;cursor:crosshair}
 #rpStage #rpGhost{object-fit:contain;pointer-events:none;z-index:1}
 #rpStage .rpMark,#rpRing{position:absolute;pointer-events:none;transform:translate(-50%,-50%);z-index:5;border:1px solid #fff;border-radius:50%;box-shadow:0 1px 3px #0007}
 #rpStage .rpMark{display:grid;place-items:center;width:22px;height:22px;background:#135b53;color:white}
-#rpPhoto{display:grid;justify-content:center;align-items:center;grid-template-columns:minmax(0,1fr);margin:9px 0;max-height:320px;background:#101821;border-radius:7px;overflow:hidden}
-#rpPhoto canvas{grid-area:1/1;min-width:0;max-width:100%;max-height:320px;justify-self:center;touch-action:none}
+#rpRing{outline:1px solid #16473b88}
+#regionDialog{
+ position:absolute;inset:auto;z-index:8;margin:0;padding:0;box-sizing:border-box;
+ min-width:0;max-width:100%;max-height:100%;overflow:hidden;isolation:isolate;
+ background:var(--wb-menu);color:var(--fg);border:1px solid var(--line);
+ border-radius:10px;box-shadow:0 8px 26px #16130f26,0 1px 5px #16130f12;
+ font-size:12px;line-height:1.5;text-align:left;user-select:none;
+}
+#regionDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#regionDialog>header,#regionDialog>footer{
+ position:static;min-width:0;height:auto;border:0;padding:9px 12px;
+ background:var(--paper);color:var(--fg);
+}
+#regionDialog>header{
+ display:flex;align-items:center;gap:5px;cursor:grab;touch-action:none;
+ background:var(--wb-inset);border-bottom:1px solid var(--line);
+}
+#regionDialog>header:active{cursor:grabbing}
+#regionDialog>header:before{
+ content:'';width:8px;height:16px;background:radial-gradient(circle,var(--sub) 1px,transparent 1.3px) 0 0/4px 5px;
+}
+#regionDialog>footer{border-top:1px solid var(--line)}
+#regionDialog h2,#regionDialog h3{color:inherit;line-height:1.4;margin:0;letter-spacing:-.025em;font-size:14px}
+#regionDialog h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#regionDialog h3{
+ display:flex;align-items:center;gap:7px;padding-top:13px;border-top:1px solid var(--line);font-size:13px;margin:13px 0 9px;
+}
+#regionDialog h3 span{color:var(--hi);background:var(--wb-select);border-radius:5px;font-size:11px;width:19px;line-height:19px;text-align:center}
+#regionDialog p{margin:6px 0 0;color:var(--sub);line-height:1.55;font-size:11.5px;word-break:keep-all}
+#rpControls{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:12px}
+#regionDialog .rpRow{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+#regionDialog .rpRow+.rpRow{margin-top:6px}
+#regionDialog button,#regionDialog select{
+ display:inline-flex;align-items:center;justify-content:center;background:var(--paper);
+ border:1px solid var(--line);border-radius:5px;color:var(--fg);font:inherit;
+ font-size:12px;line-height:1.35;min-height:29px;height:auto;cursor:pointer;
+ padding:5px 6px;width:auto;max-width:100%;white-space:nowrap;letter-spacing:-.03em;
+}
+#regionDialog .rpRow button{flex:1}
+#regionDialog #rpViews button{padding-inline:4px;font-size:11.5px}
+#regionDialog #rpPick,#regionDialog #rpEmpty{flex:none;padding-inline:10px}
+#regionDialog select{width:100%;min-width:0;flex:1;display:block}
+#regionDialog button:disabled,#regionDialog select:disabled{opacity:.46;cursor:default}
+#regionDialog button[aria-pressed=true],#regionDialog #rpApply{border-color:var(--wb-accent);color:var(--hi);background:var(--wb-select);font-weight:650}
+#regionDialog #rpSave{background:var(--fg);border-color:var(--fg);color:var(--paper);font-weight:700}
+#regionDialog footer button{min-height:33px}
+#regionDialog button:not(:disabled):hover{border-color:var(--wb-accent)}
+#regionDialog label{display:grid;grid-template-columns:78px minmax(0,1fr) 28px;align-items:center;gap:5px;min-height:31px;font-size:12px;color:var(--fg)}
+#regionDialog label.rpCheck{display:flex;gap:6px}
+#regionDialog input{min-width:0;accent-color:var(--wb-accent)}
+#regionDialog input[type=range]{width:100%;margin:0}
+#regionDialog output{color:var(--hi);text-align:right;font-variant-numeric:tabular-nums}
+#rpPhoto{display:grid;align-items:center;grid-template-columns:minmax(0,1fr);margin:9px 0;background:var(--wb-inset);border-radius:5px;overflow:hidden}
+#rpPhoto canvas{grid-area:1/1;min-width:0;max-width:100%;max-height:245px;justify-self:center;touch-action:none}
 #rpOverlay{cursor:crosshair}
 #rpSourceArea{margin:8px 0}
-#regionDialog [hidden]{display:none!important}
-#rpStatus{font-size:12px;color:#bed1da;max-width:75%;line-height:1.55}
-@media(max-width:830px){#regionDialog .rpGrid{display:block;overflow-y:auto}#regionDialog .rpWork{min-height:480px;height:65vh}#regionDialog .rpControls{overflow:visible}#rpStatus{max-width:100%}#regionDialog>header,#regionDialog>footer{padding:9px 12px}}
+#regionDialog [hidden],#regionDialog.rpFolded>:not(header){display:none!important}
+#regionDialog.rpFolded>header{border-bottom:0}
+#rpStatus{margin-bottom:7px;font-size:11.5px;color:var(--fg);max-height:4.6em;overflow:auto;line-height:1.5;word-break:keep-all}
+#regionDialog.rpCompact>header,#regionDialog.rpCompact>footer{padding:5px 8px}
+#regionDialog.rpCompact #rpStatus{margin-bottom:5px;max-height:3em}
+#regionDialog.rpCompact #rpControls{padding:8px}
 #openRepair{font-size:12px;min-height:31px;padding:5px 8px;border-radius:7px;white-space:nowrap;background:var(--sand);color:var(--fg);border:1px solid var(--line)}
 #openRepair:disabled{opacity:.45}
 #openRepair:not([hidden]){display:flex;align-items:center;justify-content:center;gap:6px;margin:10px 0;width:100%;min-height:36px}
 #openRepair[hidden]{display:none}
+
+/* The inactive floating inspector must not obscure the model being painted. */
+body:has(#regionDialog[open]) #wbInspector[data-wb-floating]{visibility:hidden;pointer-events:none}

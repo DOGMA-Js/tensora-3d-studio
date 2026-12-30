@@ -229,6 +229,8 @@ def portable_chunks(fp, doc, origin, inverse_binds, motion=None, *, normal_morph
             "source": "Google GNM v4.0 " + metadata["mode"], "sourceURL": SOURCE,
             "changes": CHANGES, "notices": ["NOTICE.txt", APACHE, MIT],
         })
+        if "adaptive" in metadata:
+            doc["asset"]["extras"]["rigEngine"]="TENSORA Rig "+metadata["adaptive"]["version"]
         if normal_morphs:
             doc["asset"]["extras"]["morphNormals"] = "Native seam-aware unit-target deltas; combined morph/skin normals are additive approximations. Importer support varies."
         if motion:
@@ -316,11 +318,17 @@ def publish(src, dest):
         src.unlink()
 
 
-def deliver(key, variant, action, mode, chunks, *, blend=False, motion=None, include_obj=False, normal_morphs=False):
-    out = pipe.ROOT / "exports"
-    if action == "export":
-        out.mkdir(exist_ok=True)
-    require(pipe.plain_local(out, directory=True))
+def deliver(key, variant, action, mode, chunks, *, blend=False, motion=None, include_obj=False, normal_morphs=False, folder=None):
+    if folder is None:
+        out = pipe.ROOT / "exports"
+        if action == "export":
+            out.mkdir(exist_ok=True)
+        require(pipe.plain_local(out, directory=True))
+        regular = pipe.plain_local
+    else:
+        from . import export_folder
+        out = export_folder.checked(folder)
+        regular = export_folder.regular
     texts = notices(mode, normal_morphs)
     if include_obj:
         obj = pipe.display_file(key, 'model.obj')
@@ -355,7 +363,7 @@ def deliver(key, variant, action, mode, chunks, *, blend=False, motion=None, inc
             tag = hashlib.sha256(texts['model.obj']).hexdigest()[:12]
             bundle = out / f"{glb.stem}-OBJ-{tag}.zip"
         for dest in (glb, bundle):
-            require(dest.parent == out and (not os.path.lexists(dest) or pipe.plain_local(dest)))
+            require(dest.parent == out and (not os.path.lexists(dest) or regular(dest)))
         if action == "reveal" and not (glb.exists() and bundle.exists()):
             return None
         if glb.exists():
@@ -373,6 +381,6 @@ def deliver(key, variant, action, mode, chunks, *, blend=False, motion=None, inc
             publish(archive, bundle)
         if staged and not glb.exists():
             publish(staged, glb)
-        require(pipe.plain_local(glb) and pipe.plain_local(bundle) and file_digest(glb) == digest.digest())
+        require(regular(glb) and regular(bundle) and file_digest(glb) == digest.digest())
         return dict(file=name, path="exports/" + name, bytes=size,
                     bundle=dict(file=bundle.name, path="exports/" + bundle.name, bytes=bundle.stat().st_size))

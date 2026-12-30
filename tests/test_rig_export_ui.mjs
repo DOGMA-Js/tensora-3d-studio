@@ -18,7 +18,7 @@ function fixture({state='',motion=''}={}){
   return {json:async()=>({file:'synthetic.glb',path:'exports/synthetic.glb',bytes:100,bundle:{file:'synthetic.zip',bytes:100}})};
  };
  const ctx=vm.createContext({
-  item,token:1,selected:'model',reliefLevel:53,savingLook:false,lastToast:'',
+  lab:{refreshRigLock(){}},item,token:1,selected:'model',reliefLevel:53,savingLook:false,lastToast:'',
   all:()=>buttons,safe:fn=>fn,displayed:()=>item,
   desk:{state:()=>state,motion,posed:false,markSaved(){}},menu(){},rigURL:()=>'rig/synthetic/model/',
   req:request,syncActions(){status.push(ctx.savingLook)},saveRigState:async()=>{},
@@ -64,4 +64,15 @@ test('enhanced rig keeps existing pose, morph weights and expression motion',asy
  assert.equal(f.ctx.canExport('rig-normal'),true);
  f.ctx.savingLook=true;
  assert.equal(f.ctx.canExport('rig-normal'),false);
+});
+
+test('cancelling a folder choice never marks a rig as saved or opens a receipt',async()=>{
+ const {ctx,click,dialogs}=fixture();
+ let saved=false;
+ ctx.desk.markSaved=()=>{saved=true};
+ ctx.req=async()=>({json:async()=>({cancelled:true})});
+ await click('rig');
+ assert.equal(saved,false);
+ assert.equal(dialogs.length,0);
+ assert.equal(ctx.rigExporting,false);
 });

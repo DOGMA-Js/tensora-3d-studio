@@ -7,13 +7,19 @@ import pipeline as pipe
 lock=threading.Lock()
 cache=None
 
-def materialize(key,variant):
+def materialize(key,variant,*,adaptive=False,joints_only=False):
     global cache
     src=pipe.file_for(key,variant+'.glb')
     if src is None:return None
     mode=key if key in ('face','body') else pipe.records[key]['mode']
-    stamp=(key,variant,src.stat().st_size,src.stat().st_mtime_ns)
-    if cache and cache[0]==stamp:return cache[2]
+    adaptive=adaptive and mode=="body"
+    joints_only=joints_only and mode=='body'
+    stamp=(key,variant,adaptive,src.stat().st_size,src.stat().st_mtime_ns)
+    # A full package can also serve a preview. A joint preview must never
+    # reach exports, even after the Lab switch has been turned off.
+    if cache and (cache[0]==stamp or (joints_only and cache[0]==stamp+('joints',))):
+        return cache[2]
+    if joints_only:stamp+=('joints',)
     from engine.rig import build
     tmp=pipe.ROOT/'tmp'
     if not pipe.plain_local(tmp,directory=True):raise pipe.InputError('내보내기 위치를 확인해 주세요.')
@@ -21,7 +27,12 @@ def materialize(key,variant):
     folder=tempfile.TemporaryDirectory(prefix='rig-',dir=tmp)
     try:
         path=Path(folder.name)/'rig.glb'
-        if pipe.records.get(key,{}).get('surfaceStats'):
+        if joints_only:
+            build(src,path,mode,toes=bool(pipe.records.get(key,{}).get('surfaceStats')),
+                  adaptive=adaptive,joints_only=True)
+        elif adaptive:
+            build(src,path,mode,toes=bool(pipe.records.get(key,{}).get('surfaceStats')),adaptive=True)
+        elif pipe.records.get(key,{}).get('surfaceStats'):
             build(src,path,mode,toes=True)
         else:
             build(src,path,mode)
@@ -33,13 +44,21 @@ def materialize(key,variant):
     return path
 
 def package(handler,key,variant,action,body):
+    folder=getattr(handler,'model_folder',None)
     if not lock.acquire(blocking=False):raise pipe.Busy('리깅 준비 중입니다. 잠시 후 다시 시도해 주세요.')
     try:
         if action=='preview' and body:return handler.error(400)
         if action=='blend':
             from engine import studio_look
             executable=studio_look.installation()
-        src=materialize(key,variant)
+        engine=handler.headers.get_all('X-Tensora-Rig',[]) if hasattr(handler,'headers') and hasattr(handler.headers,'get_all') else []
+        if engine and engine!=['2.7.4']:return handler.error(400)
+        preview=handler.headers.get_all('X-Tensora-Preview',[]) if hasattr(getattr(handler,'headers',None),'get_all') else []
+        if preview:
+            if preview!=['joints'] or action!='preview':return handler.error(400)
+            src=materialize(key,variant,adaptive=bool(engine),joints_only=True)
+        else:
+            src=materialize(key,variant,adaptive=True) if engine else materialize(key,variant)
         if not src:return handler.error(404)
         if action=='preview':return handler.file(src)
         with src.open('rb') as fp:
@@ -88,7 +107,11 @@ def package(handler,key,variant,action,body):
                         fp.seek(origin+buf['byteOffset'])
                         basis=np.frombuffer(fp.read(buf['byteLength']),'<f4').reshape(len(shape),-1)
                         delta=(np.asarray(shape)@basis).reshape(-1,3)
-                        centers=np.array(md['centers'])+delta
+                        if 'adaptive' in md:
+                            from engine.adaptive_rig import bind_for_shape
+                            centers=bind_for_shape(md['adaptive'],md['parents'],delta)
+                        else:
+                            centers=np.array(md['centers'])+delta
                         inv=np.tile(np.eye(4,dtype='<f4'),(len(joints),1,1))
                         inv[:,3,:3]=-centers[md['control']]
                         changed=inv.tobytes()
@@ -97,12 +120,13 @@ def package(handler,key,variant,action,body):
             if action=='blend':
                 from contextlib import closing
                 with closing(studio_look.build(executable,chunks,int(handler.headers['X-Studio-Relief']))) as project:
-                    result=rig_delivery.deliver(key,variant,'export',mode,project,blend=True,motion=motion)
+                    result=rig_delivery.deliver(key,variant,'export',mode,project,blend=True,motion=motion,folder=folder)
             else:
                 result = rig_delivery.deliver(key, variant, action, mode, chunks, motion=motion,
-                                              include_obj=include_obj, normal_morphs=normal_morphs)
+                                              include_obj=include_obj, normal_morphs=normal_morphs,folder=folder)
             if result is None:return handler.error(404)
             if action=='reveal':handler.server.reveal_exports()
+            if folder is not None:result=handler.server.destinations.receipt(folder,result)
             return handler.reply(200,result)
     except (KeyError, IndexError, struct.error, ValueError) as exc:
         if isinstance(exc, pipe.InputError):

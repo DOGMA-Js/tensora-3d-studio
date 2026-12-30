@@ -9,8 +9,12 @@ from scipy.optimize import least_squares
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
-from body_silhouettes import _rotation, _span
-from body_projection import PerspectiveCamera, outline, boundary
+if __package__:
+    from .body_silhouettes import _rotation, _span
+    from .body_projection import PerspectiveCamera, outline, boundary
+else:
+    from body_silhouettes import _rotation, _span
+    from body_projection import PerspectiveCamera, outline, boundary
 
 
 def frame(vertices):

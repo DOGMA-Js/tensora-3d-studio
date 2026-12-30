@@ -9,8 +9,10 @@ from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from urllib.parse import urlsplit
 import pipeline as pipe
+from engine import export_folder
 import review
 import local_session
+import feature_registry
 from launcher_app import startup
 
 BASE=pipe.ROOT
@@ -88,7 +90,7 @@ def atomic_copy(src,dest,expected):
     finally:
         temp.unlink(missing_ok=True)
 
-def deliver(key,ext,open_folder=False):
+def deliver(key,ext,open_folder=False,folder=None):
     baseline=ext=='base'
     if baseline:ext='glb'
     src=pipe.display_file(key,'base.glb' if baseline else 'model.'+ext)
@@ -101,19 +103,24 @@ def deliver(key,ext,open_folder=False):
         else:
             r=pipe.records[key]
             mode='Combined' if r.get('combined') else r['mode'];prefix=time.strftime('%Y%m%d-%H%M%S',time.localtime(r['created']))+'-'+key[:6]
-        EXPORTS.mkdir(exist_ok=True)
-        if not pipe.plain_local(EXPORTS,directory=True):raise pipe.InputError('내보내기 폴더 위치를 확인해 주세요.')
+        if folder is None:
+            EXPORTS.mkdir(exist_ok=True)
+            if not pipe.plain_local(EXPORTS,directory=True):raise pipe.InputError('내보내기 폴더 위치를 확인해 주세요.')
+            out=EXPORTS
+        else:
+            out=export_folder.checked(folder)
+        regular=pipe.plain_local if folder is None else export_folder.regular
         fingerprint=sha(src)
         name='GNM-'+mode.title()+'-'+prefix+('-Base-' if baseline else '-')+fingerprint[:8]+'.'+ext
-        dest=EXPORTS/name
-        if dest.parent!=EXPORTS or (os.path.lexists(dest) and not pipe.plain_local(dest)):raise pipe.InputError('내보내기 경로가 변경되었습니다.')
+        dest=out/name
+        if dest.parent!=out or (os.path.lexists(dest) and not regular(dest)):raise pipe.InputError('내보내기 경로가 변경되었습니다.')
         if open_folder:
             if not dest.is_file():raise pipe.InputError('먼저 파일을 저장하세요.')
             reveal_exports()
         else:
             if not dest.exists():
                 atomic_copy(src,dest,fingerprint)
-            if not pipe.plain_local(dest) or sha(dest)!=fingerprint:raise pipe.InputError('같은 이름의 다른 파일이 있습니다. 내보내기 폴더를 확인해 주세요.')
+            if not regular(dest) or sha(dest)!=fingerprint:raise pipe.InputError('같은 이름의 다른 파일이 있습니다. 내보내기 폴더를 확인해 주세요.')
         return {'file':name,'path':'exports/'+name,'bytes':dest.stat().st_size}
 
 class LocalApp(ThreadingHTTPServer):
@@ -131,6 +138,7 @@ class LocalApp(ThreadingHTTPServer):
         self.name='gnm_'+str(self.server_port)
         self.slots=threading.BoundedSemaphore(2)
         self.instance=secrets.token_hex(16)
+        self.features=feature_registry.Registry(BASE)
         self.version=app_version()
         self.build=build_id()[:8]
         self.review=review.Review()
@@ -141,6 +149,7 @@ class LocalApp(ThreadingHTTPServer):
         self.stop_reason='interrupted'
         self._closing=False
         self._posts=0
+        self.destinations=export_folder.Destinations()
     def begin_post(self):
         with self._life_lock:
             if self._closing:return False
@@ -204,6 +213,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(buf)
     def error(self,status,msg="요청을 처리할 수 없습니다."):self.reply(status,{'error':msg})
     def file(self,path):
+        # Only the two explicit model download routes below can set this
+        # destination. Other file responses are always read-only streams.
+        folder=getattr(self,'model_folder',None)
+        if folder is not None and self.path.startswith(('/api/atlas-v5/','/api/bust-topology/')):
+            folder=export_folder.checked(folder)
+            with path.open('rb') as fp:
+                digest=hashlib.file_digest(fp,'sha256').hexdigest()
+            key=self.path.split('/')[3][:8]
+            kind='topology-v4' if self.path.startswith('/api/bust-topology/') else 'Atlas-V5-'+self.path.split('/')[-1]
+            name=f'TENSORA-{key}-{kind}-{digest[:8]}{path.suffix}'
+            dest=folder/name
+            if not os.path.lexists(dest):atomic_copy(path,dest,digest)
+            if not export_folder.regular(dest):raise pipe.InputError('내보내기 경로가 변경되었습니다.')
+            with dest.open('rb') as fp:
+                if hashlib.file_digest(fp,'sha256').hexdigest()!=digest:raise pipe.InputError('같은 이름의 다른 파일이 있습니다.')
+            result=dict(file=name,bytes=dest.stat().st_size)
+            return self.reply(200,self.server.destinations.receipt(folder,result))
         if path and path.is_file() and path.suffix in MIME:
             with path.open('rb') as f:
                 self.headers_for(200,MIME[path.suffix],os.fstat(f.fileno()).st_size)
@@ -215,6 +241,9 @@ class Handler(BaseHTTPRequestHandler):
             page=BASE/'index.html'
             if not pipe.plain_local(page):return self.error(404)
             html=page.read_text('utf-8')
+            # Only the local welcome page opts out. The published site is independent.
+            html=html.replace('<html lang="en">','<html lang="en" translate="no" class="notranslate">',1)
+            html=html.replace('<head>','<head><meta name="google" content="notranslate">',1)
             html=re.sub(r'<!-- web-only -->.*?<!-- /web-only -->','',html,flags=re.S)
             html=html.replace('<body id="top">','<body id="top" data-welcome>')
             html=html.replace('<a class="button" href="#install"><span data-ko="Windows 설치 안내">Windows setup</span>',
@@ -258,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
         except (CookieError,ValueError,KeyError):return False
     def connection_page(self):
         page=(
-            '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<!doctype html><html lang="ko" translate="no" class="notranslate"><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>TENSORA 3D Studio</title><h1>TENSORA 3D Studio</h1>'
             '<p id="connect-message">시작 파일로 스튜디오를 열어 주세요. / Open Studio using its launcher.</p>'
             '<script src="/static/connect.js" defer></script></html>')
@@ -354,9 +383,19 @@ class Handler(BaseHTTPRequestHandler):
         finally:s.sculpt_lock.release()
     def handle_route(self,post=False):
         s=self.server;u=self.path
+        self.model_folder=None
         if review.route(self,post):return
         if not self.auth(post):return self.error(403,"이 창에서 연결할 수 없습니다. 스튜디오를 다시 열어 주세요.")
         if self.headers.get("Transfer-Encoding"):return self.error(400)
+        if post and not s.features.permits(u,self.headers):
+            return self.error(409,'사용할 수 없는 기능입니다. 설정을 확인하고 작업을 저장한 뒤 다시 열어 주세요.')
+        if u=='/api/feature-manager':
+            return feature_registry.manage(self,post)
+        if u=='/developer/feature-manager.js':
+            if post or not self.session_cookie() or not s.features.editable():return self.error(404)
+            module=BASE/'tools'/'feature-manager.js'
+            if not pipe.plain_local(module):return self.error(404)
+            return self.reply(200,module.read_bytes(),MIME['.js'])
         if u=='/connect/':
             if not post:return self.connection_page()
             h=self.headers
@@ -375,6 +414,42 @@ class Handler(BaseHTTPRequestHandler):
             # can deliver it, and the browser retains it in its current tab.
             return self.reply(200,{'ok':True,'requestKey':s.key},extra={
                 'Set-Cookie':f'{s.name}={s.cookie}; HttpOnly; SameSite=Strict; Path=/'})
+        blender=re.fullmatch(r'/api/blender/(status|choose|reset)',u)
+        if blender:
+            if not post:return self.error(405)
+            h=self.headers
+            if ('X-GNM-Client' in h or h.get_all('Origin')!=[s.origin]
+                    or len(h.get_all('X-Studio-Key',[]))!=1 or len(h.get_all('Cookie',[]))!=1):
+                return self.error(403)
+            if h.get_all('Content-Length')!=['0']:return self.error(400)
+            from engine import blender_path, studio_look
+            return self.reply(200,blender_path.configure(blender[1],studio_look.installation))
+        if u=='/api/history/delete':
+            if not post:return self.error(405)
+            h=self.headers
+            if ('X-GNM-Client' in h or h.get_all('Origin')!=[s.origin]
+                    or len(h.get_all('X-Studio-Key',[]))!=1 or len(h.get_all('Cookie',[]))!=1
+                    or h.get_all('X-Studio-History-Delete')!=['1']):
+                return self.error(403)
+            if h.get_all('Content-Type')!=['application/json']:return self.error(415)
+            if len(h.get_all('Content-Length',[]))!=1:return self.error(411)
+            size=h['Content-Length']
+            if not re.fullmatch('[0-9]{1,7}',size) or not 0<int(size)<=1048576:return self.error(413)
+            body=self.rfile.read(int(size))
+            if len(body)!=int(size):return self.error(400)
+            try:keys=json.loads(body.decode('utf-8'))
+            except (ValueError,RecursionError):return self.error(400)
+            # No uploads, revisions, exports, grant changes or shutdown may
+            # enter between the last safety check and the directory moves.
+            with s._life_lock:
+                if s._closing or s._posts!=1 or s._busy_work():
+                    raise pipe.Busy('진행 중인 작업이 끝나면 다시 시도해 주세요.')
+                with s.review.lock:
+                    s.review.expire()
+                    if s.review.grant:
+                        raise pipe.Busy('기존 검수 연결을 해제한 뒤 다시 시도해 주세요.')
+                    result=pipe.delete_history(keys)
+            return self.reply(200,result)
         if u=='/api/mcp-config':
             if not post:return self.error(405)
             if ('X-GNM-Client' in self.headers or self.headers.get_all('Origin')!=[s.origin]
@@ -391,10 +466,31 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:return self.error(400)
             combined=u=='/api/jobs' and self.headers.get('X-Studio-Mode')=='combined'
             if n<0 or n>(12 if combined else 4)*pipe.LIMIT:return self.error(413,"한 장에 16MB까지 사용할 수 있습니다.")
+            reveal_folder=re.fullmatch(r'/api/export-folder/([a-f0-9]{32})',u)
+            if reveal_folder or 'X-Studio-Choose-Folder' in self.headers:
+                h=self.headers
+                if ('X-GNM-Client' in h or h.get_all('Origin')!=[s.origin]
+                        or len(h.get_all('Cookie',[]))!=1 or len(h.get_all('X-Studio-Key',[]))!=1):
+                    return self.error(403)
+                if reveal_folder:
+                    if n:return self.error(400)
+                    s.destinations.reveal(reveal_folder[1])
+                    return self.reply(200,{'ok':True})
+                if h.get_all('X-Studio-Choose-Folder')!=['1']:return self.error(400)
+                allowed=re.fullmatch(r'/api/(?:export/(?:face|body|[a-f0-9]{32})/(?:glb|obj|base)|'
+                    r'rig/(?:face|body|[a-f0-9]{32})/(?:model|base)/(?:export|blend)|'
+                    r'atlas-v5/[a-f0-9]{32}/(?:glb|obj|rig)|bust-topology/[a-f0-9]{32})',u)
+                if not allowed or n>65536 or (n and u.startswith(('/api/export/','/api/bust-topology/'))):
+                    return self.error(400)
+                if os.name=='nt':
+                    self.model_folder=s.destinations.choose()
+                    if self.model_folder is None:
+                        if n:self.rfile.read(n)
+                        return self.reply(200,{'cancelled':True})
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
+                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Atlas-Prefit','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -431,6 +527,10 @@ class Handler(BaseHTTPRequestHandler):
                 if any(k in self.headers for k in ('X-Studio-Local-Chest','X-Studio-Bust-Six',
                                                     'X-Studio-Photo-Curves','X-Studio-Chest-Contour')):
                     return self.error(400,'지원하지 않는 실험 설정입니다.')
+                prefit=self.headers.get('X-Studio-Atlas-Prefit','0')
+                if 'X-Studio-Atlas-Prefit' in self.headers and (prefit!='1' or not combined or not auto
+                        or 'X-GNM-Client' in self.headers or self.headers.get_all('Origin')!=[s.origin]):
+                    return self.error(400,'Shape Atlas V5는 전신+얼굴 자동 보정에서만 사용할 수 있습니다.')
                 depth=self.headers.get('X-Studio-Photo-Depth','0')
                 if depth not in ('0','1') or ('X-Studio-Photo-Depth' in self.headers and not (combined and auto)):
                     return self.error(400,'다중 시점 깊이 추정은 전신+얼굴 자동 보정에서만 사용할 수 있습니다.')
@@ -551,11 +651,20 @@ class Handler(BaseHTTPRequestHandler):
                                                         axilla_guard=guard=='1',
                                                         chest_lab_build=s.build if guard=='1' else None,
                                                         human_delight=delight=='1',delight_build=s.build if delight=='1' else None,
+                                                        atlas_prefit=prefit=='1',atlas_build=s.build if prefit=='1' else None,
                                                         photo_depth=depth=='1',depth_build=s.build if depth=='1' else None,
                                                         reuse_job=source_job,reuse_slots=reuse_map or None))
                     return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,photo_preset=int(preset),skin_gradient=int(gradient),
                                                     reuse_job=source_job,reuse_slots=reuse_map or None))
                 finally:s.slots.release()
+            finish=re.fullmatch(r'/api/finish/([a-f0-9]{32})/(preview|save)',u)
+            if finish:
+                from engine import finish_tools
+                return finish_tools.route(self,pipe,finish[1],finish[2],n)
+            atlas=re.fullmatch(r'/api/atlas-v5/([a-f0-9]{32})/(preview|glb|obj|rig|save)',u)
+            if atlas:
+                from engine import atlas_v5_service
+                return atlas_v5_service.route(self,pipe,atlas[1],atlas[2],n)
             topology=re.fullmatch(r'/api/bust-topology/([a-f0-9]{32})',u)
             if topology:
                 from engine.bust_service import export_copy
@@ -614,8 +723,8 @@ class Handler(BaseHTTPRequestHandler):
                 pipe.cancel(cancel[1]);return self.reply(200,{'ok':True})
             save=re.fullmatch(r'/api/(export|reveal)/(face|body|[a-f0-9]{32})/(glb|obj|base)',u)
             if save and not n:
-                result=deliver(save[2],save[3],save[1]=='reveal')
-                if result:return self.reply(200,result)
+                result=deliver(save[2],save[3],save[1]=='reveal',self.model_folder)
+                if result:return self.reply(200,s.destinations.receipt(self.model_folder,result))
                 return self.error(404)
             if n==0 and u=='/api/studio-look/kit':
                 from engine.studio_look import deliver_tools
@@ -680,7 +789,7 @@ class Handler(BaseHTTPRequestHandler):
         if u=='/':
             if not self.session_cookie():return self.connection_page()
             if not pipe.plain_local(STATIC/'index.html'):return self.error(404)
-            html=(STATIC/'index.html').read_bytes()
+            html=s.features.inject((STATIC/'index.html').read_bytes())
             return self.reply(200,html,'text/html; charset=utf-8')
         if u=='/health':return self.reply(200,{'service':TAG,'instance':s.instance})
         if u=='/api/ping':
@@ -706,7 +815,7 @@ class Handler(BaseHTTPRequestHandler):
         if u=='/api/expression-motion':
             from engine.expression_motion import preview
             return self.reply(200,preview())
-        motion=re.fullmatch(r'/api/body-motion/(catalog|rw[0-9]{3})',u)
+        motion=re.fullmatch(r'/api/body-motion/(catalog|bundle|rw[0-9]{3})',u)
         if motion:
             if 'X-GNM-Client' in self.headers or len(self.headers.get_all('X-Studio-Key',[]))!=1:
                 return self.error(403)
@@ -717,14 +826,26 @@ class Handler(BaseHTTPRequestHandler):
             catalog=listing.read_bytes()
             if motion[1]=='catalog':
                 return self.reply(200,catalog)
-            digest=json.loads(catalog)['hashes'].get(motion[1])
-            source=library/(motion[1]+'.bin')
-            if not digest or not pipe.plain_local(source) or not 0<source.stat().st_size<=16*1024*1024:
-                return self.error(404)
-            data=source.read_bytes()
-            if hashlib.sha256(data).hexdigest()!=digest:
-                return self.error(409,'모션 파일이 바뀌었습니다. 설치 파일을 확인해 주세요.')
-            return self.reply(200,data,'application/octet-stream')
+            manifest=json.loads(catalog)['hashes']
+            batch=motion[1]=='bundle'
+            if batch and not 0<len(manifest)<=1000:return self.error(409)
+            names=sorted(manifest) if batch else [motion[1]]
+            chunks=[]
+            size=0
+            for name in names:
+                if not re.fullmatch('rw[0-9]{3}',name):return self.error(409)
+                digest=manifest.get(name)
+                source=library/(name+'.bin')
+                if not digest or not pipe.plain_local(source) or not 0<source.stat().st_size<=16*1024*1024:
+                    return self.error(404)
+                data=source.read_bytes()
+                if hashlib.sha256(data).hexdigest()!=digest:
+                    return self.error(409,'모션 파일이 바뀌었습니다. 설치 파일을 확인해 주세요.')
+                size+=len(data)
+                if size>128*1024*1024:return self.error(413)
+                if batch:chunks.extend((name.encode('ascii'),len(data).to_bytes(4,'little'),bytes.fromhex(digest)))
+                chunks.append(data)
+            return self.reply(200,b''.join(chunks),'application/octet-stream')
         if u=='/api/expressions':
             source=BASE/'presets'/'expressions.json'
             if not pipe.plain_local(source) or source.stat().st_size>131072:return self.error(404)
@@ -844,7 +965,7 @@ def app_version():
 def build_id():
     # Include the shipped UI and engine, never the work history or user paths.
     fingerprint=hashlib.sha256()
-    inputs=[BASE/'engine'/'bust_topology.npz',BASE/'engine'/'bust_anchor.npz']+list(BASE.glob("*.py"))+[BASE/"presets"/name for name in ("expressions.json","demo-motion.json")]
+    inputs=[BASE/'feature-registry.json',BASE/'tools'/'feature-manager.js',BASE/'engine'/'atlas_v5.npz',BASE/'engine'/'bust_topology.npz',BASE/'engine'/'bust_anchor.npz']+list(BASE.glob("*.py"))+[BASE/"presets"/name for name in ("expressions.json","demo-motion.json")]
     inputs.extend(sorted((BASE/'presets'/'limbs').glob('*.npz')))
     inputs.extend(sorted((BASE/'presets'/'hair').glob('*.npz')))
     inputs.extend(sorted((BASE/'presets'/'skin').glob('*.png')))

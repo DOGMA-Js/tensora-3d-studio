@@ -30,3 +30,4 @@ if (result.outputFiles.length !== 1 || Object.values(result.metafile.outputs).so
 writeFileSync(join(here,'static/viewport/index.js'),header + output[0].code);
 writeFileSync(join(here,'mcp/server.mjs'),result.outputFiles[0].contents);
 console.log('Built the local 3D viewer and optional review server.');
+await import('./src/atelier/build.mjs');

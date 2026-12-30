@@ -271,7 +271,7 @@ function pumpFrame(spec,c,original){
 }
 const shoeFloor=o=>Math.min(o.heel.y,o.ball.y,o.toe.y);
 
-export function createBodyContact(bind,ref,packs,dom){
+export function createBodyContact(bind,ref,packs,dom,adaptive=false){
  const separateArms=armClearance(bind,ref,packs,dom);
  const skin=[];
  const legs=[56,60].map(i=>({i,ball:diff(bind[i+3],bind[i+2]),probes:sole(bind,i+2,packs,dom,skin)}));
@@ -340,6 +340,22 @@ export function createBodyContact(bind,ref,packs,dom){
   }
   contact=0;
   if(!active)return;
+  if(pose.stride){
+   if(adaptive){
+    // The sprint is authored for a different hip width and femur/tibia ratio.
+    // Retain the reference swing and contact lane in the individual hip frame.
+    for(const [j,leg] of legs.entries()){
+     const i=leg.i,current=chain(bind,i,rotations,offset);
+     const srcHip=diff(ref[i],ref[0]).applyQuaternion(local[0]).add(ref[0]).add(raw);
+     const ratio=length(bind,i)/length(ref,i);
+     const target=diff(src[j].ankle,srcHip).multiplyScalar(ratio).add(current.hip);
+     const lane=(src[j].ankle.x-raw.x)*scale+offset.x+bind[0].x;
+     target.x=MathUtils.lerp(target.x,lane,.8-.42*smooth(pose.stride.height,.02,.14));
+     reach(current,target,rotations,i);
+    }
+   }
+   return;
+  }
   const low=Math.min(src[0].floor,src[1].floor);
   const forced=!pose.compactRun;
   contact=forced?1:1-smooth(low,.020,.070);
@@ -404,8 +420,9 @@ export function createBodyContact(bind,ref,packs,dom){
  }
  // Resolve the final millimetres against weighted skin, including twist
  // helpers. Evaluate only Y of the two feet, never a second full-body pass.
- function residual(mats){
-  if(!contact||heelCm)return 0;
+ function residual(mats,shoeY,stride){
+  if((!contact&&!stride)||heelCm)return 0;
+  if(stride&&shoeY!=null)return ground+stride.height*scale-shoeY;
   let min=Infinity;
   for(const {p,j} of skin){
    const k=j*3,x=p.base[k],y=p.base[k+1],z=p.base[k+2];
@@ -417,7 +434,8 @@ export function createBodyContact(bind,ref,packs,dom){
    }
    min=Math.min(min,value);
   }
-  return MathUtils.clamp(desired-min,-.075,.075)*contact;
+  if(stride)return ground+stride.height*scale-min;
+  return MathUtils.clamp(desired-(shoeY??min),-.075,.075)*contact;
  }
  return {apply,residual,clear(){contact=0}};
 }

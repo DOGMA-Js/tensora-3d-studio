@@ -1,7 +1,10 @@
+import {characterGLB} from './character.js';
+import {registerWardrobe} from './lumi.js';
+import {attachHair} from './hair-overlay.js';
 import * as T from 'three';
 import {attachRig} from './rig.js';
 import {decode,release,framing,angles,applySculpt,snapshotSculpt} from './model.js';
-import {display,setRelief} from './finish.js';
+import {display,setRelief,paintAtlasZones} from './finish.js';
 import {sculptGestures} from './sculpt.js';
 import {photoHullOverlay} from './photo-hull.js';
 
@@ -38,7 +41,15 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const points=new Map(), listeners=new AbortController();
   let rig=null,gestures=null;
+  let overlay=null;
+  function setAtelier(packet){
+    if(packet&&(!model||disposed||lost))throw Error('먼저 스튜디오 모델을 불러오세요.');
+    overlay?.dispose();overlay=null;
+    if(packet)overlay=attachHair(model,packet);
+    schedule();
+  }
   let model=null,mode='clay',spin=false,travel=null,disposed=false,lost=false,generation=0;
+  let meshKey=null;
   let yaw=0,pitch=0,magnify=1,moveX=0,moveY=0,width=0,height=0;
   let raf=0,previous=0,inFrame=true;
   const hull=photoHullOverlay(canvas,camera,schedule,cancel);
@@ -90,7 +101,10 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     shadow.material.uniforms.strength.value=(body?.18:.126)*Math.max(0,1-Math.abs(pitch)/.38);
     hull.orient(yaw,pitch);
     const gliding=gestures?.light(now,reduced?.matches);
-    renderer.render(scene,camera);
+    overlay?.update();
+    model.wardrobe?.begin(mode,!!model.sculptBase);
+    try{renderer.render(scene,camera)}finally{model.wardrobe?.end()}
+    rig?.tools.refresh();
     gestures?.showRing();
     if(travel || spin || gliding) schedule();
     else previous=0;
@@ -110,7 +124,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   visible.observe(container);
   function listen(el,event,fn,options={}){el.addEventListener(event,fn,{...options,signal:listeners.signal})}
   listen(document,'visibilitychange',()=>{previous=0;schedule()});
-  listen(canvas,'webglcontextlost',e=>{e.preventDefault();lost=true;onError('그래픽 연결이 끊겼습니다. 연결을 복구하고 있습니다.')});
+  listen(canvas,'webglcontextlost',e=>{e.preventDefault();rig?.tools.cancel();lost=true;onError('그래픽 연결이 끊겼습니다. 연결을 복구하고 있습니다.')});
   listen(canvas,'webglcontextrestored',()=>{lost=false;size()});
   function cancel(){
     travel=null;
@@ -146,7 +160,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
       for(const item of model.items) display(item,mode);
       setRelief(model.items,mode,shadowRelief,model.body);
     }
-    schedule();
+    overlay?.update();schedule();
   }
   function toggleSpin(value){
     if(!model) return;
@@ -189,6 +203,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     if(!points.size&&hull.down(e))return;
     e.preventDefault();cancel();
     if(gestures?.down(e,points))return;
+    rig?.tools.down(e,points.size>0);
     canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor='grabbing';
     const pan=e.button!==0 || (!e.altKey&&(gestures?.panning||e.shiftKey||e.ctrlKey));
@@ -197,7 +212,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   listen(canvas,'pointermove',e=>{
     if(hull.move(e)||gestures?.move(e))return;
     const p=points.get(e.pointerId);
-    if(!p || !model)return;
+    if(!p || !model||rig?.tools.move(e))return;
     const dx=e.clientX-p.x,dy=e.clientY-p.y, distance=projected();
     if(points.size===2) {
       const [a,b]=points.values(),q=a===p?b:a;
@@ -214,6 +229,7 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   });
   function untrack(e){
     if(hull.up(e)||gestures?.release(e))return;
+    rig?.tools.release(e);
     points.delete(e.pointerId);
     if(!points.size){
       if(gestures){
@@ -227,31 +243,46 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   listen(canvas,'wheel',e=>{
     if(!model)return;
     e.preventDefault();
-    if(gestures?.dragging)return;
+    if(gestures?.dragging||rig?.tools.dragging)return;
     const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
     zoom(Math.exp(limit(-delta*(e.ctrlKey?.008:.0014),-.55,.55)),...focus(e.clientX,e.clientY));
   },{passive:false});
-  listen(canvas,'dblclick',()=>{if(!gestures)home()});
-  async function load(buffer,kind,{preserveView=false,isCurrent=()=>true,smoothEars=false}={}) {
+  listen(canvas,'dblclick',()=>{if(!gestures&&!rig?.tools.blockHome)home()});
+  async function load(buffer,kind,{preserveView=false,isCurrent=()=>true,smoothEars=false,beforeCommit}={}) {
     if(disposed)throw new Error('Disposed');
     const id=++generation;
     const reference=preserveView && model?.body===(kind==='body') ? model?.frame : null;
+    // Reopening an unchanged result does not need another texture decode,
+    // ambient bake or GPU upload. Compare bytes, not just the history ID.
+    const digest=beforeCommit&&!preserveView&&globalThis.crypto?.subtle?
+      await crypto.subtle.digest('SHA-256',buffer).catch(()=>null):null;
+    const key=digest?[kind,smoothEars,...new Uint8Array(digest)].join('/'):null;
+    if(id!==generation||disposed||!isCurrent())return false;
+    const reuse=!!key&&key===meshKey&&model&&!model.sculptBase;
     let candidate;
     try {
-      candidate=await decode(buffer,kind,Math.min(8,renderer.capabilities.getMaxAnisotropy()),reference,smoothEars);
+      if(!reuse)candidate=await decode(buffer,kind,Math.min(8,renderer.capabilities.getMaxAnisotropy()),reference,smoothEars);
     } catch {
       if(id!==generation||!isCurrent())return false;
-      onError(failLoad);throw new Error(failLoad);
+      if(!beforeCommit)onError(failLoad);
+      throw new Error(failLoad);
     }
     // A newer selection invalidates this decode even before its bytes arrive.
     if(id!==generation||disposed||!isCurrent()){release(candidate);return false}
     if(lost){release(candidate);throw new Error(failGPU)}
+    // Keep the old, posed mesh alive until the new candidate can be drawn.
+    try{beforeCommit?.()}catch(error){release(candidate);throw error}
     sculptInteraction(null);closeRig();
     hull.clear();
-    if(model){scene.remove(model.root);release(model)}
-    model=candidate;
+    overlay?.dispose();overlay=null;
+    if(!reuse){
+      if(model){model.wardrobe?.dispose();scene.remove(model.root);release(model)}
+      model=candidate;
+      registerWardrobe(model,buffer);
+      scene.add(model.root);
+    }
+    meshKey=key;
     points.clear();canvas.style.cursor='grab';
-    scene.add(model.root);
     setShadowRelief(shadowRelief);
     setMode(mode);
     if(reference) notify();
@@ -267,6 +298,8 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     listeners.abort();points.clear();
     if(raf) cancelAnimationFrame(raf);
     resize.disconnect();visible.disconnect();
+    overlay?.dispose();overlay=null;
+    model?.wardrobe?.dispose();
     hull.clear();sculptInteraction(null);closeRig();release(model);model=null;
     shadow.geometry.dispose();shadow.material.dispose();
     renderer.dispose();canvas.remove();
@@ -293,11 +326,18 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     return out.toDataURL('image/jpeg',.93).split(',')[1]
   }
   function closeRig(){rig?.dispose();rig=null}
+  function sculptZones(guide){
+    if(!model||disposed||rig)return;
+    meshKey=null;
+    paintAtlasZones(model,guide);
+    schedule();
+  }
   function sculptSnapshot(){
     if(!model||disposed||lost||rig)throw Error('Sculpt preview unavailable');
     return snapshotSculpt(model);
   }
   function sculpt(buffer){
+    meshKey=null;
     if(buffer===null)gestures?.hide();
     if(buffer===null && !model?.sculptBase)return 1;
     if(!model || disposed || lost || rig)throw Error('Sculpt preview unavailable');
@@ -336,6 +376,21 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     }
     notify();schedule();
   }
+  // This temporary player binds to the last accepted sculpt. Unlike the
+  // posing desk, it cannot change joint controls, export or commit a pose.
+  function playSculpt(data,reference,drive){
+    if(!model?.body||disposed||lost||rig)throw Error('전신 리그가 필요합니다.');
+    sculptInteraction(null);
+    const local=attachRig(model,data,camera,canvas,schedule,()=>{},()=>{});
+    let player;
+    try{player=local.bodyPlayer(reference,drive)}
+    catch(error){local.dispose();throw error}
+    rig=local;
+    return {
+      sample(...args){if(rig===local)player.sample(...args)},
+      dispose(){if(rig===local){closeRig();schedule()}}
+    };
+  }
   function openRig(data,onPick){
     if(model?.sculptBase)throw Error('Finish sculpting before posing');
     sculptInteraction(null);closeRig();
@@ -347,7 +402,23 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
     });
     return rig;
   }
-  return {photoHull:data=>hull.set(model,data),load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig,sculpt,sculptSnapshot,frameSculpt,sculptInteraction};
+  async function wearLumi(next,loadAsset){
+    const current=model;
+    if(!current?.wardrobe||disposed)return false;
+    const ok=await current.wardrobe.set(next,loadAsset);
+    if(!ok||current!==model||disposed)return false;
+    schedule();return true;
+  }
+  function characterInfo(){
+    const wardrobe=model.wardrobe?.selected;
+    return {outfit:wardrobe&&(wardrobe.suit!=='off'||wardrobe.shoes!=='off')?'Lumi':'',
+      hair:overlay?.packet?'Hair Atelier':model.items.some(x=>x.hair)?'Hair V10':''};
+  }
+  function characterFile(opts){
+    if(!model||disposed||lost||model.sculptBase)throw Error('Model unavailable');
+    return characterGLB(model,overlay?.packet,opts);
+  }
+  return {wearLumi,characterInfo,characterFile,dressedGLB:()=>model.wardrobe.save(),setAtelier,photoHull:data=>hull.set(model,data),load,home,view,setMode,setShadowRelief,toggleSpin,zoom,dispose,capture,openRig,closeRig,sculpt,sculptSnapshot,frameSculpt,sculptInteraction,sculptZones,playSculpt};
 }
 
 export {regionViewport} from './region.js';

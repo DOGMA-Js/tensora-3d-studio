@@ -1,0 +1,13 @@
+TENSORA 3D Studio by CHIEFLEE 1.0.1 | Static textured GLB
+Google GNM v4.0 (face), Copyright 2026 Google LLC.
+The Google GNM components are licensed under Apache License 2.0. See LICENSES/Apache-2.0.txt.
+Model reference: https://huggingface.co/google/gnm-v4/tree/8d61589a34a9d2edbaf29a36bf280421f3aab632
+Upstream notices: https://github.com/google/GNM/blob/69a73d4e70c0daacdb2af9e71cc8e52260868781/LICENSE
+Tongue animation meshes: Copyright (c) 2022 Salvador Medina. See LICENSES/MIT-Salvador-Medina.txt.
+
+Changes made by Studio: Fitted static head geometry and four-view source textures. No transferred rig or morph targets in this GLB.
+The Studio editor is not included. Google does not sponsor or endorse this export.
+Textures may contain identifiable images. Check permissions and textures before sharing.
+The component notices do not grant rights to the input photos or a person's likeness.
+
+Private project-owner verification from the four public bundled synthetic Example C Head/00, 02, 04 and 06 photographs. Front GNM fit reused by the original validated same-image cache; shape/detail/texture freshly refined by four-view pathway. Isolated file-backed serial runtime experiment, not a release. Unseen geometry and textures are estimates.

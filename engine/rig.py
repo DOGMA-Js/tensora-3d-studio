@@ -91,7 +91,7 @@ def correspondence(pack,mode,ref,groups):
         require(np.allclose(full[remap],pack.read(key),atol=1e-6))
     return full,maps
 
-def skeleton(pack,ref,vertices,mode):
+def skeleton(pack,ref,vertices,mode,*,adaptive=False):
     doc=pack.doc
     weights=ref['skinning_weights']
     joints=ref['template_joint_positions']
@@ -123,6 +123,20 @@ def skeleton(pack,ref,vertices,mode):
     orientations=rotations@ref['bone_aligned_template_joint_orientations']
     jointpos=centers[control]
     par=[int(p) for p in parents]+control[count:].tolist()
+    if adaptive:
+        require(mode=='body' and count==64)
+        from .adaptive_rig import fit
+        fitted,adaptive_meta=fit(vertices,ref)
+        centers=fitted.joint_positions[:count]
+        orientations=fitted.joint_orientations[:count]
+        jointpos=fitted.joint_positions
+        names=fitted.joint_names
+        par=fitted.joint_parents.tolist()
+        skin=fitted.weights
+        # Twist and corrective joints have individual bind pivots.
+        control=np.arange(len(names))
+        driver=fitted.twist_driver_indices
+        frac=fitted.twist_fractions
     nodes=doc['nodes'];base=len(nodes)
     for node in nodes:
         if 'mesh' in node:node['skin']=0
@@ -138,6 +152,9 @@ def skeleton(pack,ref,vertices,mode):
               centers=centers.tolist(),axes=orientations[:,:,2].tolist(),orientation=orientations.tolist(),
               controlWeights=pack.block(weights.astype('<f4')),jointIdentity=pack.block(ref['joint_identity_basis'].astype('<f4')))
     if 'pose_correctives_regressor' in ref:meta['poseCorrectives']=pack.block(ref['pose_correctives_regressor'].astype('<f4'))
+    if adaptive:
+        meta['adaptive']=adaptive_meta
+        doc['skins'][0]['name']='TENSORA Rig V2.7.4'
     return meta,skin,rotations
 
 def replace_image(pack,index,png):
@@ -225,7 +242,7 @@ def fitted_directions(ref, vertices, groups, mode, frame):
     return directions, report
 
 
-def build(src,dst,mode,*,toes=False):
+def build(src,dst,mode,*,toes=False,adaptive=False,joints_only=False):
     require(mode in ('face','body'))
     pack=Pack(src)
     with np.load(MODELS/('gnm_'+('head' if mode=='face' else mode)+'.npz'),allow_pickle=False) as ref:
@@ -246,7 +263,7 @@ def build(src,dst,mode,*,toes=False):
             full=aligned
             lining=oral_atlas.repair_pack(pack,maps,g)
             strip=dental_shading.upgrade(pack,maps,g,ref['template_vertex_positions'],ref['triangles'])
-        meta,skin,rot=skeleton(pack,ref,full,mode)
+        meta,skin,rot=skeleton(pack,ref,full,mode,adaptive=adaptive)
         if combined:
             meta.update(oralAlignment=bite,oralAtlas=lining,dentalSurface=strip)
         expr=ref['expression_names'].tolist()
@@ -297,6 +314,17 @@ def build(src,dst,mode,*,toes=False):
                     fitted[:,i]=fitted[:,parent]+(raw[:,i]-raw[:,parent])@rot[parent].T
             meta['skeletalPcaMapping']=pack.block(ref['skeletal_pca_mapping'].astype('<f4'))
         meta['fittedJointIdentity']=pack.block(fitted.astype('<f4'))
+        if joints_only:
+            # A pose has the exact same joint fit and skin as a full export.
+            # Keep the channel order for snapshots, but don't advertise
+            # unavailable morph targets as GLTF accessors.
+            meta['poseChannels']=names+(detail['names'] if detail else [])
+            for mesh in pack.doc['meshes']:
+                for p in mesh['primitives']:
+                    p['attributes'].update(sets[p['attributes']['POSITION']][0])
+            pack.doc.setdefault('extras',{})['gnm']=meta
+            pack.save(dst)
+            return
         pivot_delta=fitted-np.einsum('jab,ijb->ija',rot,raw)
         blend=ref['skinning_weights'].T
         if combined:

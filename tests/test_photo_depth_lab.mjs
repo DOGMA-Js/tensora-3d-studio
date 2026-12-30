@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createLab, labPanel} from '../static/lab.js';
+import {createLab, labPanel, generationTools, sculptTools} from '../static/lab.js';
 
 test('multi-view depth persists independently, requires auto-correction, resets and annotates generated jobs',t=>{
  const nodes=new Map(),store=new Map();
@@ -17,7 +17,7 @@ test('multi-view depth persists independently, requires auto-correction, resets 
  globalThis.window={GNM_LANG:{t:s=>s},addEventListener(){}};
  globalThis.document={getElementById:el,createElement:()=>({})};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
- const open=()=>{const lab=createLab(()=>{});lab.attach();return lab};
+ const open=()=>{const lab=createLab(()=>{});lab.bindWorkspace();lab.attach();return lab};
  const toggle=(id,checked)=>el('lab-'+id).onchange({target:{checked}});
 
 
@@ -30,9 +30,9 @@ test('multi-view depth persists independently, requires auto-correction, resets 
  assert.deepEqual(first.generationHeaders(false),{});
  assert.deepEqual(first.generationHeaders(true),{[field]:'1'});
  toggle('axillaGuard',true);toggle('humanDelight',true);
- toggle('limbs',true);toggle('region',true);toggle('guide',true);
+ toggle('limbs',true);toggle('guide',true);
  const live=open(),all=live.generationHeaders(true);
- assert.equal(live.regionEnabled(),true);
+ assert.ok(sculptTools().includes('openRepair'));
  for(const key of [field,'X-Studio-Axilla-Guard','X-Studio-Human-Delight'])assert.equal(all[key],'1');
  assert.equal(all['X-Studio-Limb-Preset'],'sculpt-v2');
  assert.equal(live.generationHeaders(false)[field],undefined);
@@ -42,7 +42,7 @@ test('multi-view depth persists independently, requires auto-correction, resets 
  const { [field]:removed,...others }=all;
  assert.deepEqual(open().generationHeaders(true),others);
  toggle('photoDepth',true);el('labReset').onclick();
- assert.deepEqual(open().generationHeaders(true),{});
+ assert.deepEqual(open().generationHeaders(true),others);
  const history=el('history');
  live.annotate(history,'legacy');
  assert.equal(history.children.length,0);

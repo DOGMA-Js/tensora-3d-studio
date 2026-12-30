@@ -1,0 +1,22 @@
+#lumiWear.wearing:not(:disabled),#lumiWear[aria-expanded=true]{color:var(--wb-accent);background:var(--wb-select);border-color:var(--line)}
+#lumiWardrobe{position:fixed;z-index:1200;width:min(308px,calc(100vw - 14px));box-sizing:border-box;max-height:calc(100dvh - 20px);overflow:auto;padding:14px 16px 12px;background:var(--paper);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 48px #13100826;text-align:left}
+#lumiWardrobe[hidden]{display:none!important}
+#lumiWardrobe .lumiHead,#lumiWardrobe .lumiChoices,#lumiWardrobe .lumiFooter{display:flex;align-items:center;gap:6px}
+#lumiWardrobe .lumiHead{font-size:15px;gap:9px;margin-bottom:3px}
+#lumiWardrobe .lumiHead svg{color:var(--wb-accent);width:20px;height:20px}
+#lumiWardrobe #lumiClose{margin-left:auto;min-height:28px;width:28px;font-size:20px;color:var(--sub);background:transparent;border:0}
+#lumiWardrobe fieldset{padding:0;margin:13px 0 0;border:none;min-width:0}
+#lumiWardrobe legend{font-size:12px;font-weight:650;margin:0 0 7px;color:var(--sub)}
+#lumiWardrobe button{font-size:12px;border-radius:6px;border:1px solid var(--line);min-height:34px;background:var(--wb-inset);color:var(--fg);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;padding:5px}
+#lumiWardrobe button:disabled{cursor:default;opacity:.45}
+#lumiWardrobe button:not(:disabled):hover{border-color:var(--wb-accent)}
+#lumiWardrobe button[aria-pressed=true]{background:var(--wb-select);border-color:var(--wb-accent);color:var(--wb-accent);font-weight:680}
+#lumiWardrobe .lumiChoices button{flex:1}
+#lumiWardrobe .lumiChoices i{display:inline-block;width:14px;height:14px;flex:none;border-radius:50%;border:1px solid #92755466}
+.lumi-black{background:linear-gradient(131deg,#3c3d41 43%,#edc986 45% 54%,#18191b 55%)}
+.lumi-ivory{background:linear-gradient(131deg,#fff8e5 43%,#bc822c 45% 54%,#ece1ca 55%)}
+.lumi-off{background:linear-gradient(135deg,transparent 44%,var(--sub) 46% 54%,transparent 56%)}
+#lumiWardrobe .lumiFooter{border-top:1px solid var(--line);padding-top:13px;margin-top:16px}
+#lumiWardrobe #lumiClear{flex:1}
+#lumiWardrobe #lumiSave{flex:1.65;color:var(--paper);background:var(--wb-accent)}
+#lumiStatus{color:var(--sub);font-size:11.5px;line-height:1.5;margin:9px 0 0;word-break:keep-all}

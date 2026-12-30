@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {normalizeChestLab, chestLabHeaders, createLab, labPanel} from '../static/lab.js';
+import {normalizeChestLab, chestLabHeaders, createLab, labPanel, generationTools, sculptTools} from '../static/lab.js';
 
 test('axilla protection is generation-only and retired contour options never generate headers',()=>{
  for(const raw of [undefined,null,true,{axillaGuard:1,chestContour:true}]){
@@ -10,7 +10,7 @@ test('axilla protection is generation-only and retired contour options never gen
  assert.deepEqual(field,{axillaGuard:true});
  assert.deepEqual(chestLabHeaders(field,false),{});
  assert.deepEqual(chestLabHeaders(field,true),{'X-Studio-Axilla-Guard':'1'});
- assert.match(labPanel(),/id="lab-axillaGuard"/);
+ assert.match(generationTools(),/id="lab-axillaGuard"/);
 });
 
 test('switches persist across reloads and reset without changing old history',t=>{
@@ -28,7 +28,7 @@ test('switches persist across reloads and reset without changing old history',t=
  globalThis.window={GNM_LANG:{t:s=>s},addEventListener(){}};
  globalThis.document={getElementById:el,createElement:()=>({})};
  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
- const open=()=>{const lab=createLab(()=>{});lab.attach();return lab};
+ const open=()=>{const lab=createLab(()=>{});lab.bindWorkspace();lab.attach();return lab};
  const toggle=(id,checked)=>el('lab-'+id).onchange({target:{checked}});
  store.set('tensora.lab.settings.v1',JSON.stringify({chest:{chestContour:true},localChest:true,photoCurves:true,bustSix:true}));
  store.set('tensora.lab.sphere-study.v1','true');
@@ -40,8 +40,8 @@ test('switches persist across reloads and reset without changing old history',t=
  assert.equal(reload.generationHeaders(false)['X-Studio-Axilla-Guard'],undefined);
  toggle('limbs',false);toggle('guide',false);
  assert.deepEqual(reload.generationHeaders(true),{'X-Studio-Axilla-Guard':'1'});
- assert.equal(el('labReset').disabled,false);
- el('labReset').onclick();assert.deepEqual(open().generationHeaders(true),{});
+ assert.equal(el('labReset').disabled,true);
+ el('labReset').onclick();assert.deepEqual(open().generationHeaders(true),{'X-Studio-Axilla-Guard':'1'});
  const history=el('history');
  reload.annotate(history,'legacy');assert.equal(history.children.length,0);
  reload.annotate(history,'latest',{axillaGuard:true,chestContour:true,build:'deadbeef'});

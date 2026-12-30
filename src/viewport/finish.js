@@ -2,11 +2,13 @@ import * as T from 'three';
 
 const vertex = `
   attribute float rigHighlight;
+  attribute vec3 atlasZone;
   #ifdef PROFILE_LIGHT
     attribute float _gnm_side_y;
     varying float restoreFront;
   #endif
   varying float selectedPart;
+  varying vec3 wallWeight;
   attribute vec4 ambientField;
   attribute vec3 pigment;
   varying vec4 field;
@@ -24,6 +26,7 @@ const vertex = `
     #endif
     field = vec4(ambientField.x, worldToView * ambientField.yzw);
     selectedPart=rigHighlight;
+    wallWeight=atlasZone;
     tint = pigment;
     surfacePoint = (modelMatrix * vec4(position,1.)).xyz;
     texcoord = uv;
@@ -42,6 +45,7 @@ const fragment = `
     varying float restoreFront;
   #endif
   varying float selectedPart;
+  varying vec3 wallWeight;
   uniform sampler2D photo;
   uniform float photographic;
   uniform float shadowRelief;
@@ -98,6 +102,16 @@ const fragment = `
     c = min(c,vec3(.77)) + excess/(1.+excess*4.34);
     // Fade the remaining specular and highlight rolloff at the texture-only end.
     c = mix(c, materialColor, smoothstep(.53,1.,shadowRelief));
+    // Editor-only influence colors, interpolated on the actual sculpted surface.
+    float influence = max(wallWeight.r, max(wallWeight.g, wallWeight.b));
+    if(influence > 0.){
+      vec3 zone = (wallWeight.r * vec3(.008,.54,.43)
+                 + wallWeight.g * vec3(.06,.27,.95)
+                 + wallWeight.b * vec3(1.,.37,.045)) / max(.0001,dot(wallWeight,vec3(1.)));
+      float fill = smoothstep(.008,.14,influence);
+      float edge = 1.-smoothstep(.0,.035,abs(influence-.1));
+      c = mix(c,zone*(.54+.54*light),fill*(.38+.36*sqrt(influence))+.36*edge);
+    }
     // The footprint lives on the rendered skin, including the wireframe's
     // underlying surface. Nearby silhouettes only light up at the hit depth.
     if(lightTip.w > 0.){
@@ -247,6 +261,7 @@ export function prepare(item,rotation,anisotropy,body) {
   item.lightTail=new T.Vector3();
   const geom=mesh.geometry, num=geom.attributes.position.count, cols=geom.attributes.color;
   geom.setAttribute('rigHighlight',new T.BufferAttribute(new Float32Array(num),1));
+  geom.setAttribute('atlasZone',new T.BufferAttribute(new Uint8Array(num*3),3,true));
   const clay=new Float32Array(num*3), source=new Float32Array(num*3);
   const separateEyes = /^(eyes|irises|pupils|scleras)$/i.test(original.name);
   const legacy = !item.hair && cols && /gnm.?head/.test(label);
@@ -346,4 +361,27 @@ export function display(item, mode) {
     mesh.add(item.wire);
   }
   if(item.wire) item.wire.visible=mode==='wire';
+}
+
+// Independent of rig selection, vertex positions, pigment and texture data.
+export function paintAtlasZones(model,guide){
+  const seen=new Set();
+  for(const {mesh,positionId} of model.items){
+    const attr=mesh.geometry.getAttribute('atlasZone');
+    if(!attr||seen.has(attr))continue;
+    seen.add(attr);
+    const out=attr.array;
+    out.fill(0);
+    if(guide&&guide.positionId===positionId){
+      const {ids,narrow,broad,spread,channel}=guide;
+      for(let i=0;i<ids.length;i++){
+        for(let k=0;k<3;k++){
+          if(channel!==-1&&channel!==k)continue;
+          const j=i*3+k;
+          out[ids[i]*3+k]=Math.round(narrow[j]*(1-spread)+broad[j]*spread);
+        }
+      }
+    }
+    attr.needsUpdate=true;
+  }
 }

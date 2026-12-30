@@ -14,6 +14,7 @@ models/
 *.npz
 !/engine/bust_topology.npz
 !/engine/bust_anchor.npz
+!/engine/atlas_v5.npz
 # Reviewed hand and foot atlas patches and sculpt offsets only.
 !/presets/limbs/forefoot.npz
 !/presets/limbs/female-feet.npz
@@ -24,6 +25,8 @@ models/
 !/presets/hair/v10-scalp.npz
 *.tflite
 *.glb
+# Hair Atelier ships the reviewed, synthetic Example C head only.
+!/src/atelier/head.glb
 *.gltf
 *.obj
 *.mtl

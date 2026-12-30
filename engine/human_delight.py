@@ -8,11 +8,18 @@ import cv2
 import numpy as np
 from scipy.sparse import csr_matrix, diags
 
-from body_camera import frame
-from body_projection import PerspectiveCamera, ramp
-from body_views import depth_map
-from runtime import BODY
-from upper_atlas import _samples
+if __package__:
+    from .body_camera import frame
+    from .body_projection import PerspectiveCamera, ramp
+    from .body_views import depth_map
+    from .runtime import BODY
+    from .upper_atlas import _samples
+else:
+    from body_camera import frame
+    from body_projection import PerspectiveCamera, ramp
+    from body_views import depth_map
+    from runtime import BODY
+    from upper_atlas import _samples
 
 _LUMA = np.array([.114, .587, .299], dtype=np.float32)  # OpenCV BGR
 

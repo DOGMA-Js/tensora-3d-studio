@@ -292,11 +292,12 @@ const glyphs=[
  'M3 16c5 0 5-12 9-12s3 12 6 12 2-6 4-6M3 20h18',
  'M5 5l14 14M19 5 5 19'
 ];
-export function settingsHeader(){
+export function settingsHeader(developer=false){
  return `<div class="motionTabs" role="group" aria-label="설정">
   <button type="button" aria-pressed="true" aria-controls="generalPrefs" id="generalChoice">일반</button>
   <button type="button" aria-pressed="false" aria-controls="motionPrefs" id="motionChoice">애니메이션</button>
   <button type="button" aria-pressed="false" aria-controls="labPrefs" id="labChoice">실험실</button>
+  ${developer?'<button type="button" aria-pressed="false" aria-controls="developerPrefs" id="developerChoice">개발자</button>':''}
  </div>`;
 }
 export function settingsPanel(){
@@ -345,6 +346,7 @@ function refreshSettings(){
 export function attachSettings(){
  const sel=by('motionScope'),time=by('motionTime'),sample=by('motionSample');
  const tabs=['general','motion','lab'];
+ if(by('developerChoice')?.id==='developerChoice')tabs.push('developer');
  for(const tab of tabs)by(tab+'Choice').onclick=()=>{
   for(const id of tabs){
    by(id+'Prefs').hidden=id!==tab;

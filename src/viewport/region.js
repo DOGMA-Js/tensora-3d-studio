@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-// An isolated orthographic view of the saved rest mesh. The selection pass
+// The workspace's orthographic edit pass for the saved rest mesh. The selection pass
 // renders front-facing triangle IDs with a depth buffer, never mirrored UVs.
 export async function regionViewport(host,buffer,count){
  const view=new DataView(buffer),size=view.getUint32(12,true);
@@ -22,7 +22,7 @@ export async function regionViewport(host,buffer,count){
  geo.setAttribute('normal',new T.BufferAttribute(get(part.attributes.NORMAL),3));
  geo.setAttribute('uv',new T.BufferAttribute(get(part.attributes.TEXCOORD_0),2));
  geo.computeBoundingBox();
- const center=geo.boundingBox.getCenter(new T.Vector3()),height=geo.boundingBox.getSize(new T.Vector3()).y;
+ const center=geo.boundingBox.getCenter(new T.Vector3()),bounds=geo.boundingBox.getSize(new T.Vector3()),height=bounds.y;
  async function texture(blob){
   const bm=await createImageBitmap(blob,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'});
   const tex=new T.Texture(bm);tex.colorSpace=T.SRGBColorSpace;tex.flipY=false;tex.needsUpdate=true;return tex;
@@ -74,13 +74,17 @@ export async function regionViewport(host,buffer,count){
  const coverage=new T.Mesh(geo,coverageGeo);coverage.visible=false;scene.add(coverage);
  const marks=[];const ray=new T.Raycaster();
  let w=1,h=1,yaw=.48,pitch=.02,scale=1.18,focus=center.clone(),preview=null,map=null,closed=false;
- let mode='select';
+ let mode='select',right=0,bottom=0;
+ // Offset the orthographic projection instead of moving the orbit target.
+ // The visible pass, ID buffer and correspondence rays use one full-size camera.
+ const units=()=>scale*Math.max(height/Math.max(1,h-bottom),Math.max(bounds.x,bounds.z)/Math.max(1,w-right));
  function dir(){return new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))}
  function draw(){
   if(closed)return;
   camera.position.copy(focus).addScaledVector(dir(),height*2.2);camera.lookAt(focus);
-  const hh=height*scale*.5,hw=hh*w/h;
-  Object.assign(camera,{left:-hw,right:hw,top:hh,bottom:-hh});camera.updateProjectionMatrix();camera.updateMatrixWorld();
+  const step=units()*.5;
+  Object.assign(camera,{left:-(w-right)*step,right:(w+right)*step,top:(h-bottom)*step,bottom:-(h+bottom)*step});
+  camera.updateProjectionMatrix();camera.updateMatrixWorld();
   lamp.position.copy(camera.position).add(new T.Vector3(-height,height*1.2,0));
   mat.map=mode==='original'||mode==='select'?original:(preview||original);
   selection.visible=mode==='select'&&selection.geometry.index!==null;
@@ -106,7 +110,8 @@ export async function regionViewport(host,buffer,count){
    const box=new T.Box3(),point=new T.Vector3();
    for(const i of ids)box.expandByPoint(point.fromBufferAttribute(geo.attributes.position,i));
    focus=box.getCenter(focus);const size=box.getSize(point);
-   scale=T.MathUtils.clamp(1.65*Math.max(size.y,size.x*h/w,size.z*h/w)/height,.047,1.25);
+   const fw=Math.max(1,w-right),fh=Math.max(1,h-bottom);
+   scale=T.MathUtils.clamp(1.65*Math.max(size.y/fh,size.x/fw,size.z/fw)/(units()/scale),.047,1.25);
   }
   mode='select';draw()
  }
@@ -133,12 +138,13 @@ export async function regionViewport(host,buffer,count){
  resize();
  return {
   select,pickPixels,landmarks,
+  frame(reservedRight,reservedBottom){right=reservedRight;bottom=reservedBottom;draw()},
   point(x,y){ray.setFromCamera({x:2*x-1,y:1-2*y},camera);return ray.intersectObject(obj,false)[0]?.point.toArray()},
   direction(){return dir().toArray()},
   mapPoint(point){const p=new T.Vector3(...point).project(camera);return [(p.x+1)*w*.5,(1-p.y)*h*.5]},
   view(deg){yaw=deg*Math.PI/180;pitch=0;draw()},
   turn(dx,dy){yaw-=dx*.009;pitch=T.MathUtils.clamp(pitch+dy*.008,-1.35,1.35);draw()},
-  pan(dx,dy){focus.add(new T.Vector3(-dx,dy,0).multiplyScalar(height*scale/h).applyQuaternion(camera.quaternion));draw()},
+  pan(dx,dy){focus.add(new T.Vector3(-dx,dy,0).multiplyScalar(units()).applyQuaternion(camera.quaternion));draw()},
   zoom(v){scale=T.MathUtils.clamp(scale*v,.025,2.2);draw()},
   home(){scale=1.18;focus.copy(center);yaw=0;pitch=0;draw()},
   show(v){mode=v;draw()},
@@ -162,7 +168,7 @@ export async function regionViewport(host,buffer,count){
    for(const surface of extraMaps){free(surface.map);surface.dispose()}
    for(const o of others){o.geometry.dispose();o.material.dispose()}
    for(const resource of [geo,deindexed,mat,idMat,selectedGeometry,selection.geometry,tint,coverageGeo,target])resource.dispose();
-   renderer.dispose();canvas.remove();
+   renderer.dispose();renderer.forceContextLoss();canvas.remove();
   }
  };
 }

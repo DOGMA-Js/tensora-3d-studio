@@ -16,6 +16,13 @@ engine/fit_one.py adapts the single-image example from Google GNM. Studio reads
 local checkpoints and retains geometry and fit statistics for texture export.
 https://github.com/google/GNM/blob/69a73d4e70c0daacdb2af9e71cc8e52260868781/gnm/prediction/examples/fit_gnm_to_image.py
 
+TENSORA Rig (embedded CPU solver)
+---------------------------------
+Copyright (c) 2026 DOGMA-Js and TENSORA Rig contributors. MIT License
+(engine/tensora_rig/LICENSE). engine/tensora_rig embeds the offline CPU solver
+from local TENSORA Rig V2.7.4 (c3fcef0) under MIT; the Community License's
+commercial restrictions do not apply to that MIT component.
+
 Viewer, icons and fonts
 -----------------------
 Three.js 0.187.0 and its add-ons use the MIT License.

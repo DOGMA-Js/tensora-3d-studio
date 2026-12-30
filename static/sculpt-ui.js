@@ -1,3 +1,4 @@
+import {openAtlasV5} from './atlas-v5.js';
 import {glyph} from './sculpt-icons.js';
 import {earTraceEnabled} from './lab.js';
 import {mountHull} from './photo-hull.js';
@@ -19,9 +20,53 @@ const label=o=>words(o.label,o.en||o.label);
 const pressed=(el,state)=>el.setAttribute('aria-pressed',String(state));
 const button=(id,name,text)=>'<button type="button" id="'+id+'" title="'+text+'" aria-label="'+text+'">'+glyph(name)+'</button>';
 
-export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
+export function sculptDesk({req,viewport,saved,onFrame,onChange,icon,photoFitEnabled,atlasSaved}){
  const {t}=window.GNM_LANG;
  const pane=byId('sculptPane'),tab=byId('sculptTab'),aside=pane.closest('aside');
+ const extras=byId('sculptExtras');
+ let guideRequested=false,atlas=null,atlasActive=false;
+ function atlasStatus(){
+  const [back,forward]=atlas?.counts||[0,0];
+  const idle=!atlas?.ready||atlas.saving||atlas.busy;
+  for(const [name,n] of [['Undo',back],['Redo',forward]]){
+   const button=byId('sculpt'+name);
+   button.disabled=idle||!n;
+   button.title=button.getAttribute('aria-label')+' ('+n+')';
+  }
+  byId('sculptReset').disabled=!!idle;
+ }
+ function toggleAtlas(){
+  if(!record||!catalog||record.mode!=='body'||saving||atlas?.saving||dirty()||drag||brush)return;
+  hideMenu();endSlide();session++;version++;cancelAnimationFrame(timer);timer=0;
+  const panel=byId('atlasV5Panel');
+  if(atlasActive){
+   atlas.suspend();atlasActive=false;
+   viewport().sculpt(null);
+  }else{
+   hull?.hide();viewport().toggleSpin(false);
+   viewport().sculptInteraction(null);viewport().sculpt(null);
+   atlasActive=true;
+  }
+  pane.classList.toggle('atlas-active',atlasActive);
+  byId('openAtlasV5').setAttribute('aria-expanded',String(atlasActive));
+  panel.hidden=!atlasActive;
+  main.scrollTop=0;
+  if(atlasActive){
+   if(atlas)atlas.resume();
+   else atlas=openAtlasV5(record,{req,viewer:viewport(),root:panel,stage:byId('canvas'),
+    onSaved:atlasSaved,onChange:()=>{if(atlasActive){atlasStatus();onChange()}}});
+   atlasStatus();
+  }else{
+   updateTool();interaction();status();
+  }
+  onChange();
+ }
+ function syncFit(){
+  if(!record||!hull)return;
+  const allowed=guideRequested||photoFitEnabled();
+  if(!allowed&&hull.showing())hull.hide();
+  pane.querySelector('.hullSwitch').hidden=!allowed;
+ }
  const menu=document.createElement('div');
  menu.id='sculptMenu';menu.hidden=true;menu.setAttribute('role','dialog');document.body.append(menu);
  let hull=null,priorLook=null,traceEars=false;
@@ -34,7 +79,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  let controls,parts,buttons,main,notice,save,compare,menuOpener;
  try{detail=localStorage.getItem(detailKey)==='on'}catch{}
  const dirty=()=>!!(state.strokes.length||Object.keys(state.values).length);
- const editable=()=>record&&catalog&&!saving;
+ const editable=()=>record&&catalog&&!saving&&!atlasActive;
  const control=()=>part?.controls.find(c=>c.key===activeKey);
  const shown=()=>part.controls.filter(c=>detail||c.basic);
  const snapshot=()=>({values:{...state.values},strokes:state.strokes.slice()});
@@ -58,6 +103,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  function status(){
   if(!record||!save)return;
+  if(atlasActive){atlasStatus();return}
   hull?.refresh(original);
   byId('hullTab').disabled=!editable()||!!drag||!!brush;
   const n=Object.keys(state.values).length,m=state.strokes.length;
@@ -123,6 +169,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    <button id="sculptSave"><i>${icon('Layers3')}</i><span>${t('조형 결과 저장')}</span></button></div>
   </div>`;
   controls=byId('sculptRanges');parts=byId('sculptParts');buttons=byId('sculptAreas');main=byId('sculptMain');
+  main.prepend(extras);
   notice=byId('sculptStatus');compare=byId('sculptBefore');save=byId('sculptSave');
   hull=mountHull({
    req,viewport,traceEars,current:()=>record,get:()=>state.values,lock:()=>!editable(),
@@ -153,10 +200,11 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
     interaction();status();
    }
   });
+  syncFit();
   byId('sculptManual').onclick=()=>{if(editable()){hull.hide();updateTool();renderGroups();interaction()}};
-  byId('sculptReset').onclick=()=>{session++;change(()=>state=fresh());renderRows();showMarks()};
-  byId('sculptUndo').onclick=()=>restore(undo,redo);
-  byId('sculptRedo').onclick=()=>restore(redo,undo);
+  byId('sculptReset').onclick=()=>{if(atlasActive)return atlas.reset();session++;change(()=>state=fresh());renderRows();showMarks()};
+  byId('sculptUndo').onclick=()=>atlasActive?atlas.step('undo'):restore(undo,redo);
+  byId('sculptRedo').onclick=()=>atlasActive?atlas.step('redo'):restore(redo,undo);
   byId('sculptDetails').onclick=()=>{
    detail=!detail;
    try{localStorage.setItem(detailKey,detail?'on':'off')}catch{}
@@ -244,6 +292,8 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   }
  }
  function selectArea(next){
+  if(atlasActive&&atlas?.saving)return;
+  if(atlasActive)toggleAtlas();
   hull?.hide();
   const last=area;
   area=next==='body'&&record.mode!=='body'?'face':next;
@@ -318,7 +368,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
   for(const c of group){
    const row=document.createElement('div'),id='shape-'+c.key;
    row.className='sc-row';row.dataset.key=c.key;
-   row.innerHTML='<label></label><output></output><small>mm</small><button>'+glyph('reset')+'</button><input type="range" step="0.1">';
+   row.innerHTML='<label></label><output></output><small>mm</small><button type="button" data-sculpt-reset>'+glyph('reset')+'</button><input type="range" step="0.1">';
    const input=row.querySelector('input'),reset=row.querySelector('button'),text=row.querySelector('label');
    input.min=c.baseMm==null?-c.limit:0;input.max=c.limit;input.id=id;
    if(c.baseMm!=null){
@@ -332,7 +382,9 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    text.textContent=label(c);text.htmlFor=id;row.querySelector('output').htmlFor.add(id);
    reset.title=t('{0} 초기화',label(c));reset.setAttribute('aria-label',reset.title);
    let before=null;
-   row.onpointerdown=input.onfocus=()=>{pin=true;focusRow(c.key)};
+   const selectRow=()=>{pin=true;focusRow(c.key)};
+   row.onpointerdown=e=>{if(!reset.contains(e.target))selectRow()};
+   input.onfocus=selectRow;
    input.onpointerenter=()=>{
     clearTimeout(prepareTimer);
     prepareTimer=setTimeout(()=>{if(input.isConnected&&input.matches(':hover'))prepareSlide(c)},80);
@@ -344,7 +396,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
     setValue(c.key,v);rowValue(row);showMarks();schedule(v);
    };
    input.onchange=input.onblur=()=>{if(before){remember(before);settle()}before=null};
-   reset.onclick=()=>{change(()=>setValue(c.key,0));rowValue(row);showMarks()};
+   reset.onclick=()=>{selectRow();change(()=>setValue(c.key,0));rowValue(row);showMarks()};
    controls.append(row);rowValue(row);
   }
   focusRow(activeKey);
@@ -398,6 +450,19 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  document.addEventListener('focusin',outside);
  window.addEventListener('resize',()=>hideMenu());
  window.addEventListener('keydown',e=>{
+  if(atlasActive){
+   if(!atlas||e.defaultPrevented||e.isComposing||e.altKey||document.querySelector('dialog[open]')||
+      e.target.closest?.('textarea,input:not([type=range]):not([type=checkbox]),[contenteditable=true]'))return;
+   const k=/^Key[ZYH]$/.test(e.code)?e.code.slice(3).toLowerCase():e.key.toLowerCase();
+   let action=null;
+   if(e.ctrlKey||e.metaKey){
+    if(k==='z'||k==='y')action=k==='y'||e.shiftKey?'redo':'undo';
+   }else if(k==='h')action='pan';
+   else if(e.code==='BracketLeft'||e.code==='BracketRight')
+    action=(e.shiftKey?'strength':'radius')+(e.code==='BracketRight'?'Up':'Down');
+   if(action){e.preventDefault();e.stopPropagation();atlas.shortcut(action)}
+   return;
+  }
   if(hull?.showing()&&editable()&&!e.defaultPrevented&&!e.isComposing&&!e.altKey&&
      (e.ctrlKey||e.metaKey)&&!document.querySelector('dialog[open]')&&
      !e.target.closest?.('textarea,select,input:not([type=range]),[contenteditable=true]')){
@@ -558,23 +623,25 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  function settle(){
   if(!dirty()||preview||loading)return;
-  clearTimeout(timer);timer=0;run();
+  cancelAnimationFrame(timer);timer=0;run();
  }
  function schedule(value){
   if(value===undefined)endSlide();
   else if(slide){slide.value=value;slide.frames?.move(value)}
   version++;preview=null;original=false;failure='';
   if(!dirty()){
-   endSlide();session++;clearTimeout(timer);timer=0;viewport().sculpt(null);
-  }else if(slide?.frames?.ready){
-   clearTimeout(timer);timer=setTimeout(run,75);
-  }else if(!timer&&!loading)timer=setTimeout(run,0);
+   endSlide();session++;cancelAnimationFrame(timer);timer=0;viewport().sculpt(null);
+  }else if(!timer&&!loading){
+   // Keep solving throughout a drag, including photo guides and primed sliders.
+   // A frame can gather many input events without restarting a quiet-period timer.
+   timer=requestAnimationFrame(run);
+  }
   status();
  }
  async function run(){
   timer=0;
   if(loading||!editable()||!dirty())return;
-  const stamp=version,epoch=session,body=editPayload(state),active=slide,at=slide?.value;
+  const stamp=version,epoch=session,body=editPayload(state),active=slide,at=slide?.value,stroke=brush;
   loading=true;
   try{
    const {buffer,source}=await requestFrame(body);
@@ -587,7 +654,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
       active.frames=sliderFrames(buffer,at,b=>viewport().sculpt(b));
       active.frames?.move(active.value);
      }
-    }else if(!active&&!slide&&brush)viewport().sculpt(buffer);
+    }else if(!active&&!slide&&stroke&&stroke===brush)viewport().sculpt(buffer);
     return;
    }
    endSlide();scale=viewport().sculpt(buffer);
@@ -617,10 +684,14 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
  }
  function close(){
   if(!record)return;
+  atlasActive=false;atlas?.dispose();atlas=null;
+  pane.classList.remove('atlas-active');
+  byId('openAtlasV5').setAttribute('aria-expanded','false');
+  byId('atlasV5Panel').hidden=true;
   hull?.dispose();hull=null;
-  endSlide();session++;version++;clearTimeout(timer);timer=0;
+  endSlide();session++;version++;cancelAnimationFrame(timer);timer=0;
   hideMenu();viewport().sculptInteraction(null);viewport().sculpt(null);
-  record=null;catalog=null;part=null;activeKey='';pin=false;state=fresh();undo=[];redo=[];drag=null;brush=null;lastGesture=null;
+  guideRequested=false;record=null;catalog=null;part=null;activeKey='';pin=false;state=fresh();undo=[];redo=[];drag=null;brush=null;lastGesture=null;
   preview=null;failure='';original=false;tool='pan';side='both';
   pane.hidden=true;tab.setAttribute('aria-pressed','false');
   aside.classList.remove('editing','sculpting');
@@ -639,17 +710,25 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon}){
    if(stamp!==session)return;
    catalog=data;
    selectArea(area);
-   updateTool();status();interaction();
+   updateTool();status();interaction();onChange();
   }catch(e){
    if(stamp===session){failure=e.message;status()}
   }
  }
- window.addEventListener('gnm:language',()=>{if(record){hideMenu();fill()}});
- return {open,selectArea,close,
+ window.addEventListener('gnm:language',()=>{
+  if(record){hideMenu();fill();if(atlasActive)atlas.syncLanguage()}
+ });
+ return {open,selectArea,close,syncFit,toggleAtlas,get loaded(){return !!catalog},get atlasActive(){return atlasActive},
+  openGuide(){
+   if(atlasActive)toggleAtlas();
+   if(!record||!catalog||!editable())return;
+   guideRequested=!photoFitEnabled();syncFit();
+   if(!hull.showing())byId('hullTab').click();
+  },
   leave(){
-   if(saving||dirty()&&!window.confirm(t('저장하지 않은 조형을 버리고 전환할까요?')))return false;
+   if(saving||atlas?.saving||(dirty()||atlasActive&&atlas?.dirty)&&!window.confirm(t('저장하지 않은 조형을 버리고 전환할까요?')))return false;
    close();return true;
   },
-  get active(){return !!record},get dirty(){return dirty()},get saving(){return saving},get area(){return area}
+  get active(){return !!record},get dirty(){return dirty()||!!(atlasActive&&atlas?.dirty)},get saving(){return saving||!!atlas?.saving},get area(){return area}
  };
 }

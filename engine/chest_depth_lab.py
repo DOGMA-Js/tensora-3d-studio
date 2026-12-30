@@ -371,10 +371,25 @@ def refine(model,vertices,photos,records,folder):
         maps.clear()
         maps=views(frame(trial),faces,photos,records['views'])
         estimate(maps)
+    _save_visibility(folder, maps, faces, region, info)
+    return trial,info,maps
+
+
+def refresh_visibility(model, vertices, photos, records, folder, previous, info):
+    """Update occlusion on the V5 surface without running the depth fit a second time."""
+    p = frame(vertices)
+    faces = model.tri[model.groups['skin_exterior'][model.tri].all(1)]
+    previous.clear()
+    maps = views(p, faces, photos, records['views'])
+    estimate(maps)
+    _save_visibility(folder, maps, faces, _support(model, p), info)
+    return maps
+
+
+def _save_visibility(folder, maps, faces, region, info):
     if region is not None:
         for slot in (0,1,2,6,7):
             maps[slot].exclusion=_exclusion(maps[slot],faces,region[0])
         info['exclusionCodes']={'1':'photo-background','2':'fixed-surface'}
     info.update(views=save(folder,maps),method='calibrated-visibility-stereo',
                 units='height/1000, camera z positive toward lens',file='photo-depth.npz')
-    return trial,info,maps

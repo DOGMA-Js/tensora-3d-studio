@@ -17,7 +17,7 @@ def template():
 
 def enabled(record):
     return (record.get('combined') and record.get('limbPreset') == 'sculpt-v2'
-            and record.get('limbShape') and record.get('footTexture') in ('male','female'))
+            and record.get('limbShape') and record.get('limbShapes',{}).get('feet',record.get('footTexture')) in ('male','female'))
 
 
 def _smooth_join(full, model):

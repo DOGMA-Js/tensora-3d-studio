@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "features": [
+    {"id":"earTrace","state":"stable","place":"generation","on":false},
+    {"id":"autoEars","state":"stable","place":"generation","on":false},
+    {"id":"axillaGuard","state":"stable","place":"generation","on":false},
+    {"id":"atlas","state":"stable","place":"sculpt","on":true},
+    {"id":"limbs","state":"stable","place":"sculpt","on":false},
+    {"id":"region","state":"stable","place":"sculpt","on":true},
+    {"id":"humanDelight","state":"stable","place":"sculpt","on":false},
+    {"id":"guide","state":"stable","place":"sculpt","on":false},
+    {"id":"light","state":"stable","place":"viewer","on":false},
+    {"id":"hairV10","state":"lab","place":"generation","on":false},
+    {"id":"hairAtelier","state":"lab","place":"hair","on":false},
+    {"id":"keepAppliedHair","state":"lab","place":"hair","on":false},
+    {"id":"photoDepth","state":"lab","place":"generation","on":false},
+    {"id":"adaptiveRig","state":"stable","place":"rig","on":true},
+    {"id":"rigDirectManipulation","state":"lab","place":"rig","on":false},
+    {"id":"rigLinkedMotion","state":"lab","place":"rig","on":false},
+    {"id":"rigPointEditor","state":"lab","place":"rig","on":false},
+    {"id":"rigExtendedPicking","state":"lab","place":"rig","on":false},
+    {"id":"bustTopo","state":"lab","place":"export","on":false},
+    {"id":"photoFit","state":"lab","place":"sculpt","on":false},
+    {"id":"continuousRegionPaint","state":"lab","place":"sculpt","on":false},
+    {"id":"historyDelete","state":"lab","place":"history","on":false},
+    {"id":"stableRigLoading","state":"lab","place":"rig","on":false},
+    {"id":"floatingPanels","state":"lab","place":"general","on":false},
+    {"id":"exportFolder","state":"lab","place":"export","on":false}
+  ]
+}

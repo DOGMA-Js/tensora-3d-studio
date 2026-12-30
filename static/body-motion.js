@@ -126,7 +126,7 @@ export function motionDesk({req,desk,viewport,refresh}){
    s.time=(resume?.ratio||0)*s.duration;
    if(!resume||resume.posed)draw();
    if(!resume||resume.playing)play();else sync();
-   if(!resume&&window.innerWidth<=670&&root.contains(document.activeElement)&&
+   if(!resume&&window.innerWidth<=670&&!aside.hasAttribute('data-wb-floating')&&root.contains(document.activeElement)&&
      document.activeElement.closest('#bmList,#bmSearch')){
     document.body.classList.remove('wb-inspector-open');
     document.getElementById('wbInspectorToggle').setAttribute('aria-expanded','false');
@@ -161,7 +161,7 @@ export function motionDesk({req,desk,viewport,refresh}){
   viewport().toggleSpin(false);viewport().home();
   aside.classList.add('body-motion','editing');root.hidden=false;
   mesh.setAttribute('aria-pressed','false');tab.setAttribute('aria-pressed','true');
-  root.textContent='모션 목록을 준비하고 있습니다…';refresh();
+  root.textContent=window.GNM_LANG.t('모션 목록을 준비하고 있습니다…');refresh();
   try{
    if(!catalog)catalog=await (await req('body-motion/catalog')).json();
    if(session!==here)return;
@@ -192,5 +192,11 @@ export function motionDesk({req,desk,viewport,refresh}){
    e.target.closest?.('button,select,input,textarea,[contenteditable=true]')||document.querySelector('dialog[open]'))return;
   if(e.code==='Space'&&session.clip){e.preventDefault();toggle()}
  });
- return {open,close,get active(){return active()}};
+ function exportSelection(){
+  if(!session)return null;
+  pause();sync();
+  const {clipId,travel,speed}=session.state;
+  return {clipId,travel,speed};
+ }
+ return {open,close,exportSelection,get active(){return active()}};
 }
