@@ -91,7 +91,8 @@ export function tailor(rest,template){
   while(k<levels.length-2&&levels[k+1]<y)k++;
   const t=clamp((y-levels[k])/(levels[k+1]-levels[k]),0,1);
   const A=profiles[k],B=profiles[k+1],p=part>=20?1:region(x,y,part);
-  let xx=x*mix(A[0],B[0],t)+s*mix(A[1],B[1],t),zz=z*mix(A[2],B[2],t)+mix(A[3],B[3],t);
+  const xShift=mix(A[1],B[1],t)*smooth(.004,.036,a)*(1-smooth(.83,.885,y));
+  let xx=s*Math.max(0,a*mix(A[0],B[0],t)+xShift),zz=z*mix(A[2],B[2],t)+mix(A[3],B[3],t);
   let yy=axis(y);
   if(y>1.45&&a<.15){
    const blend=smooth(1.45,1.536,y)*(1-smooth(.084,.15,a));
@@ -116,13 +117,7 @@ export function tailor(rest,template){
    zz=mix(zz,armZ+(z+.056)*radius,p);
   }
   v[i]=xx;v[i+1]=yy;v[i+2]=zz;
-  if(y<.81){
-   const k=smooth(.448,.607,y),shoe=1-smooth(.092,.184,y);
-   assign(thigh,thigh+1,thigh+2,thigh+2,k,1-k-shoe,shoe);
-  }else if(y<.99){
-   const k=smooth(.806,.972,y),low=smooth(.006,.10,a);
-   assign(0,thigh,1,1,k,(1-k)*(.83+.17*low));
-  }else if(part>=20||p>0){
+  if(part>=20||p>0){
    const shoulder=smooth(.126,.232,a)*smooth(1.285,1.385,y);
    const elbow=smooth(.362,.50,a),wrist=smooth(.63,.714,a);
    const collar=(1-shoulder)*smooth(.075,.164,a);
@@ -130,12 +125,25 @@ export function tailor(rest,template){
    else assign(upper,upper+1,upper+2,upper+2,1-elbow,elbow-wrist,wrist);
   }else if(y>1.415){
    const neck=smooth(1.433,1.559,y);assign(3,4,4,4,1-neck,neck);
+  }else if(y<.72){
+   const k=smooth(.448,.607,y),shoe=1-smooth(.092,.184,y);
+   assign(thigh,thigh+1,thigh+2,thigh+2,k,1-k-shoe,shoe);
+  }else if(y<1.07){
+   // Continuous diagonal inguinal/gluteal base transition with midline perineum lock.
+   const lat=smooth(.018,.19,a),front=smooth(-.08,.04,z);
+   const yCrease=mix(mix(.875,.935,lat),mix(.885,.955,lat),front);
+   const hw=mix(.112,.090,front),u=smooth(yCrease-hw,yCrease+hw,y);
+   const midLock=(1-smooth(.004,.030,a))*smooth(.855,.882,y);
+   const wThigh=(1-u)*(1-midLock),wPelvis=1-wThigh,s2=smooth(.954,1.148,y);
+   assign(0,thigh,2,2,wPelvis*(1-s2),wThigh,wPelvis*s2);
   }else{
    const low=1-smooth(.954,1.148,y),high=smooth(1.11,1.335,y);
    assign(0,2,3,3,low,Math.max(0,1-low-high),high);
   }
  };
- return {garment,h,ground,armY,scale};
+ const hipBand=bounds(rest,(x,u)=>Math.abs(u-axis(.92))<.03*h&&Math.abs(x)<.25*h);
+ const hipOuterX=Number.isFinite(hipBand.dx)?Math.max(.14*scale,hipBand.dx*.5):.19*scale;
+ return {garment,h,ground,armY,scale,crotchY:axis(.885),hipOuterX};
 }
 
 const vertexShader=`
@@ -250,7 +258,7 @@ function makePart(p,fit,uniform){
   metallic:{value:0},rough:{value:0},clothMode:{value:0},ivory:{value:0}
  }});
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.name=p.name;
- return {...p,mesh,baseJoints:joints.slice(),baseWeights:weights.slice()};
+ return {...p,mesh,baseJoints:joints.slice(),baseWeights:weights.slice(),crotchY:fit.crotchY,hipOuterX:fit.hipOuterX};
 }
 function cutSurface(src,fit,rest,suit,shoes){
  const out=new src.constructor(src.length);
@@ -445,47 +453,104 @@ function writeDressed(buffer,parts,masks,worn){
  return new Blob([header,json,pad,new Uint32Array([length,0x004e4942]),...bytes],{type:'model/gltf-binary'});
 }
 
-// Fit actual bone segments instead of using the old Lumi-specific elbow and knee
-// heights. The same influence rows are consumed by WebGL and portable skinning.
-function wardrobeWeights(part,m){
+// Fit actual bone segments (elbow, knee and hip/pelvis) to the character's bind
+// skeleton instead of relying on fixed K12 template heights. Both WebGL DQS and
+// portable Character GLB export consume these identical skin weights.
+export function wardrobeWeights(part,m){
  const joints=part.baseJoints.slice(),weights=part.baseWeights.slice();
- const bind=m.adaptive?.bind;
+ const bind=m.adaptive?.bind||m.centers;
  if(!bind||part.id>=30)return {joints,weights};
- const xyz=part.mesh.geometry.attributes.position.array;
+ const adaptive=!!m.adaptive?.bind;
+ const xyz=part.mesh?.geometry.attributes.position.array??part.xyz;
+ const hipY=.5*(bind[56][1]+bind[60][1]);
+ const hipZ=.5*(bind[56][2]+bind[60][2]);
+ const hips0Y=bind[0][1],spine2Y=bind[2][1],spine3Y=bind[3][1];
+ const kneeY=.5*(bind[57][1]+bind[61][1]);
+ const legLen=Math.max(hipY-kneeY,.25);
+ const hipSpan=Math.max(.5*Math.abs(bind[60][0]-bind[56][0]),.06);
+ const crotchY=Number.isFinite(part.crotchY)?part.crotchY:hipY-.20*legLen;
+ const hipOuterX=Number.isFinite(part.hipOuterX)?part.hipOuterX:Math.max(hipSpan*1.85,.14);
+ const yPelvisBot=kneeY+.36*legLen;
+ const ySpine2Start=hips0Y-.02*legLen;
+ const ySpine2Full=Math.max(spine2Y,hips0Y+.14*legLen);
+ const ySpine3Start=mix(hips0Y,spine2Y,.65);
+ const ySpine3Full=Math.max(spine3Y,spine2Y+.06*legLen);
  for(let i=0;i<part.points;i++){
-  const j=i*4,x=xyz[i*3],y=xyz[i*3+1],z=xyz[i*3+2],left=x>0;
+  const j=i*4,x=xyz[i*3],y=xyz[i*3+1],z=xyz[i*3+2],a=Math.abs(x),left=x>0;
   const bone=joints[j],arm=left?33:9,leg=left?60:56;
-  let helper=-1,amount=0;
-  if(bone===arm){
-   const wrist=arm+2,span=Math.abs(bind[wrist][0]-bind[arm][0]);
-   const axis=left?1:-1;
-   const dx=(x-bind[arm+1][0])*axis,elbow=smooth(-.11*span,.11*span,dx);
-   const hand=smooth(-.073*span,.054*span,(x-bind[wrist][0])*axis);
-   weights[j]=1-elbow;weights[j+1]=elbow-hand;weights[j+2]=hand;weights[j+3]=0;
-   helper=(left?96:98)+(z>bind[arm+1][2]?1:0);
-   amount=.44*(1-smooth(.012,.087,Math.abs(dx)));
-  }else if(bone===leg){
+  const isArm=part.id>=20||bone===arm||(bone===3&&joints[j+1]===arm-1);
+  const isNeck=bone===3&&joints[j+1]===4;
+  if(isArm){
+   if(bone===arm){
+    const wrist=arm+2,span=Math.abs(bind[wrist][0]-bind[arm][0]);
+    const axis=left?1:-1;
+    const dx=(x-bind[arm+1][0])*axis,elbow=smooth(-.11*span,.11*span,dx);
+    const hand=smooth(-.073*span,.054*span,(x-bind[wrist][0])*axis);
+    weights[j]=1-elbow;weights[j+1]=elbow-hand;weights[j+2]=hand;weights[j+3]=0;
+    if(adaptive){
+     const amount=.44*(1-smooth(.012,.087,Math.abs(dx)));
+     if(amount>0){
+      weights[j+2]+=weights[j+3];
+      for(let k=0;k<3;k++)weights[j+k]*=1-amount;
+      joints[j+3]=(left?96:98)+(z>bind[arm+1][2]?1:0);weights[j+3]=amount;
+     }
+    }
+   }else if(adaptive&&bone===3&&joints[j+1]===arm-1){
+    const b=bind[arm],dist=Math.hypot(x-b[0],y-b[1],z-b[2]);
+    const amount=.35*(1-smooth(.057,.14,dist));
+    if(amount>0){
+     weights[j+2]+=weights[j+3];
+     for(let k=0;k<3;k++)weights[j+k]*=1-amount;
+     joints[j+3]=(left?88:92)+(y<b[1]-.04?1:0);weights[j+3]=amount;
+    }
+   }
+   continue;
+  }
+  if(isNeck)continue;
+  if(y<yPelvisBot){
    const knee=bind[leg+1][1],legLength=bind[leg][1]-bind[leg+2][1];
    const thigh=smooth(knee-.094*legLength,knee+.094*legLength,y);
    const ankle=1-smooth(bind[leg+2][1],bind[leg+2][1]+.12*legLength,y);
-   weights[j]=thigh;weights[j+1]=1-thigh-ankle;weights[j+2]=ankle;weights[j+3]=0;
-   helper=(left?100:102)+(z<bind[leg+1][2]?1:0);
-   amount=.45*(1-smooth(.013,.095,Math.abs(y-knee)));
-  }else if(bone===3&&joints[j+1]===arm-1){
-   const b=bind[arm],dist=Math.hypot(x-b[0],y-b[1],z-b[2]);
-   helper=(left?88:92)+(y<b[1]-.04?1:0);
-   amount=.35*(1-smooth(.057,.14,dist));
-  }else if(bone===0&&joints[j+1]===leg){
-   const b=bind[leg];
-   helper=(left?104:106)+(z<b[2]?1:0);
-   amount=.28*(1-smooth(.065,.178,Math.hypot(x-b[0],y-b[1],z-b[2])));
+   joints[j]=leg;joints[j+1]=leg+1;joints[j+2]=leg+2;joints[j+3]=leg+2;
+   weights[j]=thigh;weights[j+1]=Math.max(0,1-thigh-ankle);weights[j+2]=ankle;weights[j+3]=0;
+   if(adaptive){
+    const amount=.45*(1-smooth(.013,.095,Math.abs(y-knee)));
+    if(amount>0){
+     for(let k=0;k<3;k++)weights[j+k]*=1-amount;
+     joints[j+3]=(left?100:102)+(z<bind[leg+1][2]?1:0);weights[j+3]=amount;
+    }
+   }
+   continue;
   }
-  if(amount>0){
-   // The authored hip split can store its remaining spine weight in slot 4.
-   // Consolidate that split before introducing the helper.
-   weights[j+2]+=weights[j+3];
-   for(let k=0;k<3;k++)weights[j+k]*=1-amount;
-   joints[j+3]=helper;weights[j+3]=amount;
+  // C1-continuous pelvis/hip/lower-torso field aligned to actual character bind.
+  // Midline lock seals the perineum seam to hips(0) with zero left/right thigh split.
+  const lat=smooth(.016,Math.max(hipOuterX,.14),a);
+  const front=smooth(hipZ-.065,hipZ+.065,z);
+  const yPubis=Math.max(crotchY+.035*legLen,hipY-.15*legLen);
+  const yGluteIn=Math.max(crotchY+.035*legLen,hipY-.16*legLen);
+  const yCrease=mix(mix(yGluteIn,hipY+.010*legLen,lat),mix(yPubis,hipY+.030*legLen,lat),front);
+  const hw=mix(.265*legLen,.210*legLen,front);
+  const u=smooth(yCrease-hw,yCrease+hw,y);
+  const midLock=(1-smooth(.004,.030,a))*smooth(crotchY-.028,crotchY-.004,y);
+  const wThigh=(1-u)*(1-midLock),wTorso=1-wThigh;
+  const s2=smooth(ySpine2Start,ySpine2Full,y);
+  const s3=smooth(ySpine3Start,ySpine3Full,y);
+  const wHips=wTorso*(1-s2),wS3=wTorso*s3,wS2=Math.max(0,wTorso-wHips-wS3);
+  if(adaptive&&wS3<1e-4&&wThigh>1e-4){
+   const belt=4*wTorso*wThigh*(1-midLock)*(1-smooth(ySpine2Start-.03,ySpine2Start+.02,y));
+   const hFront=.14*belt*smooth(hipZ-.015,hipZ+.060,z);
+   const hBack=.12*belt*(1-smooth(hipZ-.060,hipZ+.015,z));
+   const hTot=hFront+hBack,keep=1-hTot;
+   if(wS2<1e-4){
+    joints[j]=0;joints[j+1]=leg;joints[j+2]=left?104:106;joints[j+3]=left?105:107;
+    weights[j]=wHips*keep;weights[j+1]=wThigh*keep;weights[j+2]=hFront;weights[j+3]=hBack;
+   }else{
+    joints[j]=0;joints[j+1]=leg;joints[j+2]=2;joints[j+3]=(left?104:106)+(hBack>hFront?1:0);
+    weights[j]=wHips*keep;weights[j+1]=wThigh*keep;weights[j+2]=wS2*keep;weights[j+3]=hTot;
+   }
+  }else{
+   joints[j]=0;joints[j+1]=leg;joints[j+2]=2;joints[j+3]=3;
+   weights[j]=wHips;weights[j+1]=wThigh;weights[j+2]=wS2;weights[j+3]=wS3;
   }
  }
  return {joints,weights};

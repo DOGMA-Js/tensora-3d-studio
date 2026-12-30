@@ -20,7 +20,7 @@ PINNED = {
     "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
     "mcp/server.mjs": "77be951010f5728126590b34319d9ce5aef7052dcde4af03bf5f26db6a7c98f7",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "6bc055989fef7e0ca52d4ba39e9da1068b0b92115b65e52a2c88f6e49cea18d5",
+    "static/viewport/index.js": "4ba7523c243ace7ed36b26a7a450fbc394fe7f02786d2dc43084e7eaf8e06329",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
