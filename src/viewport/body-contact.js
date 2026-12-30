@@ -98,7 +98,14 @@ function reach(c,target,local,i){
  const x=(u*u-v*v+r*r)/(2*r);
  const upper=pole.normalize().multiplyScalar(Math.sqrt(Math.max(0,u*u-x*x))).addScaledVector(d,x);
  const lower=d.multiplyScalar(r).sub(upper);
- const thigh=align(a,upper).multiply(c.thigh),shin=align(b,lower).multiply(c.shin);
+ const q1=align(a,upper);
+ const nOld=a.clone().cross(b),nNew=upper.clone().cross(lower);
+ if(nOld.lengthSq()>1e-9&&nNew.lengthSq()>1e-9){
+  const n1=nOld.applyQuaternion(q1).projectOnPlane(upper),n2=nNew.projectOnPlane(upper);
+  if(n1.lengthSq()>1e-9&&n2.lengthSq()>1e-9)q1.premultiply(align(n1,n2));
+ }
+ const thigh=q1.clone().multiply(c.thigh);
+ const shin=align(b.clone().applyQuaternion(q1),lower).multiply(q1).multiply(c.shin);
  local[i].copy(inv(local[0])).multiply(thigh).normalize();
  local[i+1].copy(inv(thigh)).multiply(shin).normalize();
  local[i+2].copy(inv(shin)).multiply(c.foot).normalize();
@@ -342,15 +349,22 @@ export function createBodyContact(bind,ref,packs,dom,adaptive=false){
   if(!active)return;
   if(pose.stride){
    if(adaptive){
-    // The sprint is authored for a different hip width and femur/tibia ratio.
-    // Retain the reference swing and contact lane in the individual hip frame.
+    // Scale the sprint contact lane proportionally to each body's pelvis width
+    // so wider-hipped bodies do not suffer inward hip bowing or knee valgus.
+    const refHipSpan=Math.max(Math.abs(ref[60].x-ref[56].x)*scale,1e-5);
+    const hipWidthRatio=Math.abs(bind[60].x-bind[56].x)/refHipSpan;
+    const widthRelax=1/Math.max(1,hipWidthRatio*hipWidthRatio);
+    const blend=.42*widthRelax*(1-.5*smooth(pose.stride.height,.02,.14));
+    const maxPull=.014*scale;
     for(const [j,leg] of legs.entries()){
-     const i=leg.i,current=chain(bind,i,rotations,offset);
+     const i=leg.i,side=i===60?1:-1,current=chain(bind,i,rotations,offset);
      const srcHip=diff(ref[i],ref[0]).applyQuaternion(local[0]).add(ref[0]).add(raw);
      const ratio=length(bind,i)/length(ref,i);
      const target=diff(src[j].ankle,srcHip).multiplyScalar(ratio).add(current.hip);
-     const lane=(src[j].ankle.x-raw.x)*scale+offset.x+bind[0].x;
-     target.x=MathUtils.lerp(target.x,lane,.8-.42*smooth(pose.stride.height,.02,.14));
+     const hipShift=(bind[i].x-bind[0].x)-(ref[i].x-ref[0].x)*scale;
+     const laneShift=hipShift*side>0?.85*hipShift:.5*hipShift;
+     const lane=(src[j].ankle.x-raw.x)*scale+offset.x+bind[0].x+laneShift;
+     target.x+=MathUtils.clamp((lane-target.x)*blend,-maxPull,maxPull);
      reach(current,target,rotations,i);
     }
    }

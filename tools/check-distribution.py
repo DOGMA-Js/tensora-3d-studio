@@ -20,7 +20,7 @@ PINNED = {
     "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
     "mcp/server.mjs": "77be951010f5728126590b34319d9ce5aef7052dcde4af03bf5f26db6a7c98f7",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "7667c2db31fbb5a76333327731ebbe4e9cc5987b682ebcd66ad005e1b5ec71c8",
+    "static/viewport/index.js": "6bc055989fef7e0ca52d4ba39e9da1068b0b92115b65e52a2c88f6e49cea18d5",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
@@ -31,7 +31,7 @@ PINNED = {
 # SHA-256 over sorted "<file sha256>  <relative POSIX path>\n" lines.
 ASSETS = {
     "static/lab-examples": "e8fb4e4775cb5eb76721ad457bca408d97c757626ec6e62df17b282d5a58a7ef",
-    "presets/body-motion": "d1964cb07969f536c3ca1a694c3e9d614afd5614ae74df299c120fbde7e47da9",
+    "presets/body-motion": "d69b564e10990ebe16553818d75594fde00a040f892e1bcf4adbc8c536e89189",
     "docs/media/example-c": "4446836b1fccfced223859c370f79781a90d905c7624016bc2ebbb314280fe43",
     "static/files": "ec159e3eecb7edaf6315aa0ba174deae9eb9e1abd1b6efa8f3b08b6c7aea97f1",
     "docs/media": "2d2561bcee5610f5ec92f9043e8d8ebfb1770b53b2575358fb08aa66e2f9853e",
