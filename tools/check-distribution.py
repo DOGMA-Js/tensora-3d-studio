@@ -12,7 +12,7 @@ PINNED = {
     "engine/fit_one.py": "d66010fa3f050113d1450ef75e8253f19a1c7d6b4fed474443f90c160d8df266",
     "mcp/server.mjs": "f4a5a6905adc8c4394197361af8102840a146c7b027e11492fadaebb71c867fc",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
-    "static/viewport/index.js": "63b27fea5d4942103c62afd9b7d3053bacb2b9427f73c677b4c49ffc27f9ac67",
+    "static/viewport/index.js": "903d3d85ffa5b87cc67ef19cc2d4655e5388c0583c7f13e9f8f0eb9bba7aff17",
     "static/Lucide-LICENSE": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
     "static/files/Noto-LICENSE": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
     "static/files/Manrope-LICENSE": "638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21",
@@ -40,9 +40,9 @@ REQUIRED = set("""
 """.split()).union(PINNED).union(BINARIES)
 for folder, names in {
     "docs": "mesh-editing.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
-    "engine": """body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py
+    "engine": """body.py body_auto.py body_silhouettes.py body_views.py cervical_rig.py chest.py combined.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py
-        identity.py mesh_edit.py portrait.py portrait_surface.py profile_lips.py
+        identity.py mesh_edit.py oral_speech.py portrait.py portrait_surface.py profile_lips.py
         profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py runtime.py side_tracks.py t_face.py views_fit.py""",
     "integrations/blender": "README.md tensora_look.py make_scene.py",
     "integrations/unity": "README.md TensoraStudio.shader Editor/TensoraStudioLook.cs",
@@ -50,7 +50,7 @@ for folder, names in {
     "src/viewport": "ambient.js finish.js model.js rig.js viewer.js",
     "static": """app.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js review-text.js review.css rig-ui.js style.css theme.js""",
-    "tests": "__init__.py test_updater.py",
+    "tests": "__init__.py test_cervical_rig.py test_oral_speech.py test_updater.py",
 }.items():
     REQUIRED.update(f"{folder}/{name}" for name in names.split())
 ALLOWED = re.compile(

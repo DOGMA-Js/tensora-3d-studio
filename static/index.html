@@ -71,6 +71,13 @@
  <div class="between rigHead"><h2>관절 회전</h2><small id="rigStats"></small></div>
  <div class="rigRow"><select id="rigBone" aria-label="회전 관절"></select><button id="rigRest">원위치</button></div>
  <div class="rotations"><label>X<input id="rigX" type="range" min="-180" max="180" value="0" step="1"><output id="rigXOut">0°</output></label><label>Y<input id="rigY" type="range" min="-180" max="180" value="0" step="1"><output id="rigYOut">0°</output></label><label>Z<input id="rigZ" type="range" min="-180" max="180" value="0" step="1"><output id="rigZOut">0°</output></label></div>
+ <div id="rigOralSection" hidden>
+  <div class="between rigHead"><h2>Speech &amp; Lip Contact</h2><button class="quiet" id="rigSpeechDemo">Play Demo</button></div>
+  <div class="rigRow"><select id="rigViseme" aria-label="Speech viseme"><option value="sil">Silence / Rest</option><option value="MBP">M / B / P (Bilabial Close)</option><option value="FV">F / V (Labiodental)</option><option value="TH">TH (Interdental)</option><option value="TDNL">T / D / N / L (Alveolar)</option><option value="KG">K / G (Velar)</option><option value="SZ">S / Z (Sibilant)</option><option value="SHCHJ">SH / CH / J (Funnel)</option><option value="R">R (Retroflex)</option><option value="A">A (Open)</option><option value="E">E (Mid Front)</option><option value="I">I (High Front)</option><option value="O">O (Rounded)</option><option value="U">U (Pursed)</option><option value="WQ">W / Q (Tight Purse)</option></select></div>
+  <div class="rigAmount"><label for="rigVisemeAmt">Viseme</label><input type="range" id="rigVisemeAmt" min="0" max="100" value="100" step="1"><output id="rigVisemeOut">100%</output></div>
+  <div class="rigAmount"><label for="rigJawOpen">TMJ Jaw</label><input type="range" id="rigJawOpen" min="0" max="100" value="0" step="1"><output id="rigJawOpenOut">0%</output></div>
+  <p id="rigOralDiag" class="sub">DQS Cervical + Oral Lip-Contact active.</p>
+ </div>
  <div class="between rigHead"><h2>블렌드셰이프</h2><small id="rigStats2"></small></div>
  <div class="rigRow"><select id="rigGroup" aria-label="채널 종류"></select><input type="search" id="rigSearch" placeholder="키 검색" aria-label="키 검색"></div>
  <select id="rigKey" aria-label="블렌드셰이프"></select>

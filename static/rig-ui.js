@@ -29,8 +29,19 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
  const preset=$('rigPreset'),strength=$('rigStrength'),presetError=$('rigPresetError');
  const presetIds=[...preset.options].map(o=>o.value).filter(id=>id!=='neutral'&&id!=='custom');
  let expressions=null,pendingSaved=null;
+ let speechRaf=0;
  const motion=$('rigMotion'),play=$('rigPlay'),info=$('rigMotionInfo');
  let library=null,animation=0;
+ function stopSpeechDemo(){if(speechRaf){cancelAnimationFrame(speechRaf);speechRaf=0;$('rigSpeechDemo').textContent='Play Demo'}}
+ function syncOralUI(){
+  const sec=$('rigOralSection');if(!sec)return;
+  const hasOral=Boolean(rig?.oral);sec.hidden=!hasOral;
+  if(!hasOral)return;
+  $('rigVisemeOut').textContent=$('rigVisemeAmt').value+'%';
+  $('rigJawOpenOut').textContent=$('rigJawOpen').value+'%';
+  const prop=rig.oral.audit?.character_proportions_mm;
+  if(prop)$('rigOralDiag').textContent=`Mouth ${prop.mouth_width_mm}mm · Rest gap ${prop.rest_lip_separation_mm}mm · Cervical DQS + 12 RBF active`;
+ }
  function buildGroups(){
   const current=preset.value;
   preset.querySelectorAll('optgroup').forEach(el=>el.remove());
@@ -150,6 +161,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   toggle.setAttribute('aria-pressed',v);$('meshTab').setAttribute('aria-pressed',!v);
  }
  function close(){
+  stopSpeechDemo();
   stop();edited=false;pendingSaved=null;motion.value='';library=null;buildGroups();
   seq++;loading=false;ready=false;$('rigTabLabel').textContent=t('부위 · 리깅');toggle.disabled=true;
   expressions=null;presetError.hidden=true;showPreset();
@@ -211,6 +223,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   joint.replaceChildren();rig.joints.forEach((s,i)=>option(joint,i,label(s)));
   group.replaceChildren();sections.forEach((s,i)=>option(group,i||'',s));
   find.value='';$('rigBones').checked=false;isolate.checked=false;
+  if($('rigViseme')){$('rigViseme').value='sil';$('rigVisemeAmt').value='100';$('rigJawOpen').value='0';stopSpeechDemo();syncOralUI()}
   stats();
   select();bone();filter();$('rigPane').scrollTop=0;
  }
@@ -237,7 +250,43 @@ export function rigDesk({req,viewport,safe,onChange,onFailure}){
   shape();deform();
  };
  $('rigZero').onclick=()=>{amount.value=0;amount.oninput()};
- $('rigReset').onclick=()=>{rig.angles.forEach(v=>v.fill(0));rig.weights.fill(0);init();rig.bones(false);deform();edited=false;viewport().home()};
+ if($('rigViseme')){
+  const pushOral=()=>{if(!rig?.setOral)return;stopSpeechDemo();syncOralUI();rig.setOral({viseme:$('rigViseme').value,strength:+$('rigVisemeAmt').value/100,jawOpen:+$('rigJawOpen').value/100,customWeights:{}});edited=true;onChange()};
+  $('rigViseme').onchange=pushOral;
+  $('rigVisemeAmt').oninput=pushOral;
+  $('rigJawOpen').oninput=pushOral;
+  $('rigSpeechDemo').onclick=()=>{
+   if(!rig?.setOral)return;
+   if(speechRaf){stopSpeechDemo();rig.setOral({viseme:'sil',strength:0,jawOpen:0,customWeights:{}});onChange();return}
+   const seqEv=[['MBP',0.05,0.11],['E',0.16,0.14],['MBP',0.30,0.10],['I',0.40,0.13],['WQ',0.54,0.12],['I',0.66,0.13],['SZ',0.82,0.12],['O',0.94,0.16],['TH',1.12,0.12],['R',1.24,0.11],['I',1.35,0.14],['MBP',1.52,0.10],['R',1.62,0.10],['A',1.72,0.15],['TDNL',1.87,0.10],['SZ',2.00,0.12],['A',2.12,0.16],['R',2.28,0.11],['SZ',2.39,0.14]];
+   const tStart=performance.now();
+   $('rigSpeechDemo').textContent='Stop Demo';
+   const step=()=>{
+    if(!rig){stopSpeechDemo();return}
+    const ts=(performance.now()-tStart)/1000;
+    if(ts>2.75){stopSpeechDemo();rig.setOral({viseme:'sil',strength:0,jawOpen:0,customWeights:{}});onChange();return}
+    const cw={};let mbp=0;
+    for(const [vn,t0,dur] of seqEv){
+     const isRound=vn==='O'||vn==='U'||vn==='WQ'||vn==='SHCHJ';
+     const lead=(isRound?0.115:0.055)+0.35*dur,trail=(isRound?0.075:0.045)+0.35*dur;
+     const dt=ts-(t0+0.5*dur);
+     if(dt>=-lead&&dt<=trail){
+      const u=1-Math.abs(dt)/(dt<0?lead:trail);
+      let env=0.5*(1-Math.cos(Math.PI*Math.max(0,Math.min(1,u))));
+      if(vn==='MBP'){env=Math.min(1,Math.pow(env,0.72)*1.15);mbp=Math.max(mbp,env)}
+      cw['viseme_'+vn]=Math.max(cw['viseme_'+vn]||0,env);
+     }
+    }
+    if(mbp>0.35){const sup=Math.max(0,1-1.25*(mbp-0.2));for(const k of Object.keys(cw))if(k!=='viseme_MBP')cw[k]*=sup}
+    let wSum=0;for(const v of Object.values(cw))wSum+=v;
+    if(wSum>1.02){const sc=1.02/wSum;for(const k of Object.keys(cw))cw[k]*=sc}
+    rig.setOral({viseme:'sil',strength:0,jawOpen:0,customWeights:cw});
+    speechRaf=requestAnimationFrame(step);
+   };
+   speechRaf=requestAnimationFrame(step);
+  };
+ }
+ $('rigReset').onclick=()=>{stopSpeechDemo();rig.angles.forEach(v=>v.fill(0));rig.weights.fill(0);if(rig.setOral)rig.setOral({viseme:'sil',strength:0,jawOpen:0,customWeights:{}});init();rig.bones(false);deform();edited=false;viewport().home()};
  function applySaved(saved){
   if(!rig||!saved||!Array.isArray(saved.angles)||!Array.isArray(saved.weights))return;
   if(saved.angles.length!==rig.angles.length||saved.weights.length!==rig.weights.length)return;

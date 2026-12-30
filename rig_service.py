@@ -70,7 +70,9 @@ def package(handler,key,variant,action,body):
                     for node,tr in zip(joints,t):doc['nodes'][node]['translation']=tr
                 for node,quat in zip(joints,q):doc['nodes'][node]['rotation']=quat
                 for mesh in doc['meshes']:mesh['weights']=v
-                md=doc['extras']['gnm'];shape=v[md['expressionCount']:]
+                md=doc['extras']['gnm']
+                id_end=min([md[k] for k in ('cervicalTargetStart','oralTargetStart') if k in md] or [len(v)])
+                shape=v[md['expressionCount']:id_end]
                 if any(shape):
                     import numpy as np
                     basis_id = md['jointIdentity'] if md['mode']=='face' else md['fittedJointIdentity']
@@ -80,7 +82,13 @@ def package(handler,key,variant,action,body):
                     delta=(np.asarray(shape)@basis).reshape(-1,3)
                     centers=np.array(md['centers'])+delta
                     inv=np.tile(np.eye(4,dtype='<f4'),(len(joints),1,1))
-                    inv[:,3,:3]=-centers[md['control']]
+                    jpos=centers[md['control']].copy()
+                    cerv=md.get('cervical')
+                    if cerv and 'helperIndices' in cerv:
+                        c7=centers[cerv['neckJoint']];c1=centers[cerv['headJoint']]
+                        for hi,s_val in zip(cerv['helperIndices'],(0.24,0.56,0.84)):
+                            if hi<len(jpos):jpos[hi]=(1.0-s_val)*c7+s_val*c1
+                    inv[:,3,:3]=-jpos
                     changed=inv.tobytes()
             mode = doc['extras']['gnm']['mode']
             chunks = rig_delivery.portable_chunks(fp, doc, origin, changed, motion)
