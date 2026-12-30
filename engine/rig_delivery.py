@@ -55,6 +55,9 @@ def compact_views(doc, metadata):
                 "fittedJointIdentity", "poseCorrectives"):
         if key in metadata:
             private.add(metadata[key])
+    for extra_list in ("cervicalPrivateViews", "oralPrivateViews"):
+        for bv in metadata.get(extra_list, ()):
+            private.add(bv)
     require(needed.isdisjoint(private))
 
     ranges, views, indices = [], [], {}

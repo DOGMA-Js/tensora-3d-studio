@@ -91,13 +91,18 @@ def correspondence(pack,mode,ref,groups):
         require(np.allclose(full[remap],pack.read(key),atol=1e-6))
     return full,maps
 
-def skeleton(pack,ref,vertices,mode):
+def skeleton(pack,ref,vertices,mode,groups=None):
+    if __package__:
+        from . import cervical_rig
+    else:
+        import cervical_rig
     doc=pack.doc
     weights=ref['skinning_weights']
     joints=ref['template_joint_positions']
     template=ref['template_vertex_positions']
     parents=ref['joint_parent_indices']
-    names=ref['joint_names'].tolist()
+    jnames_ctrl=ref['joint_names'].tolist()
+    names=list(jnames_ctrl)
     count=len(names)
     if mode=='body':
         names,skin,control,driver,frac=[ref['deformation_rig/'+k] for k in ('joint_names','skinning_weights','control_joint_indices','twist_driver_indices','twist_fractions')]
@@ -119,9 +124,29 @@ def skeleton(pack,ref,vertices,mode):
         rotations.append(u@np.diag([1.,1.,np.linalg.det(u@vt)])@vt)
     rotations=np.array(rotations,dtype='f')
     centers+=np.einsum('ijk,ik->ij',rotations,residual)
+    # Build anatomical cervical biomechanics (C7-T1 & C0-C1/C1-C2 pivots, 3 cervical helper joints,
+    # geodesic skinning weights, DQS blend mask, and 12 pose-space RBF cervical correctives).
+    cerv_sys=None
+    if groups is not None and 'neck' in jnames_ctrl and 'head' in jnames_ctrl:
+        cerv_sys=cervical_rig.build_cervical_rig_system(
+            vertices, ref['triangles'], groups, jnames_ctrl, centers, skin, mode
+        )
+        anat_c=cerv_sys['anatomy']
+        centers[anat_c.neck_joint_idx]=cerv_sys['c7_pivot_m']
+        centers[anat_c.head_joint_idx]=cerv_sys['c1_pivot_m']
+        skin=cerv_sys['skin_weights']
+        h_names=[s[0] for s in cervical_rig.CERVICAL_HELPER_SPECS]
+        h_tw=[s[2] for s in cervical_rig.CERVICAL_HELPER_SPECS]
+        names=names+h_names
+        control=np.concatenate([control, np.full(3, anat_c.neck_joint_idx, dtype=control.dtype)])
+        driver=np.concatenate([driver, np.full(3, anat_c.head_joint_idx, dtype=driver.dtype)])
+        frac=np.concatenate([frac, np.asarray(h_tw, dtype=frac.dtype)])
     require(np.isfinite(centers).all())
     orientations=rotations@ref['bone_aligned_template_joint_orientations']
-    jointpos=centers[control]
+    if cerv_sys is not None:
+        jointpos=np.vstack([centers[control[:-3]], cerv_sys['helper_pivots_m']])
+    else:
+        jointpos=centers[control]
     par=[int(p) for p in parents]+control[count:].tolist()
     nodes=doc['nodes'];base=len(nodes)
     for node in nodes:
@@ -138,19 +163,91 @@ def skeleton(pack,ref,vertices,mode):
               centers=centers.tolist(),axes=orientations[:,:,2].tolist(),orientation=orientations.tolist(),
               controlWeights=pack.block(weights.astype('<f4')),jointIdentity=pack.block(ref['joint_identity_basis'].astype('<f4')))
     if 'pose_correctives_regressor' in ref:meta['poseCorrectives']=pack.block(ref['pose_correctives_regressor'].astype('<f4'))
-    return meta,skin,rotations
+    if cerv_sys is not None:
+        anat_c=cerv_sys['anatomy']
+        c_priv=[]
+        dqs_bv=pack.block(anat_c.dqs_blend_mask.astype('<f4'))
+        c_priv.append(dqs_bv)
+        corr_bvs=[]
+        for cname in cerv_sys['corrective_names']:
+            dv=cerv_sys['corrective_deltas_m'][cname]
+            nz=np.flatnonzero(np.any(dv!=0,axis=1))
+            if not len(nz):
+                nz=np.array([0],dtype=np.int32)
+            idx_bv=pack.block(nz.astype('<u2'))
+            val_bv=pack.block(dv[nz].astype('<f4'))
+            c_priv.extend([idx_bv,val_bv])
+            corr_bvs.append({'name':cname,'indices':idx_bv,'values':val_bv,'count':int(len(nz))})
+        meta['cervical']={
+            'neckJoint':anat_c.neck_joint_idx,
+            'headJoint':anat_c.head_joint_idx,
+            'helperIndices':cerv_sys['helper_joint_indices'],
+            'helperPivots':cerv_sys['helper_pivots_m'].tolist(),
+            'twistFractions':[s[2] for s in cervical_rig.CERVICAL_HELPER_SPECS],
+            'swingFractions':[s[3] for s in cervical_rig.CERVICAL_HELPER_SPECS],
+            'limitsDeg':cerv_sys['limits_deg'],
+            'dqsMask':dqs_bv,
+            'correctives':corr_bvs,
+        }
+        meta['cervicalPrivateViews']=c_priv
+    return meta,skin,rotations,cerv_sys
 
-def build(src,dst,mode):
+def build(src,dst,mode,*,include_cervical_morphs=False,include_oral_morphs=False):
     require(mode in ('face','body'))
+    src=Path(src)
+    dst=Path(dst)
     pack=Pack(src)
     with np.load(MODELS/('gnm_'+('head' if mode=='face' else mode)+'.npz'),allow_pickle=False) as ref:
         group_names=ref['vertex_group_names'].tolist()
         group=ref['vertex_groups'].astype('<f4')
         g=dict(zip(group_names,group>.5))
         full,maps=correspondence(pack,mode,ref,g)
-        meta,skin,rot=skeleton(pack,ref,full,mode)
+        meta,skin,rot,cerv_sys=skeleton(pack,ref,full,mode,groups=g)
+        oral_sys=None
+        if mode=='face':
+            if __package__:
+                from . import oral_speech
+            else:
+                import oral_speech
+            oral_sys=oral_speech.build_oral_speech_system(full)
+            o_priv=[]
+            o_entries=[]
+            for oname in oral_sys['oral_morph_names']:
+                dv=oral_sys['oral_morph_deltas_m'][oname]
+                nz=np.flatnonzero(np.any(dv!=0,axis=1))
+                if not len(nz):
+                    nz=np.array([0],dtype=np.int32)
+                idx_bv=pack.block(nz.astype('<u2'))
+                val_bv=pack.block(dv[nz].astype('<f4'))
+                o_priv.extend([idx_bv,val_bv])
+                o_entries.append({'name':oname,'indices':idx_bv,'values':val_bv,'count':int(len(nz))})
+            meta['oral']={
+                'visemes':list(oral_speech.VISEME_NAMES),
+                'tmjPivot':oral_sys['anatomy'].tmj_pivot_m.tolist(),
+                'audit':oral_sys['audit'],
+                'targets':o_entries,
+            }
+            meta['oralPrivateViews']=o_priv
         expr=ref['expression_names'].tolist()
         names=expr+ref['identity_names'].tolist()
+        cervical_export_names=[]
+        cervical_export_deltas=[]
+        oral_export_names=[]
+        oral_export_deltas=[]
+        if include_cervical_morphs and cerv_sys is not None:
+            cervical_export_names=list(cerv_sys['corrective_names'])
+            cervical_export_deltas=[cerv_sys['corrective_deltas_m'][cn].astype('<f4') for cn in cervical_export_names]
+        if include_oral_morphs and oral_sys is not None:
+            oral_export_names=list(oral_sys['oral_morph_names'])
+            oral_export_deltas=[oral_sys['oral_morph_deltas_m'][on].astype('<f4') for on in oral_export_names]
+        if cervical_export_names:
+            meta['cervicalTargetStart']=len(names)
+            meta['cervicalTargetNames']=list(cervical_export_names)
+            names=names+cervical_export_names
+        if oral_export_names:
+            meta['oralTargetStart']=len(names)
+            meta['oralTargetNames']=list(oral_export_names)
+            names=names+oral_export_names
         require(len(set(names))==len(names))
         meta.update(groupNames=group_names,groups=pack.block(group),nativeCount=len(full),expressionCount=len(expr),
                     parts=ref['mesh_component_names'].tolist(),maps={})
@@ -189,6 +286,14 @@ def build(src,dst,mode):
                 for key,remap in maps.items():
                     ai=pack.attr(v[remap].astype('<f4'),'VEC3',morph=True)
                     sets[key][1].append({'POSITION':ai})
+        for cv in cervical_export_deltas:
+            for key,remap in maps.items():
+                ai=pack.attr(cv[remap].astype('<f4'),'VEC3',morph=True)
+                sets[key][1].append({'POSITION':ai})
+        for ov in oral_export_deltas:
+            for key,remap in maps.items():
+                ai=pack.attr(ov[remap].astype('<f4'),'VEC3',morph=True)
+                sets[key][1].append({'POSITION':ai})
         for m in pack.doc['meshes']:
             m.setdefault('extras',{})['targetNames']=names
             m['weights']=[0]*len(names)
