@@ -44,11 +44,32 @@ export function createAppliedHair({enabled,keepAppliedHair,notify}){
   if(!keeping()||active||!state.viewer)return;
   const key=identity(state),entry=drop(key);
   if(!entry)return;
+  attach(state,key,entry,true);
+ }
+ // Carry a live application across this save only. A normal history load
+ // must not inherit from a parent, even if a stored editOf happens to match.
+ function forEdit(state,copy){
+  const key=identity(state);
+  if(!enabled()||!active||active.key!==key||state.selected!=='model'||
+     copy?.editOf!==state.item.id||copy.mode!==state.item.mode||copy.id===copy.editOf)return;
+  const target=identity({item:copy,selected:'model'});
+  if(!target)return;
+  const {packet,appliedProject:source}=active;
+  // Only a direct in-session edit can retarget the editor's model key.
+  // Leave the original project and the importer's model guard untouched.
+  if(source?.model!==state.item.id+'-model.glb')return;
+  const appliedProject={...source,model:copy.id+'-model.glb'};
+  return next=>{
+   if(!enabled()||active||!next.viewer||identity(next)!==target)return;
+   attach(next,target,{id:copy.id,packet,appliedProject},false);
+  };
+ }
+ function attach(state,key,entry,restored){
   const {id,packet,appliedProject}=entry;
   project=appliedProject;
   try{
    state.viewer.setAtelier(packet);
-   active={key,id,viewer:state.viewer,packet,appliedProject,restored:true};
+   active={key,id,viewer:state.viewer,packet,appliedProject,restored};
   }catch{
    // An unavailable overlay must never turn a successful model load into a
    // failed one. Keep the draft so the user can fit it again in the editor.
@@ -79,5 +100,5 @@ export function createAppliedHair({enabled,keepAppliedHair,notify}){
   for(const [key,entry] of saved)if(ids.has(entry.id))drop(key);
   if(active&&ids.has(active.id)){detach();project=null}
  }
- return {sync,release,restore,close,forget,get applied(){return !!active},get project(){return project}};
+ return {sync,release,restore,forEdit,close,forget,get applied(){return !!active},get project(){return project}};
 }

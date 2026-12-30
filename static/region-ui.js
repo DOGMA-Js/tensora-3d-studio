@@ -31,7 +31,7 @@ const markup=`
 <label>강도<input id="rpPower" type="range" min="0" max="100" value="96"><output>96</output></label>
 <label>경계 부드럽게<input id="rpFade" type="range" min="0" max="100" value="52"><output>52</output></label>
 <label class="rpCheck"><input type="checkbox" id="rpProtect" checked>피부만 보정 · 의상 보호</label>
-<p>원본은 유지합니다. 새 접사는 보정 중에만 사용하며 사본에는 적용된 색상만 남습니다.</p>
+<p>설정을 바꾼 뒤 ‘영역 적용’을 누르세요. 사본에는 적용한 색상만 저장되며 원본과 접사는 바뀌지 않습니다.</p>
 </section>
 <footer><div id="rpStatus" role="status" aria-live="polite">모델을 준비하고 있습니다.</div>
 <div class="rpRow"><button id="rpApply">영역 적용</button><button id="rpSave">사본 저장</button></div></footer>`;
@@ -128,38 +128,37 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
  const editor=continuous?crypto.randomUUID().replaceAll('-',''):null;
  let saved=false;
  if(continuous)$('Continuous').hidden=false;
- let observer,viewer,catalog,ready=false,working=false,closed=false,steps=[],future=[],preview=null,tool='turn',mode='select',ptool='use',selection=new Set();
+ let observer,viewer,catalog,ready=false,working=false,closed=false,steps=[],future=[],preview=null,tool='turn',ptool='use',selection=new Set();
  let coords=[],coords2=[],axis=null,photoReady=false,masked=false,custom=null,version=0;
  const stroke=$('Stroke'),img=$('Img'),overlay=$('Overlay'),mask=document.createElement('canvas');
- // Slider previews stay outside the committed stack. In continuous mode the
- // stack contains only opaque frame IDs, never prior close-up photos or masks.
- let draft=null,committed=null,running=false,wanted=false,epoch=0,restore=false;
+ // Only Apply reads edit controls. Undo, redo and save use confirmed steps.
+ // Continuous mode stores opaque server frame IDs instead of photo payloads.
  const lock=b=>{
   working=b;
   el.querySelectorAll('button:not(#rpFold),input,select').forEach(n=>n.disabled=b);
-  const clipped=continuous&&committed?.meta.applied>steps.length;
+  const clipped=continuous&&preview?.applied>steps.length;
   const undo=Math.max(0,steps.length-(clipped?1:0));
-  if(continuous)$('Continuous').textContent=window.GNM_LANG.t('연속 보정 · {0}회 적용 · 실행 취소 {1}회 가능',committed?.meta.applied||0,undo+Number(!!draft))+
+  if(continuous)$('Continuous').textContent=window.GNM_LANG.t('연속 보정 · {0}회 적용 · 실행 취소 {1}회 가능',preview?.applied||0,undo)+
    ' · '+window.GNM_LANG.t('임시 공간에 따라 최근 32단계까지 보관합니다. 창을 닫거나 2시간 동안 보정하지 않으면 임시 이력이 만료됩니다.');
-  $('Undo').disabled=b||running||(!draft&&!undo);$('Redo').disabled=b||running||!!draft||!future.length;
-  $('Save').disabled=b||running||!preview?.changed;$('Apply').disabled=b||running||!selection.size;
-  el.querySelectorAll('[data-mode="after"],[data-mode="mark"]').forEach(t=>t.disabled=b||running||!preview);
+  $('Undo').disabled=b||!undo;$('Redo').disabled=b||!future.length;
+  $('Save').disabled=b||!preview?.changed;$('Apply').disabled=b||!selection.size;
+  el.querySelectorAll('[data-mode="after"],[data-mode="mark"]').forEach(t=>t.disabled=b||!preview);
  };
  const fail=e=>{if(!closed)message(e.message||'선택 범위를 확인하세요.')};
  const radio=(attr,k)=>el.querySelectorAll('[data-'+attr+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===k)));
  function show(k){
-  mode=k;radio('mode',k);viewer?.show(k);
+  radio('mode',k);viewer?.show(k);
   $('Legend').textContent=k==='mark'?'민트색은 변경 영역, 주황색은 사진이 닿지 않아 주변색으로 채우거나 원래 색을 유지한 영역입니다.':'휠로 확대 · 우클릭 회전 · Shift 드래그 이동 · 올가미에서 Alt를 누르면 빼기';
  }
  function dirty(){
-  return !!(working&&ready||steps.length||draft||running||selection.size||masked||coords.length||custom||future.length);
+  return !!(working&&ready||steps.length||selection.size||masked||coords.length||custom||future.length);
  }
  function release(){
   if(continuous&&catalog&&!saved)post('preview',{continuousRegionPaint:true,editor,release:true}).catch(()=>{});
  }
  function dispose(){
-  closed=true;epoch++;version++;activeRepair=null;
-  if(!running)release();
+  closed=true;version++;activeRepair=null;
+  release();
   listeners.abort();stopPositioning();observer?.disconnect();viewer?.dispose();
   el.close();el.remove();host.remove();pane.inert=wasInert;
   opener.setAttribute('aria-expanded','false');onClose();opener.focus({preventScroll:true});
@@ -197,7 +196,6 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
  $('Close').disabled=false;
  $('Close').focus({preventScroll:true});
  function resetPhoto(){
-  discardDraft();
   masked=false;coords=[];coords2=[];axis=null;viewer?.landmarks([]);
   clearGhost();
   ptool='use';radio('photo',ptool);paintOverlay();
@@ -249,10 +247,9 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
   loadPhoto().catch(fail)
  }
  function picked(fit=false){
-  if(!fit)discardDraft();
   viewer.select(selection,fit);show('select');
   $('Count').textContent=selection.size.toLocaleString()+'개 면 선택 · 반대편 자동 선택 없음';
-  if(!draft&&!steps.length)message(selection.size?'보정 방법과 강도를 조절한 뒤 적용하세요.':'부위를 선택하거나 모델에 직접 칠하세요.');
+  if(!steps.length)message(selection.size?'보정 방법과 강도를 조절한 뒤 적용하세요.':'부위를 선택하거나 모델에 직접 칠하세요.');
   lock(false)
  }
  function selectTool(k){tool=k;radio('tool',k);$('Ring').hidden=true;if(ptool==='pairs')photoMode('use')}
@@ -275,19 +272,18 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
   const p=pos(e,overlay);
   if(init&&ptool==='pairs'){
    if(coords.length<=coords2.length){message('먼저 모델에 점을 찍어 주세요.');return}
-   coords2.push(p);if(coords2.length===3)livePreview();paintOverlay();if(coords2.length===3&&+$('Opacity').value)$('Opacity').oninput();message(coords2.length===3?'세 점이 맞춰졌습니다. 영역 적용으로 확인하세요.':'다음 점을 모델에서 찍어 주세요.');return
+   coords2.push(p);paintOverlay();if(coords2.length===3&&+$('Opacity').value)$('Opacity').oninput();message(coords2.length===3?'세 점이 맞춰졌습니다. 영역 적용으로 확인하세요.':'다음 점을 모델에서 찍어 주세요.');return
   }
   if(ptool==='pairs'||(!init&&!overlay.hasPointerCapture(e.pointerId)))return;
   const c=mask.getContext('2d');
   if(!masked){c.clearRect(0,0,mask.width,mask.height);if(ptool==='avoid'){c.fillStyle='white';c.fillRect(0,0,mask.width,mask.height)}masked=true}
-  if(init){discardDraft();overlay.setPointerCapture(e.pointerId)}
+  if(init)overlay.setPointerCapture(e.pointerId);
   const xy=[p[0]*mask.width,p[1]*mask.height];
   c.globalCompositeOperation=ptool==='use'?'source-over':'destination-out';
   segment(c,init?xy:photoStroke.last,xy,2*+$('Radius').value*mask.width/overlay.clientWidth,'white');
   c.globalCompositeOperation='source-over';photoStroke.last=xy;paintOverlay();
  }
  overlay.onpointerdown=e=>{if(!working&&photoReady)photoStroke(e,true)};
- overlay.onpointerup=e=>{if(!working&&overlay.hasPointerCapture(e.pointerId))livePreview()};
  overlay.onpointermove=e=>{if(!working&&photoReady)photoStroke(e,false)};
  let drag=null;
  function brush(e,init=false){
@@ -298,7 +294,7 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
     const p=viewer.point(...uv);if(!p)return;
     const aim=viewer.direction();
     if(axis&&axis.some((q,i)=>Math.abs(q-aim[i])>.008)){message('시점이 바뀌었습니다. 대응점을 다시 지정하세요.');return}
-    discardDraft();axis=aim;coords.push(p);viewer.landmarks(coords);message('사진에서 같은 위치를 찍어 주세요.');return
+    axis=aim;coords.push(p);viewer.landmarks(coords);message('사진에서 같은 위치를 찍어 주세요.');return
    }
    const kind=e.shiftKey?'pan':e.button!==0?'turn':tool;
    stroke.setPointerCapture(e.pointerId);drag={kind,start:point,points:[point],subtract:e.altKey||kind==='remove'};ctx.clearRect(0,0,stroke.width,stroke.height)
@@ -363,7 +359,7 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
    // A new brush command extends the last confirmed frame. Undo/redo select
    // an existing frame without sending any paint command.
    const add=typeof next.at(-1)!=='string';
-   const keep=[...future.map(entry=>entry.op).filter(Boolean),...steps];
+   const keep=[...future,...steps];
    data={continuousRegionPaint:true,editor,base:next.at(add?-2:-1)??null,keep,steps:add?[next.at(-1)]:[]};
   }
   const buf=await (await post('preview',data)).arrayBuffer();
@@ -374,7 +370,7 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
    if(meta.retained){
     const kept=new Set(meta.retained);
     steps=steps.filter(id=>kept.has(id));
-    future=future.filter(entry=>kept.has(entry.op??entry.previous?.op));
+    future=future.filter(id=>kept.has(id));
    }
   }
   return {meta,color:new Blob([buf.slice(end,offset)],{type:'image/png'}),mark:new Blob([buf.slice(offset)],{type:'image/png'})};
@@ -383,101 +379,39 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
   preview=result.meta;
   show(preview.changed?'after':'mark');
   const last=preview.steps.at(-1);
-  message((draft?'미리보기 · 영역 적용으로 확정':'적용 '+(preview.applied??steps.length)+'회')+' · 변경 '+preview.changed.toLocaleString()+'픽셀 · 최근 사진 투영 '+last.projected.toLocaleString()+' · 주변색 '+last.estimated.toLocaleString()+' · 미투영 '+last.missing.toLocaleString());
- }
- function discardDraft(){
-  epoch++;wanted=false;
-  if(future[0]?.previous)future.shift();
-  if(!draft&&!running){if(ready)$('Redo').disabled=!future.length;return}
-  draft=null;preview=committed?.meta||null;
-  restore=!!committed;
-  show('select');drain();
- }
- function livePreview(){
-  if(!ready||closed||working||!selection.size)return;
-  if($('Method').value!=='smooth'&&$('Source').value!=='best'&&
-    (!photoReady||((coords.length||$('Source').value==='custom')&&(coords.length!==3||coords2.length!==3))))return;
-  wanted=true;drain();
- }
- async function drain(){
-  if(running||closed)return;
-  running=true;lock(false);
-  try{
-   while(!closed&&(restore||wanted)){
-    const token=epoch;
-    try{
-     if(restore){
-      restore=false;
-      await viewer.present(committed.color,committed.mark);
-      if(!closed)show(mode);
-      continue;
-     }
-     wanted=false;
-     const op=operation();
-     message('선택한 표면에만 색상을 입히고 있습니다…');
-     const result=await calculate([...steps,op]);
-     if(closed||token!==epoch)continue;
-     await viewer.present(result.color,result.mark);
-     if(closed)return;
-     if(token!==epoch){show(mode);continue}
-     // Display intermediate responses during a drag. Only the last one can
-     // be confirmed or saved, after the pending request has drained.
-     draft={op:continuous?result.meta.checkpoint:op,result};report(result);
-    }catch(e){
-     if(token!==epoch||closed||wanted)continue;
-     draft=null;preview=committed?.meta||null;show('select');fail(e);
-     if(committed){
-      try{await viewer.present(committed.color,committed.mark);if(!closed)show(mode)}
-      catch{preview=null}
-     }
-    }
-   }
-  }finally{running=false;if(!closed)lock(false);else release()}
+  message('적용 '+(preview.applied??steps.length)+'회 · 변경 '+preview.changed.toLocaleString()+'픽셀 · 최근 사진 투영 '+last.projected.toLocaleString()+' · 주변색 '+last.estimated.toLocaleString()+' · 미투영 '+last.missing.toLocaleString());
  }
  async function refresh(next){
-  if(!next.length){steps=[];preview=committed=draft=null;show('original');message('이전 색상으로 되돌렸습니다.');return}
+  if(!next.length){steps=[];preview=null;show('original');message('이전 색상으로 되돌렸습니다.');return}
   message('선택한 표면에만 색상을 입히고 있습니다…');
   const result=await calculate(next);
   await viewer.present(result.color,result.mark);
   steps=continuous&&result.meta.retained?[...steps,result.meta.checkpoint]:next;
-  draft=null;committed=result;report(result);
+  report(result);
  }
- const task=fn=>async()=>{if(working||running||!ready)return;lock(true);try{await fn()}catch(e){fail(e)}finally{if(!closed)lock(false)}};
+ const task=fn=>async()=>{if(working||!ready)return;lock(true);try{await fn()}catch(e){fail(e)}finally{if(!closed)lock(false)}};
  $('Apply').onclick=task(async()=>{
-  if(draft){steps.push(draft.op);committed=draft.result;draft=null;report(committed)}
-  else await refresh([...steps,operation()]);
+  await refresh([...steps,operation()]);
   future=[];
  });
  $('Undo').onclick=task(async()=>{
-  if(draft){
-   const previous=draft;
-   if(committed)await viewer.present(committed.color,committed.mark);
-   draft=null;future=[{previous}];
-   if(committed)report(committed);
-   else{preview=null;show('original');message('이전 색상으로 되돌렸습니다.')}
-   return;
-  }
-  const removed=steps.at(-1);await refresh(steps.slice(0,-1));future.push({op:removed});
+  const removed=steps.at(-1);await refresh(steps.slice(0,-1));future.push(removed);
  });
  $('Redo').onclick=task(async()=>{
-  const {op,previous}=future.at(-1);
-  if(previous){
-   await viewer.present(previous.result.color,previous.result.mark);
-   draft=previous;report(draft.result);
-  }else await refresh([...steps,op]);
+  await refresh([...steps,future.at(-1)]);
   future.pop();
  });
  $('Save').onclick=task(async()=>{
   message('보정 사본을 작업 기록에 저장하고 있습니다…');
   const data=continuous?{continuousRegionPaint:true,editor,base:preview.checkpoint,steps:[],preview:preview.preview}:
-   {steps:draft?[...steps,draft.op]:steps,preview:preview.preview};
+   {steps,preview:preview.preview};
   const result=await(await post('save',data)).json();
   saved=true;
   try{await done(result)}catch(error){alert('사본은 저장됐습니다. 작업 기록에서 다시 열어 주세요.')}
   finally{dispose()}
  });
  $('Zone').onchange=preset;
- $('Source').onchange=()=>loadPhoto().then(livePreview).catch(fail);
+ $('Source').onchange=()=>loadPhoto().catch(fail);
  $('Method').onchange=()=>{
   // Changing how the photo is used must not discard a hand-painted mask or pairs.
   const smooth=$('Method').value==='smooth';
@@ -485,7 +419,6 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
   if(smooth){clearGhost();viewer.landmarks([]);photoMode('use')}
   else if(!photoReady&&$('Source').value!=='best'){ $('Source').onchange();return }
   else viewer.landmarks(coords);
-  discardDraft();livePreview();
  };
  $('Pick').onclick=()=>$('File').click();
  $('File').onchange=async()=>{
@@ -499,7 +432,7 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
    $('Source').value='custom';await loadPhoto()
   }catch(e){fail(e)}
  };
- $('ResetPhoto').onclick=()=>{resetPhoto();if($('Source').value==='custom')photoMode('pairs');else livePreview()};
+ $('ResetPhoto').onclick=()=>{resetPhoto();if($('Source').value==='custom')photoMode('pairs')};
  $('Empty').onclick=()=>{selection.clear();$('Zone').value='';picked()};
  function clearGhost(){
   $('Ghost')?.remove();$('Opacity').value=0;$('Opacity').nextElementSibling.textContent='0';
@@ -512,9 +445,7 @@ export async function openRepair(record,req,done,onClose=()=>{},continuous=false
  for(const b of el.querySelectorAll('[data-photo]'))b.onclick=()=>photoMode(b.dataset.photo);
  for(const r of el.querySelectorAll('input[type=range]'))r.oninput=()=>{
   r.nextElementSibling.textContent=r.value;
-  if(r!==$('Radius'))livePreview();
  };
- $('Protect').onchange=livePreview;
  $('Opacity').oninput=()=>{
   const opacity=+$('Opacity').value;$('Opacity').nextElementSibling.textContent=opacity;
   if(!photoReady)return;

@@ -85,3 +85,28 @@ test('a failed replacement restores the previous display and a failed reattach i
  assert.equal(viewer.packet,null);assert.equal(hair.applied,false);assert.equal(hair.project.style,'lumi');
  assert.equal(errors.length,1);
 });
+
+test('saving a direct edit carries only the applied hair and rekeys its editor project',()=>{
+ for(const keep of [false,true]){
+  const {hair,viewer,model,prefs}=fixture();prefs.keep=keep;
+  const original=model('a'),copy=model('b');
+  copy.item.editOf='a';
+  const packet={data:{byteLength:20},indices:new Uint32Array([1,2,3])};
+  const project={model:'a-model.glb',state:{style:'lumi'},tint:'#935139'};
+  hair.close(original,'apply',packet,project);
+  hair.close(original,'close',undefined,{...project,tint:'#ffffff'});
+  assert.equal(hair.forEdit(original,{...copy.item,editOf:'other'}),undefined);
+  assert.equal(hair.forEdit(original,{...copy.item,mode:'face'}),undefined);
+  const carry=hair.forEdit(original,copy.item);
+  hair.release();hair.restore(copy);
+  carry(model('other'));carry(model('b','base'));assert.equal(viewer.packet,null);
+  carry(copy);hair.sync();assert.equal(viewer.packet,packet);
+  assert.deepEqual(hair.project,{...project,model:'b-model.glb'});
+  assert.equal(project.model,'a-model.glb');
+  const child=model('c');child.item.editOf='b';
+  const next=hair.forEdit(copy,child.item);
+  hair.release();next(child);assert.equal(hair.project.model,'c-model.glb');
+  hair.close(child,'remove');hair.release();hair.restore(child);assert.equal(hair.applied,false);
+  hair.restore(original);assert.equal(hair.project,keep?project:null);
+ }
+});

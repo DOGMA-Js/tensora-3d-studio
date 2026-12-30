@@ -1434,17 +1434,23 @@ document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]'
 const desk=rigDesk({req,viewport,safe,allowRig,rigTools:lab.rigTools,setRigDirect:lab.setRigDirect,stableLoading:()=>lab.stableRigLoading(),bodyRig:()=>item?.mode==='body',
  progress:note,refresh:syncActions,onChange:()=>{++token;syncActions()},onFailure:clearResult});
 const bodyMotion=motionDesk({req,desk,viewport,refresh:()=>{syncActions();reviewTools?.update()}});
+// Revisions get fresh job IDs. Transfer exactly the hair applied when saving.
+async function openEditedCopy(copy){
+ return hairAtelier.followEdit(copy,async next=>{
+  await sync();demo=false;await loadRecord(next);
+ });
+}
 const sculpt=sculptDesk({
  req,viewport,icon,photoFitEnabled:lab.photoFit,
  atlasSaved:safe(async copy=>{
-  sculpt.close();demo=false;await sync();await loadRecord(copy);
+  sculpt.close();await openEditedCopy(copy);
   if(item?.id===copy.id)toast('Shape Atlas 사본을 저장했습니다.');
  }),
  onFrame:()=>activate('[data-view]','view','front'),
  onChange:()=>{syncActions();showRelief();reviewTools?.update()},
  saved:safe(async copy=>{
   demo=false;
-  const shown=await show(copy,'model',true);
+  const shown=await hairAtelier.followEdit(copy,next=>show(next,'model',true));
   await sync();
   if(shown){inputs();toast(pendingEarTitle(copy)||(copy.editInfo?.projectedEars?.length?t('귀 텍스처 적용 완료'):photoFitted(copy)?'사진에 맞춘 모델을 작업 기록에 저장했습니다.':'조형 결과를 작업 기록에 저장했습니다.'))}
  })
@@ -1463,7 +1469,7 @@ async function openSurfaceTool(tool){
  if(!repairReady()||!item.combined||!canOpenSculptTool())return;
  viewport().toggleSpin(false);
  await openFinish(item,tool,{req,createViewport,done:safe(async copy=>{
-  sculpt.close();demo=false;await sync();await loadRecord(copy);
+  sculpt.close();await openEditedCopy(copy);
   if(item?.id===copy.id)toast('보정 사본을 작업 기록에 저장했습니다.');
  })});
 }
@@ -1476,7 +1482,7 @@ on('openRepair',async()=>{
  const restoreSpin=spin;
  if(restoreSpin)viewport().toggleSpin(false);
  await openRepair(current,req,async copy=>{
-  await sync();demo=false;await loadRecord(copy);
+  await openEditedCopy(copy);
   if(item?.id===copy.id)toast(t('부분 텍스처를 사본으로 저장했습니다.'));
  },()=>{if(restoreSpin&&current===item)viewport().toggleSpin(true);syncActions()},lab.continuousRegionPaint());
 });

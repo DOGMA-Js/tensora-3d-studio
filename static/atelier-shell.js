@@ -83,5 +83,11 @@ export function installAtelier({experimental=()=>true,enabled, keepAppliedHair, 
  rail.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();open()},true);
  window.addEventListener('gnm:language',sync);
  sync();
- return {sync,release,restore(){hair.restore(state());sync()},forget:hair.forget};
+ async function followEdit(copy,load){
+  const carry=hair.forEdit(state(),copy);
+  const result=await load(copy);
+  if(carry){carry(state());sync()}
+  return result;
+ }
+ return {sync,release,restore(){hair.restore(state());sync()},followEdit,forget:hair.forget};
 }

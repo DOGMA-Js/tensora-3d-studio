@@ -4,6 +4,7 @@
  const preferences='gnm-studio.language.v1';
  const locales=new Map([['ko',-1],['en',0],['ja',1],['zh-CN',2]]);
  const strings={
+  "설정을 바꾼 뒤 ‘영역 적용’을 누르세요. 사본에는 적용한 색상만 저장되며 원본과 접사는 바뀌지 않습니다.":["Choose your settings, then click Apply. Only applied colors are saved to the copy. The original and close-up photos stay unchanged.", "設定を変更したら「領域を適用」を押してください。コピーには適用した色だけが保存され、元のモデルと接写写真は変更されません。", "调整设置后，点击“应用区域”。副本只保存已应用的颜色，原始模型和特写照片保持不变。"],
   "자유 조형 브러시":["Sculpt brushes", "造形ブラシ", "雕刻笔刷"],
   "잡아당기기":["Grab", "移動", "抓取"],
   "쌓기":["Draw", "盛り上げ", "堆积"],
