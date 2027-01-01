@@ -11,6 +11,10 @@ legal entity exercising the rights below. "Studio" means the original
 TENSORA 3D Studio code and documentation offered under this license,
 including its portions of builds, copies, ports and modified versions.
 
+The TENSORA Rig components through A13 listed in NOTICE are separately
+licensed under MIT (engine/tensora_rig/LICENSE). This Community License
+does not limit the rights granted for those components.
+
 Separate notices control third-party material, including Google GNM,
 engine/fit_one.py, libraries, model files, icons and fonts. See NOTICE
 and THIRD-PARTY-NOTICES.md. This license does not restrict independent

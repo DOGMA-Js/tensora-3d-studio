@@ -2,6 +2,8 @@
 
 **You can charge for a model you make with Studio.** If customers can use Studio's fitting, editing, generation or export features through your commercial product or service, arrange a commercial license before you launch it.
 
+The [TENSORA Rig components through A13](NOTICE) may be used commercially under the [MIT License](engine/tensora_rig/LICENSE). The terms below concern Studio. Third-party materials retain [their own licenses](THIRD-PARTY-NOTICES.md).
+
 The [TENSORA 3D Studio Community License](LICENSE) covers internal work, including work at a company. The [output policy](OUTPUT-LICENSE.md) covers the assets you make. The following examples explain the boundary.
 
 | What you plan to do | Terms |

@@ -1,78 +1,86 @@
 # TENSORA 3D Studio 1.2.0 by CHIEFLEE
 
-[프로그램 ZIP 다운로드](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [Windows 설치](#설치) · [English](README.md)
-
-압축을 푼 폴더에서 **index.html**을 열면 메인 소개 페이지와 데모를 볼 수 있습니다.
+**[릴리즈 로그](https://dogma-js-tensora-3d-studio.static.hf.space/release-log/index.html?lang=ko)** · [프로그램 ZIP 다운로드](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [사용설명서](#사용설명서) · [Windows 설치](#설치) · [English](README.md)
 
 [Google GNM](https://github.com/google/GNM)을 활용해 사진으로 고해상도 3D 메시를 만들고 리깅과 표정을 조정하는 로컬 도구입니다. CHIEFLEE가 독립적으로 개발했으며 Google의 공식 제품이 아닙니다.
 
-예시 A·B·C의 원본은 CHIEFLEE가 ChatGPT로 생성한 가상의 성인 이미지입니다. 예시 C의 [입력 사진 12장](docs/media/example-c/photos.zip)은 설치 파일에 포함됩니다.
+시연에 등장하는 인물은 AI로 만든 가상의 성인입니다. [연습용 예제 사진 12장](docs/media/example-c/photos.zip)
 
-[![A, B, C 세 모델의 미소, 놀람, 윙크 등 표정 변화](docs/media/clean-expressions.gif)](docs/media/clean-expressions.mp4)
+## 표정과 시선
 
-[표정 변화 영상 보기 · 15초 · 1080p, 60fps](docs/media/clean-expressions.mp4) · [기본 표정 10종 사용법](#기본-표정)
+[![남성 A · 여성 B · 여성 A](docs/media/v120/expressions.webp)](docs/media/v120/expressions.webp)
 
-약 10초부터 세 캐릭터가 같은 대사를 말하는 표정을 짓습니다. [Tears of Steel](https://www.youtube.com/watch?v=uyitxA-FExQ&t=383s)에서 얼굴 움직임만 추적해 옮겼습니다. 영화의 화면과 음성은 포함하지 않았습니다. (CC) Blender Foundation | [mango.blender.org](https://mango.blender.org/sharing/) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) · [데모 제작 방식](docs/dependencies.md#demo-media-inputs-and-exports)
+남성 A · 여성 B · 여성 A　[표정 영상 보기 · 15초 · 1080p · 60fps](docs/media/v120/expressions.mp4)
 
-[권장 사양](docs/requirements.ko.md) · [12장 사진 가이드와 프롬프트](docs/photo-guide.ko.md) · [AI 편집](#ai-편집)
+발화 표정은 55프레임의 추적 데이터를 다듬어 적용했습니다. Tears of Steel (2012) · (CC) Blender Foundation · [mango.blender.org](https://mango.blender.org/sharing/) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 
-[커뮤니티 라이선스](LICENSE) · [결과물 이용](OUTPUT-LICENSE.md) · [상업 계약](COMMERCIAL.md) · [☕ 개발 후원](https://buymeacoffee.com/dogmajs)
+### 기본 표정 10종
 
-사진으로 얼굴이나 전신 캐릭터의 3D 메시를 만들고 웹 브라우저에서 텍스처와 와이어프레임을 확인할 수 있습니다. 결과는 OBJ, 텍스처 GLB, 리깅 GLB로 저장할 수 있습니다. 이 PC에서 Python 서버를 실행합니다.
+[![얼굴 전용 모델의 기본 표정 10종](docs/media/v120/expression-presets.webp)](docs/media/v120/expression-presets.webp)
 
-| 360° 캣워크 | 360° 달리기 |
+## 걷기
+
+| 기본 걷기 · 0.75배속 | 9cm 하이힐 · 큰 보폭 · 0.75배속 |
 |:---:|:---:|
-| [![여성 C가 한 발씩 중심선을 넘으며 길게 걷는 모습](docs/media/clean-walk.gif)](docs/media/clean-walk.mp4) | [![같은 모델이 맨발로 달리는 모습](docs/media/clean-run.gif)](docs/media/clean-run.mp4) |
-| [걷기 영상 보기 · 9초 · 1080p, 120fps](docs/media/clean-walk.mp4) | [달리기 영상 보기 · 8초 · 1080p, 120fps](docs/media/clean-run.mp4) |
+| [![기본 걷기 · 0.75배속](docs/media/v120/walk-075.webp)](docs/media/v120/walk-075.webp) | [![9cm 하이힐 · 큰 보폭 · 0.75배속](docs/media/v120/heels-075.webp)](docs/media/v120/heels-075.webp) |
 
-왼쪽은 여성 C가 긴 보폭으로 열두 걸음을 걷는 동안 카메라가 한 바퀴 돕니다. 발은 중심선을 살짝 넘고 팔은 골반 앞뒤로 힘차게 오갑니다. 어깨가 골반과 반대로 회전하면 머리가 살짝 늦게 따라옵니다. 오른쪽은 루미의 달리기를 같은 캐릭터에 맞추고 무릎을 들 때 허벅지가 접히는 부분을 보정했습니다.
+## 팔을 올릴 때의 어깨 변형
 
-**런웨이에서 미소 짓고 돌아서는 순간**
+같은 동작에서 GNM 기본 리그와 체형 맞춤 리그의 어깨와 겨드랑이 윤곽을 비교해 보세요.
 
-[![Google Flow로 AI 생성한 참고 영상과 여성 C의 표정, 신체 추적점, 측면 보행 비교](docs/media/tracked-walk.gif)](docs/media/tracked-walk.mp4)
+[![팔 올리기 · GNM 기본 리그와 체형 맞춤 리그](docs/media/v120/shoulder-comparison.webp)](docs/media/v120/shoulder-comparison.webp)
 
-[걸음과 미소 비교 · 8초 · 1080p, 60fps](docs/media/tracked-walk.mp4) · [여성 C 360° 회전 · 8초 · 1080p, 120fps](docs/media/tracked-orbit.mp4)
+## 사진과 복원 결과
 
-미소가 번지는 순간과 돌아선 뒤 발이 땅에 닿는 모습을 비교해 보세요. CHIEFLEE가 **Google Flow에서 AI로 생성한 영상**의 동작 타이밍과 표정을 예시 C 사진 12장으로 새로 만든 리그에 적용했습니다.
+각 모델의 회전 영상 아래에서 입력 사진과 정면·사선 결과를 비교하세요. 헤어는 복원 후 적용했고 여성 B에는 체형 조형도 적용했습니다.
 
-캣워크에 맞춰 보폭을 늘리고 골반 회전을 더했습니다. 화면 밖의 걸음은 추정했고 손은 별도 추적 없이 팔의 움직임을 따릅니다. 이 동작 데모는 Studio 외부에서 제작했습니다. [제작 과정과 출처](docs/dependencies.md#demo-media-inputs-and-exports)
-
-[![여성 C의 전신과 얼굴을 입력, 클레이, 텍스처 순으로 비교](docs/media/clean-pipeline.png)](docs/media/clean-pipeline.png)
-
-**12장으로 만든 전신과 얼굴**
-
-같은 합성 성인 여성의 전신 8장과 얼굴 4장으로 만든 모델입니다. 대표 데모는 원본의 등끈 없는 상의와 짙은 원단을 그대로 살렸습니다. 생성 후 속옷 경계와 발바닥 텍스처, 맨발의 형태를 다듬었고 얼굴과 체형은 유지했습니다. [아래 C번 비교](#원본-사진과-3d-출력-비교)에서는 추가 보정 전의 결과를 볼 수 있습니다.
-
-| [![여성 C 보정본 360도 회전 영상](docs/media/clean-360.gif)](docs/media/clean-360.mp4) | [![전신 정면과 사선, 측면, 후면](docs/media/clean-views.png)](docs/media/clean-views.png) |
-|:---:|:---:|
-| [360° 회전 영상 · MP4](docs/media/clean-360.mp4) | [네 방향 확대 보기](docs/media/clean-views.png) |
-
-[![리깅 GLB의 기본 자세, 관절과 포즈 적용 결과](docs/media/clean-rig.png)](docs/media/clean-rig.png)
-
-전신 리깅 GLB에서 조작 관절 64개와 보조 관절 24개, 모프 타깃 735개를 확인했습니다.
-
-| 라이트 모드 | 다크 모드 |
-|:---:|:---:|
-| [![라이트 모드의 Studio](docs/media/clean-studio-light.png)](docs/media/clean-studio-light.png) | [![다크 모드의 Studio](docs/media/clean-studio-dark.png)](docs/media/clean-studio-dark.png) |
-
-## 다른 캐릭터의 360° 영상
-
-| A · 남성 | B · 여성 | C · 여성 |
+| 남성 A · 페더 픽시 | 여성 B · 실버 하이 포니 | 여성 A · 블론드 하이 포니 |
 |:---:|:---:|:---:|
-| [![A · 남성 · 360°](docs/media/male-360.gif)](docs/media/male-360.mp4) | [![B · 여성 · 360°](docs/media/female-360.gif)](docs/media/female-360.mp4) | [![C · 여성 · 360°](docs/media/female-02-360.gif)](docs/media/female-02-360.mp4) |
-| [MP4 · 8초](docs/media/male-360.mp4) | [MP4 · 8초](docs/media/female-360.mp4) | [MP4 · 8초](docs/media/female-02-360.mp4) |
+| [![남성 A · 페더 픽시](docs/media/v120/male-360.webp)](docs/media/v120/male-360.webp) | [![여성 B · 실버 하이 포니](docs/media/v120/woman-b-360.webp)](docs/media/v120/woman-b-360.webp) | [![여성 A · 블론드 하이 포니](docs/media/v120/woman-a-360.webp)](docs/media/v120/woman-a-360.webp) |
 
-## 원본 사진과 3D 출력 비교
+| 남성 A · 전신 | 남성 A · 얼굴 |
+|:---:|:---:|
+| [![남성 A · 전신](docs/media/v120/male-body.webp)](docs/media/v120/male-body.webp) | [![남성 A · 얼굴](docs/media/v120/male-head.webp)](docs/media/v120/male-head.webp) |
 
-왼쪽은 입력한 정면 사진이고 오른쪽은 같은 작업에서 저장한 3D 메시입니다. 각 이미지를 누르면 확대됩니다. 세 사례 모두 성인 합성 인물을 사용했습니다.
+| 여성 B · 전신 | 여성 B · 얼굴 |
+|:---:|:---:|
+| [![여성 B · 전신](docs/media/v120/woman-b-body.webp)](docs/media/v120/woman-b-body.webp) | [![여성 B · 얼굴](docs/media/v120/woman-b-head.webp)](docs/media/v120/woman-b-head.webp) |
 
-| 사례 | 전신 | 얼굴 |
-|:---|:---:|:---:|
-| **A · 남성** | [![A · 남성 · 전신 원본과 출력](docs/media/male-body.png)](docs/media/male-body.png) | [![A · 남성 · 얼굴 원본과 출력](docs/media/male-face.png)](docs/media/male-face.png) |
-| **B · 여성** | [![B · 여성 · 전신 원본과 출력](docs/media/female-body.png)](docs/media/female-body.png) | [![B · 여성 · 얼굴 원본과 출력](docs/media/female-face.png)](docs/media/female-face.png) |
-| **C · 여성** | [![C · 여성 · 전신 원본과 출력](docs/media/female-02-body.png)](docs/media/female-02-body.png) | [![C · 여성 · 얼굴 원본과 출력](docs/media/female-02-face.png)](docs/media/female-02-face.png) |
+| 여성 A · 전신 | 여성 A · 얼굴 |
+|:---:|:---:|
+| [![여성 A · 전신](docs/media/v120/woman-a-body.webp)](docs/media/v120/woman-a-body.webp) | [![여성 A · 얼굴](docs/media/v120/woman-a-head.webp)](docs/media/v120/woman-a-head.webp) |
 
-회전 영상은 각 작업에서 저장한 메시를 한 바퀴 돌려 촬영했습니다. 얼굴 비교에는 근접 카메라를 사용했고 메시 비율은 유지했습니다. 뷰어의 그림자 완화는 53%입니다. A와 B에는 새 측면 보정 방식을 사용했습니다. C는 이전 방식으로 생성한 결과이며 가슴 입체 보정은 꺼져 있습니다. 귀, 턱, 손, 옷의 경계에는 원본과 차이가 남아 있습니다.
+## 작업실
+
+| 밝은 테마 | 어두운 테마 |
+|:---:|:---:|
+| [![밝은 테마](docs/media/v120/studio-light.webp)](docs/media/v120/studio-light.webp) | [![어두운 테마](docs/media/v120/studio-dark.webp)](docs/media/v120/studio-dark.webp) |
+
+## 전신과 두상 복원
+
+여성 A의 같은 사진으로 1.0.1과 1.2.0을 비교했습니다. 귀 앞과 관자놀이, 뒷목의 피부 결을 살펴보세요.
+
+얼굴 복원과 카메라 보정에 기술과 아이디어를 기여해 주신 [JS190-prog](https://github.com/JS190-prog)님께 감사드립니다.
+
+| 전신 복원 · 원본, 1.0.1, 1.2.0 | 두상 복원 · 원본, 1.0.1, 1.2.0 |
+|:---:|:---:|
+| [![전신 복원 · 원본, 1.0.1, 1.2.0](docs/media/v120/reconstruction-body.webp)](docs/media/v120/reconstruction-body.webp) | [![두상 복원 · 원본, 1.0.1, 1.2.0](docs/media/v120/reconstruction-face.webp)](docs/media/v120/reconstruction-face.webp) |
+
+[![전신 모델의 관자놀이와 뒷목 확대](docs/media/v120/reconstruction-body-detail.webp)](docs/media/v120/reconstruction-body-detail.webp)
+
+## 체형 조형 전후
+
+| 정면 · 조형 전과 후 | 사선 · 조형 전과 후 |
+|:---:|:---:|
+| [![정면 · 조형 전과 후](docs/media/v120/sculpt-neutral-front.webp)](docs/media/v120/sculpt-neutral-front.webp) | [![사선 · 조형 전과 후](docs/media/v120/sculpt-neutral-three.webp)](docs/media/v120/sculpt-neutral-three.webp) |
+
+## 헤어 스타일과 물리
+
+| 스타일 선택과 색상 조절 | 움직임에 반응하는 세 갈래 땋기 |
+|:---:|:---:|
+| [![스타일 선택과 색상 조절](docs/media/v120/braid.webp)](docs/media/v120/braid.webp) | [![움직임에 반응하는 세 갈래 땋기](docs/media/v120/hair-motion.webp)](docs/media/v120/hair-motion.webp) |
+
+전력질주 모션도 추가했습니다. 앞으로 더 다양한 모션을 제공할 예정입니다. [시연 자료 출처](docs/dependencies.md#demo-media-inputs-and-exports)
 
 ## 설치
 
@@ -93,7 +101,8 @@ Studio를 처음 실행하면 **여성 예시 C**의 사진 12장이 채워집�
 
 **권장 환경**은 AVX2를 지원하는 x64 CPU의 논리 프로세서 6개 이상, RAM 16 GiB, 설치 전 여유 공간 20 GiB입니다. 3D 편집기를 함께 실행한다면 RAM 32 GiB를 권장합니다. 전신 12장 시험에서 생성 프로세스는 최대 약 9.4 GiB를 사용했습니다. 생성은 CPU에서 처리하며 전용 GPU와 CUDA는 필요하지 않습니다. [실측 범위와 저장 공간 안내](docs/requirements.ko.md)를 참고하세요.
 
-### 수동 설치
+<details>
+<summary>수동 설치와 실행 환경 설정</summary>
 
 아래 명령을 사용하려면 64비트 CPython 3.12와 `py` 실행기를 별도로 설치하세요. `studio.py`가 있는 폴더에서 PowerShell을 열고 순서대로 실행하세요. 관리자 권한은 필요하지 않습니다.
 
@@ -114,48 +123,39 @@ py -3.12 -m venv .venv
 - **로컬 연결 보안** — 시작 파일은 현재 OS 사용자만 읽을 수 있는 보호된 자격으로 2분 유효한 일회용 연결을 엽니다. 주소나 쿠키만으로 요청 키가 다시 발급되지 않습니다. 요청 키는 해당 탭의 세션 저장소에만 유지되어 일반적인 같은 탭 새로고침에 사용할 수 있습니다. 인증이 만료되면 미저장 변경을 보존한 채 시작 파일로 새 창을 여세요. 창을 닫거나 절전 상태에서도 서비스는 유지되며 설정의 **실행기 종료**로 안전하게 종료하세요. 포그라운드 실행 시 다른 콘솔에서 `python studio.py --port 18462 --open`으로 새 창을 여세요. 같은 OS 사용자 권한의 다른 프로그램이나 관리자까지 격리하는 방식은 아니므로 설치 폴더를 개인 전용으로 보관하세요.
 - **의존성 잠금** — Windows x64 CPython 3.12에서는 자동·수동 설치 모두 `constraints-win-cp312.txt`를 사용합니다. `ai-edge-litert`가 요구하는 `backports-strenum`은 Python 3.12를 지원하는 1.2.8로 고정했습니다. `python -I -B tools/check-windows-lock.py`로 154개 휠의 메타데이터와 기록된 해시를 오프라인에서 대조할 수 있습니다. 설치기가 휠 해시를 강제하지는 않습니다. Node 빌드는 `npm ci`를 사용합니다.
 
-## 모델 만들기
+</details>
+
+## 사용설명서
 
 1. **얼굴**에서는 정면 한 장으로 시작해 좌측·후면·우측을 추가할 수 있습니다. **전신+얼굴**에서는 전신 T자 8장과 같은 인물의 얼굴 4장을 사용합니다. [사진 가이드](docs/photo-guide.ko.md)에 파일명과 각도, 프롬프트를 정리했습니다. 사진 12장이 든 ZIP은 압축을 풀지 않고 **ZIP 불러오기**로 열거나 스튜디오에 끌어 놓으세요.
 2. 화면을 기준으로 02는 코가 왼쪽, 06은 오른쪽을 향해야 합니다. 전신 정면과 얼굴 근접 사진의 인상과 비율이 일치하는지 확인하세요.
 3. 생성 후 텍스처·클레이·와이어프레임으로 돌려 보고 자동 보정 결과를 확인하세요. 필요하면 측면 기준과 형상 반영률을 바꿔 새로 만드세요. 100%는 추정한 형상을 최대한 반영하는 설정이며 사진과 완전히 일치한다는 뜻은 아닙니다.
 4. 형상은 **OBJ**, 텍스처가 포함된 모델은 **GLB**, 관절과 표정까지 담으려면 **리깅 GLB**로 저장하세요. 전신 예시에서 관절 88개와 모프 타깃 735개를 확인했습니다.
 
+<details>
+<summary>내보내기와 결과물 전달</summary>
+
 **리깅 모델 납품** · 리깅 GLB를 새로 저장하면 `exports/`에 확장자만 다른 ZIP도 생깁니다. 고객에게는 이 ZIP을 전달하세요. 동일한 GLB와 `NOTICE.txt`, Apache 2.0 라이선스 전문, Salvador Medina의 메시 자료에 대한 MIT 고지가 들어 있습니다. 전달 전에 모델에 포함된 텍스처를 살펴보고 사진과 초상을 공유할 권한이 있는지 확인하세요. [결과물 이용 조건](OUTPUT-LICENSE.md)을 참고하세요.
 
 전신은 GNM의 기본 인체 형상을 바탕으로 실루엣을 맞추고 텍스처를 입힙니다. 가려진 부분은 추정합니다. 원근 차이, 촬영 각도, 헐렁한 옷, 그림자 때문에 이음새나 왜곡이 생길 수 있습니다. 결과의 치수는 추정값입니다.
 
-### 생성과 조형 도구
+</details>
+
+<details>
+<summary>생성과 조형 도구</summary>
 
 **메시 생성**에서 귀 윤곽 추정, 뾰족귀 자동 복원과 겨드랑이 음영 분리를 설정합니다. 사진 맞춤은 **설정 → 실험실 → 조형**에서 켭니다. 모델 화면 왼쪽 위의 **텍스처 조명 비교**는 저장한 파일을 바꾸지 않습니다.
 
-**조형**에서 손발 프리셋, Shape Atlas V5, 부분 텍스처 보정, 인체 디라이팅과 좌우 대칭 가이드를 엽니다. 전신+얼굴 결과에서 손과 발을 개별 선택하면 현재 모델로 미리 볼 수 있습니다. 모양을 끄면 텍스처만 적용합니다. **사본 저장** 전까지 원본은 그대로입니다. 새로 생성할 모델의 기본값은 **조형 → 다음 모델 생성 설정**에서 조절합니다.
+**조형**에서는 Shape Atlas, 부분 텍스처 보정, 인체 디라이팅과 좌우 대칭 가이드를 사용할 수 있습니다. 원본을 유지하려면 **사본 저장**을 선택하세요.
 
-### 프리셋 텍스처 입히기
+**메시 생성 → 프리셋 텍스처**에서 팔 위아래, 다리 안쪽, 정수리를 선택하세요. 사진이 선명한 곳은 원본을 유지하고 가려진 곳은 주변 피부색에 맞춥니다. **피부 그라데이션**의 기본값은 70%입니다. 변경 사항은 새로 생성할 때 적용됩니다.
 
-**메시 생성 → 프리셋 텍스처**에서 제목을 눌러 펼치면 전체 기능을 켜고 끄거나 팔 위아래, 다리 안쪽, 정수리를 따로 선택할 수 있습니다. 처음에는 세 부위가 켜져 있습니다. 선택은 현재 브라우저에 저장되며 다음 생성부터 적용됩니다. 기존 결과와 비교하려면 **현재 사진으로 새로 생성**을 누르세요. 이전 모델은 작업 기록에 남습니다.
+의상이나 무늬가 피부처럼 보이면 **가려진 피부 보정**을 끄고 다시 생성해 비교하세요.
 
-사진 텍스처가 프리셋보다 위에 놓입니다. 사진이 선명한 곳은 원본을 유지하고 가려진 곳이나 사진의 배경에 걸친 부분에는 아래층의 프리셋이 보입니다. 손가락과 발가락을 구분하기 어려울 때는 선택한 손발 기본형의 디테일을 유지합니다. 이 순서는 새로 생성하는 모델에 적용됩니다.
+</details>
 
-전신 모드는 가려진 피부에 합성 참고 사진의 부드러운 표면 결을 입히고 피부색은 인물에 맞춥니다. 다리 안쪽에는 혈관 무늬가 없는 피부 재질을 사용합니다. 정수리는 짧게 면도한 두피의 가마와 미세한 결을 더합니다. 얼굴 모드에서는 정수리만 적용됩니다. 머리카락이나 새 형상을 만들지 않습니다.
-
-**피부 그라데이션**은 선택한 부위와 손발 기본형에 들어가는 색 변화의 강도입니다. 처음에는 70%입니다. 사진을 모델에 투영한 뒤 잘 보이는 피부에서 부위별 색상과 밝기, 국소 대비를 측정합니다. 방향에 따라 달라지는 조명을 추정해 줄이고 강한 그림자와 반사광은 표본에서 제외합니다. 이 값을 가까운 부위의 프리셋에 적용해 경계를 섞습니다. 가려진 부분의 색은 추정치이며 사진에 있는 그림자가 일부 남을 수 있습니다. 표본이 부족하면 기존 보정으로 돌아갑니다. 0%로 내리면 그라데이션이 꺼집니다. 사진 우선순위는 그대로 유지됩니다. 손발을 ‘사진 유지’로 두면 해당 손발에 그라데이션이 들어가지 않습니다. 프리셋 텍스처를 끄면 그라데이션도 꺼지고 손발 기본형과 가려진 피부 보정은 각자 선택한 대로 유지됩니다.
-
-### 가려진 피부 보정
-
-새 전신+얼굴 작업에서 기본으로 켜집니다. 입력 사진에서 윤곽에 걸쳐 늘어나거나 다른 부위에 가린 영역은 같은 쪽 팔이나 다리에서 관측한 피부색과 결로 보완합니다. 어깨, 팔 위아래, 허벅지와 종아리 안쪽의 사진이 잘 보이는 곳으로 갈수록 원래 색을 더 많이 사용합니다. 잘 보이지 않는 피부는 추정한 결과입니다. 발바닥, 손발 프리셋, 메시 형상은 이 설정의 대상에서 제외됩니다.
-
-이전 작업을 불러오면 저장 당시 설정을 따릅니다. 결과를 바꾸려면 **가려진 피부 보정**을 선택한 뒤 다시 생성하세요. 의상이나 무늬가 피부로 잘못 인식되면 이 옵션을 끄고 비교하세요.
-
-### 손발 프리셋
-
-전신+얼굴 모드에서 **메시 생성 → 손발 프리셋**을 열고 손과 발을 각각 사진 유지, 남성 기본형 또는 여성 기본형으로 선택한 뒤 메시를 생성하세요. 기본값은 사진 유지입니다. **프리셋 모양도 적용**을 끄면 원래 형상을 유지하고 텍스처만 바뀝니다. 기존 작업은 작업 기록에서 다시 불러올 수 있습니다.
-
-합성 성인 손 8방향과 발 6방향에서 만든 텍스처를 각 손목과 발목의 색에 맞춥니다. 확대 사진을 추가로 넣지 않아도 됩니다. 조형은 원래 정점과 관절 구조를 유지하며, 발가락은 기존 발가락 뿌리 관절로 함께 움직입니다. 이 프리셋은 개인의 손발을 정확히 복원하는 기능이 아닙니다. 색과 손발톱을 확인하려면 텍스처 보기와 GLB를 사용하세요.
-
-## 기본 표정
-
-[![여성 C에 적용한 기본 표정 열 가지](docs/media/expression-presets.png)](docs/media/expression-presets.png)
+<details>
+<summary>표정 적용과 내보내기</summary>
 
 1. 완성한 얼굴이나 전신 모델을 열고 **부위 · 리깅 → 기본 표정**에서 원하는 표정을 고릅니다.
 2. **표정 강도**를 0~100%로 조절합니다. 새 표정은 표정 채널 383개만 바꿉니다. 체형과 관절 자세는 유지됩니다. **무표정**을 선택하면 표정만 초기화됩니다. 개별 표정 채널을 수정하면 **직접 조정**으로 표시됩니다.
@@ -172,6 +172,8 @@ py -3.12 -m venv .venv
 기본 표정은 미소, 활짝 웃기, 놀람, 찡그리기, 눈 가늘게 뜨기, 입술 내밀기, 왼쪽·오른쪽 윙크, 눈 감기, 한쪽 미소입니다. 모델에 따라 눈꺼풀이 많이 접히거나 윗니가 두드러지면 표정 강도를 낮춰 보세요.
 
 **정밀 법선 선택 내보내기** — 내보내기 메뉴의 **리깅 GLB · 정밀 법선**은 모든 표정·형태 morph의 NORMAL 변형을 추가합니다. 기존 리깅 GLB와 Blender Studio Look은 용량과 속도를 위해 기존 동작을 유지합니다. 전신과 비슷한 37,249정점/73,728삼각형/735 morph 합성 시험에서 GLB가 약 153→305MiB로 커졌고 계산·스트리밍에 약 14.5초가 걸렸습니다(클라우드 CPU, 실제 GNM 모델이나 Windows 시간 아님). 여러 키를 섞거나 관절을 돌릴 때의 법선은 glTF의 가산 근사이며, 가져오는 도구의 지원에 따라 보이는 결과가 다릅니다. Blender 4.3.2의 합성 GLB 셰이프 키 가져오기는 통과했지만 해당 가져오기 도구가 morph NORMAL을 직접 사용하지는 않습니다.
+
+</details>
 
 ## 개인정보와 로컬 저장
 
@@ -220,6 +222,7 @@ TENSORA 3D Studio의 얼굴 복원 기술을 한 단계 발전시켜 주신 JS19
 
 TENSORA 3D Studio는 [커뮤니티 라이선스 v1.1](LICENSE)에 따라 소스를 공개하는 **Source Available** 방식입니다. 개인과 기업은 내부 제작에 무료로 사용하고 수정할 수 있습니다. 필요한 고지를 유지하면 비상업적 포크도 무료로 배포할 수 있습니다.
 
+- **리깅 엔진**  [A13까지의 리깅 엔진 파일](NOTICE) 중 자체 개발분은 [MIT 라이선스](engine/tensora_rig/LICENSE)로 제공하며 상업적 이용도 가능합니다. GNM 기반 자료에는 [별도 조건](THIRD-PARTY-NOTICES.md)이 적용됩니다.
 - **결과물 판매**  직접 만든 모델을 판매하거나 외주로 납품하고 유료 게임과 영상에 사용할 수 있습니다. 사진과 모델에 포함된 제3자 자료는 [결과물 이용 정책](OUTPUT-LICENSE.md)을 확인하세요.
 - **고객에게 기능 제공**  프로그램을 상업적으로 배포하거나 고객이 상용 제품·웹 서비스·API에서 피팅·생성·편집·내보내기 기능을 직접 이용할 수 있게 하려면 [별도 서면 계약](COMMERCIAL.md)이 필요합니다. 상용 서비스의 무료 등급, 광고·제휴 수익이나 잠재 고객 확보·데이터 수익화를 위한 생성 서비스, 유료 강의·멤버십에 포함된 배포본이나 이용권도 해당됩니다. 강사 본인이 직접 시연하며 교육비를 받는 것은 가능합니다.
 - **기여 안내**  [이슈](https://github.com/DOGMA-Js/tensora-3d-studio/issues)로 오류 제보와 기능 개선 제안을 받습니다. [외부 코드 기여](CONTRIBUTING.md#한국어-안내)는 프로젝트 관리자가 별도로 요청한 경우에만 검토합니다. [기여자 라이선스 계약 v1.2](CLA.md)

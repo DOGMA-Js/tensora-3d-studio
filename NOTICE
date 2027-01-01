@@ -16,12 +16,42 @@ engine/fit_one.py adapts the single-image example from Google GNM. Studio reads
 local checkpoints and retains geometry and fit statistics for texture export.
 https://github.com/google/GNM/blob/69a73d4e70c0daacdb2af9e71cc8e52260868781/gnm/prediction/examples/fit_gnm_to_image.py
 
-TENSORA Rig (embedded CPU solver)
----------------------------------
-Copyright (c) 2026 DOGMA-Js and TENSORA Rig contributors. MIT License
-(engine/tensora_rig/LICENSE). engine/tensora_rig embeds the offline CPU solver
-from local TENSORA Rig V2.7.4 (c3fcef0) under MIT; the Community License's
-commercial restrictions do not apply to that MIT component.
+TENSORA Rig through A13
+-----------------------
+Copyright (c) 2026 DOGMA-Js and TENSORA Rig contributors.
+Copyright (c) 2027 DOGMA-Js and TENSORA Rig contributors.
+
+The copyright holders license their original contributions to the following
+rigging components under the MIT License in engine/tensora_rig/LICENSE.
+The Studio Community License's commercial restrictions do not apply to
+these components, including their portions of static/viewport/index.js.
+
+  engine/tensora_rig/ (embedded V2.7.4 CPU solver based on c3fcef0)
+  engine/native_f/ (through A12-F, including the seven NPZ tables)
+  engine/adaptive_rig.py
+  engine/a13_surface.py
+  src/viewport/adaptive-rig.js
+  src/viewport/refit-driver.js
+  src/viewport/pose-driver.js
+  src/viewport/rig-tools.js
+  src/viewport/a13-axis.js
+  src/viewport/a13-runtime.js
+  src/viewport/a13-muscles.js
+  src/viewport/a13-export.js
+
+Keep this attribution and the MIT permission notice with copies or
+substantial portions. This grant does not extend to the rest of Studio,
+the rest of the viewer bundle, or separately licensed third-party material.
+
+GNM Body v4 data in the A12-F tables
+------------------------------------
+Copyright 2026 Google LLC. Apache License 2.0 (LICENSES/Apache-2.0.txt).
+TENSORA Rig contributors selected and transformed GNM Body v4 reference
+data to construct vertex subsets, patch connectivity, skinning targets
+and pose corrections. The affected files in engine/native_f/ are
+a23_reference.npz, a78.npz, a9_f.npz, a10_f.npz, a11_f.npz, a12_f.npz
+and refit_mask.npz. The original GNM model archive is not included.
+https://huggingface.co/google/gnm-v4/tree/8d61589a34a9d2edbaf29a36bf280421f3aab632
 
 Viewer, icons and fonts
 -----------------------
@@ -52,7 +82,8 @@ Expression demo
 Tears of Steel (2012) (CC) Blender Foundation | mango.blender.org
 https://mango.blender.org/sharing/
 CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
-For the speech sequence in docs/media/clean-expressions.mp4, we tracked
+For the speech sequence in docs/media/clean-expressions.mp4 and in
+docs/media/v120/expressions.mp4 and expressions.webp, we tracked
 facial movement across 55 frames, smoothed and adjusted the values, and
 applied them to three synthetic characters. The demo includes no footage
 or audio from the film. Blender Foundation does not sponsor or endorse

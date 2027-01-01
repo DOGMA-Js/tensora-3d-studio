@@ -1,78 +1,86 @@
 # TENSORA 3D Studio 1.2.0 by CHIEFLEE
 
-[Download Studio ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [Windows setup](#setup) · [한국어](README.ko.md)
-
-Open **index.html** from the extracted folder for the interactive tour.
+**[Release log](https://dogma-js-tensora-3d-studio.static.hf.space/release-log/index.html?lang=en)** · [Download Studio ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [User guide](#user-guide) · [Windows setup](#setup) · [한국어](README.ko.md)
 
 Create high-resolution 3D meshes from photos, pose the skeleton and animate facial expressions with [Google GNM](https://github.com/google/GNM). This independent project by CHIEFLEE is not affiliated with or endorsed by Google.
 
-CHIEFLEE generated the reference images of fictional adults A, B and C using ChatGPT. The download includes [all 12 input images for example C](docs/media/example-c/photos.zip).
+The demos feature fictional adults generated with AI. [Download 12 sample photos](docs/media/example-c/photos.zip)
 
-[![Examples A, B and C smiling, reacting and winking](docs/media/clean-expressions.gif)](docs/media/clean-expressions.mp4)
+## Expressions and gaze
 
-[Watch the facial expressions · 15 s · 1080p, 60 fps](docs/media/clean-expressions.mp4) · [Try the ten presets](#expression-presets)
+[![Man A · Woman B · Woman A](docs/media/v120/expressions.webp)](docs/media/v120/expressions.webp)
 
-At 00:10, all three characters perform the same short passage of tracked speech. We transferred facial movement from [Tears of Steel](https://www.youtube.com/watch?v=uyitxA-FExQ&t=383s) without including the original footage or audio. (CC) Blender Foundation | [mango.blender.org](https://mango.blender.org/sharing/) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [How the demo was made](docs/dependencies.md#demo-media-inputs-and-exports).
+Man A · Woman B · Woman A　[Watch the demo · 15 s · 1080p · 60 fps](docs/media/v120/expressions.mp4)
 
-[System requirements](docs/requirements.md) · [12-view guide and prompts](docs/photo-guide.md) · [AI editing](#ai-editing)
+The speech segment adapts 55 tracked frames of facial motion. Tears of Steel (2012) · (CC) Blender Foundation · [mango.blender.org](https://mango.blender.org/sharing/) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 
-[Community license](LICENSE) · [Output rights](OUTPUT-LICENSE.md) · [Commercial licensing](COMMERCIAL.md) · [☕ Buy Me a Coffee](https://buymeacoffee.com/dogmajs)
+### Ten expression presets
 
-Fit a textured 3D head or a full character from photos on your own computer. Inspect the surface and wireframe in the browser, then export geometry, a textured GLB or a rigged GLB for Blender. Studio runs on a local Python server.
+[![Ten presets on a face-only model](docs/media/v120/expression-presets.webp)](docs/media/v120/expression-presets.webp)
 
-| 360° runway walk | 360° run |
+## Walking
+
+| Walk · 0.75× | 9 cm heels · Long stride · 0.75× |
 |:---:|:---:|
-| [![Character C taking long crossover steps on the runway](docs/media/clean-walk.gif)](docs/media/clean-walk.mp4) | [![Example C running barefoot](docs/media/clean-run.gif)](docs/media/clean-run.mp4) |
-| [Watch the walk · 9 s · 1080p, 120 fps](docs/media/clean-walk.mp4) | [Watch the run · 8 s · 1080p, 120 fps](docs/media/clean-run.mp4) |
+| [![Walk · 0.75×](docs/media/v120/walk-075.webp)](docs/media/v120/walk-075.webp) | [![9 cm heels · Long stride · 0.75×](docs/media/v120/heels-075.webp)](docs/media/v120/heels-075.webp) |
 
-The camera circles character C as she takes twelve long steps. Each foot lands just across the center line. The arms swing past the hips, the shoulders counterturn, and the head follows with a slight delay. For the run, we adapted Lumi’s stride and corrected the thigh surface as the knee lifts.
+## Shoulder movement during an arm raise
 
-**A runway walk, from first step to turn**
+Compare the shoulder and underarm contours on the GNM default rig and TENSORA Adaptive Rig during the same movement.
 
-[![AI-generated Google Flow runway reference beside character C, with facial motion, body landmarks and a side view of the stride](docs/media/tracked-walk.gif)](docs/media/tracked-walk.mp4)
+[![Arm raise · GNM default rig and TENSORA Adaptive Rig](docs/media/v120/shoulder-comparison.webp)](docs/media/v120/shoulder-comparison.webp)
 
-[Compare the walk and smile · 8 s · 1080p, 60 fps](docs/media/tracked-walk.mp4) · [Orbit character C · 8 s · 1080p, 120 fps](docs/media/tracked-orbit.mp4)
+## Source photos and reconstructed models
 
-Watch the smile form, then follow the footfalls in profile as the model turns. CHIEFLEE created the **AI-generated motion reference in Google Flow**. We used its timing and expressions to animate a fresh rig built from the twelve example C images.
+Compare each source photo with front and three-quarter renders below the turntables. Hair was added after reconstruction. Woman B also includes body sculpting.
 
-We lengthened the steps and added hip rotation for a runway walk. Off-screen steps are estimates. The hands follow the arm swing without hand tracking. We produced these motion studies outside Studio. [Method and credits](docs/dependencies.md#demo-media-inputs-and-exports).
-
-[![Body and face of character C. Reference image, clay mesh and textured result](docs/media/clean-pipeline.png)](docs/media/clean-pipeline.png)
-
-**From twelve reference images to a rigged character**
-
-We used eight full-body views and four head views of the same synthetic adult. The demo keeps the original backless design and dark fabric. After fitting, we cleaned up the garment edges and the soles and refined the shape of the bare feet. We left the face and body proportions unchanged. [Example C below](#reference-photos-and-3d-results) shows the original Studio output before those finishing touches.
-
-| [![Finished character C rotating through 360 degrees](docs/media/clean-360.gif)](docs/media/clean-360.mp4) | [![Front, three-quarter, side and back views](docs/media/clean-views.png)](docs/media/clean-views.png) |
-|:---:|:---:|
-| [Watch the 360° turntable · MP4](docs/media/clean-360.mp4) | [Inspect four views](docs/media/clean-views.png) |
-
-[![Rest pose, joint controls and pose from the rigged GLB](docs/media/clean-rig.png)](docs/media/clean-rig.png)
-
-The full-body GLB contains 64 control joints, 24 helpers and 735 morph targets.
-
-| Light mode | Dark mode |
-|:---:|:---:|
-| [![Studio in light mode](docs/media/clean-studio-light.png)](docs/media/clean-studio-light.png) | [![Studio in dark mode](docs/media/clean-studio-dark.png)](docs/media/clean-studio-dark.png) |
-
-## More turntables
-
-| A · Male | B · Female | C · Female |
+| Man A · Feathered pixie | Woman B · Silver high ponytail | Woman A · Blonde high ponytail |
 |:---:|:---:|:---:|
-| [![A · Male · 360°](docs/media/male-360.gif)](docs/media/male-360.mp4) | [![B · Female · 360°](docs/media/female-360.gif)](docs/media/female-360.mp4) | [![C · Female · 360°](docs/media/female-02-360.gif)](docs/media/female-02-360.mp4) |
-| [MP4 · 8 s](docs/media/male-360.mp4) | [MP4 · 8 s](docs/media/female-360.mp4) | [MP4 · 8 s](docs/media/female-02-360.mp4) |
+| [![Man A · Feathered pixie](docs/media/v120/male-360.webp)](docs/media/v120/male-360.webp) | [![Woman B · Silver high ponytail](docs/media/v120/woman-b-360.webp)](docs/media/v120/woman-b-360.webp) | [![Woman A · Blonde high ponytail](docs/media/v120/woman-a-360.webp)](docs/media/v120/woman-a-360.webp) |
 
-## Reference photos and 3D results
+| Man A · Body | Man A · Face |
+|:---:|:---:|
+| [![Man A · Body](docs/media/v120/male-body.webp)](docs/media/v120/male-body.webp) | [![Man A · Face](docs/media/v120/male-head.webp)](docs/media/v120/male-head.webp) |
 
-Each pair shows the front reference on the left and the textured mesh from that run on the right. Open either image for a larger view. All three subjects are synthetic adults.
+| Woman B · Body | Woman B · Face |
+|:---:|:---:|
+| [![Woman B · Body](docs/media/v120/woman-b-body.webp)](docs/media/v120/woman-b-body.webp) | [![Woman B · Face](docs/media/v120/woman-b-head.webp)](docs/media/v120/woman-b-head.webp) |
 
-| Example | Full body | Face |
-|:---|:---:|:---:|
-| **A · Male** | [![A · Male · body comparison](docs/media/male-body.png)](docs/media/male-body.png) | [![A · Male · face comparison](docs/media/male-face.png)](docs/media/male-face.png) |
-| **B · Female** | [![B · Female · body comparison](docs/media/female-body.png)](docs/media/female-body.png) | [![B · Female · face comparison](docs/media/female-face.png)](docs/media/female-face.png) |
-| **C · Female** | [![C · Female · body comparison](docs/media/female-02-body.png)](docs/media/female-02-body.png) | [![C · Female · face comparison](docs/media/female-02-face.png)](docs/media/female-02-face.png) |
+| Woman A · Body | Woman A · Face |
+|:---:|:---:|
+| [![Woman A · Body](docs/media/v120/woman-a-body.webp)](docs/media/v120/woman-a-body.webp) | [![Woman A · Face](docs/media/v120/woman-a-head.webp)](docs/media/v120/woman-a-head.webp) |
 
-The turntables rotate the saved meshes through 360°. Face comparisons use a close camera and preserve the mesh proportions. The viewer’s shadow relief is set to 53%. A and B use the newer profile fitting. C preserves an earlier fit with chest correction off. Differences around the ears, jaw, hands and clothing remain visible.
+## Workspace
+
+| Light theme | Dark theme |
+|:---:|:---:|
+| [![Light theme](docs/media/v120/studio-light.webp)](docs/media/v120/studio-light.webp) | [![Dark theme](docs/media/v120/studio-dark.webp)](docs/media/v120/studio-dark.webp) |
+
+## Body and head reconstruction
+
+Compare versions 1.0.1 and 1.2.0 using the same photos of Woman A. Look at the skin texture around the ears, temples and nape.
+
+Thanks to [JS190-prog](https://github.com/JS190-prog) for contributing techniques and ideas for face reconstruction and camera calibration.
+
+| Full body · Source, 1.0.1, 1.2.0 | Head · Source, 1.0.1, 1.2.0 |
+|:---:|:---:|
+| [![Full body · Source, 1.0.1, 1.2.0](docs/media/v120/reconstruction-body.webp)](docs/media/v120/reconstruction-body.webp) | [![Head · Source, 1.0.1, 1.2.0](docs/media/v120/reconstruction-face.webp)](docs/media/v120/reconstruction-face.webp) |
+
+[![Temple and nape on the full-body model](docs/media/v120/reconstruction-body-detail.webp)](docs/media/v120/reconstruction-body-detail.webp)
+
+## Body sculpting
+
+| Front · Before and after sculpting | Three-quarter view · Before and after sculpting |
+|:---:|:---:|
+| [![Front · Before and after sculpting](docs/media/v120/sculpt-neutral-front.webp)](docs/media/v120/sculpt-neutral-front.webp) | [![Three-quarter view · Before and after sculpting](docs/media/v120/sculpt-neutral-three.webp)](docs/media/v120/sculpt-neutral-three.webp) |
+
+## Hair styling and motion
+
+| Style selection and color | Three-strand braid in motion |
+|:---:|:---:|
+| [![Style selection and color](docs/media/v120/braid.webp)](docs/media/v120/braid.webp) | [![Three-strand braid in motion](docs/media/v120/hair-motion.webp)](docs/media/v120/hair-motion.webp) |
+
+A sprint motion is also available. More motions are planned. [Demo credits](docs/dependencies.md#demo-media-inputs-and-exports)
 
 ## Setup
 
@@ -93,7 +101,8 @@ The launcher reuses 64-bit CPython 3.12 if available. Otherwise it downloads the
 
 **Recommended for one character** · An AVX2-capable x64 CPU with six or more logical processors, 16 GiB of RAM and 20 GiB of free disk space. Allow 32 GiB of RAM if you also run a 3D editor. The fitting processes peaked at about 9.4 GiB in one 12-view run. Fitting runs on the CPU without CUDA or a dedicated GPU. See [measurement details and storage estimates](docs/requirements.md).
 
-### Manual setup
+<details>
+<summary>Manual setup and configuration</summary>
 
 For these commands, install 64-bit CPython 3.12 with the `py` launcher separately. Open PowerShell in the folder containing `studio.py`. You do not need administrator access.
 
@@ -113,12 +122,17 @@ The installer checks model file hashes and the head-to-body mapping. The reposit
 - **Existing installation** — set `GNM_HOME` to the parent of the `models` directory before setup and startup. The default is the Studio folder. Set `GNM_PYTHON` to the full path of a separate environment’s Python executable when using the Windows launcher.
 - **Language** — English is the initial language. In **Settings**, choose 한국어, English, 日本語 or 简体中文. Language and theme preferences are saved in the browser.
 
-## Make a model
+</details>
+
+## User guide
 
 1. Choose **Face** for a front portrait with up to three matching views. Choose **Body + Head** for eight T-pose views and four head close-ups. The [photo guide](docs/photo-guide.md) includes filenames, angles and copyable prompts. Choose **Load ZIP** or drop the 12-photo ZIP into Studio without extracting it.
 2. Check the subject, pose and left/right assignment. In 02 the nose points to screen left. In 06 it points to screen right. Keep the face close-ups consistent with the full-body front view.
 3. Generate the mesh. Inspect it from several angles using texture, clay and wireframe views. Compare the automatic correction report, then adjust the profile choice and shape strength if needed. A setting of 100% uses the maximum fitted change and cannot guarantee an exact likeness.
 4. Save **OBJ** for geometry, **GLB** for the textured mesh or **rigged GLB** for joints and expression targets. A tested full-character export retained 88 joints and 735 morph targets.
+
+<details>
+<summary>Export and delivery</summary>
 
 **Blender · Studio Look** saves a rigged .blend with packed textures, camera-relative materials and the current shadow relief setting. A local Blender installation runs in the background for this option only. Tested on Blender 5.2.6. Set TENSORA_BLENDER to the absolute executable path before launch for a portable installation. The project and a ZIP with attribution are saved in exports.
 
@@ -128,37 +142,23 @@ The installer checks model file hashes and the head-to-body mapping. The reposit
 
 The body fit uses the GNM body template and Studio’s silhouette and texture processing. It estimates obscured surfaces. Perspective, inconsistent reference images, loose clothing and shadows can cause visible seams or distortions. Treat dimensions as estimates.
 
-### Generation and sculpting tools
+</details>
+
+<details>
+<summary>Generation and sculpting tools</summary>
 
 Use **Create mesh** for ear contours, automatic pointed ears and underarm shadow protection. Enable photo matching in **Settings → Lab → Sculpt**. Compare texture lighting at the upper left of the viewer without changing the saved model.
 
-**Sculpt** contains hand and foot presets, Shape Atlas V5, local texture repair, body de-lighting and the symmetry guide. On a completed Body + Head job, select hands and feet independently to preview changes. Turn off shape for texture-only changes. Save a copy to keep the original. Set defaults for future jobs under **Sculpt → New model settings**.
+Open **Sculpt** for Shape Atlas, local texture repair, body de-lighting and the symmetry guide. Save a copy to keep the original.
 
-### Apply preset textures
+Under **Create mesh → Preset textures**, select the arms, inner legs or crown. Clear areas retain their photographed colors. Hidden areas use nearby skin tones. **Skin gradient** defaults to 70%. Changes apply to the next generation.
 
-Under **Create mesh**, expand **Preset textures** to switch all three areas on or off or select arm surfaces, inner legs and crown separately. All three start enabled. Preferences are saved in this browser for future jobs. **Regenerate from these photos** creates a new result and keeps the old one in History.
+If fabric or a pattern is mistaken for skin, turn off **Blend hidden skin** and generate again to compare.
 
-New meshes place the photo layer above the preset layer. Clear areas keep their photographed colors. The underlay shows through where the subject is hidden or the camera samples the background. When the photos cannot resolve individual fingers or toes, the selected limb presets supply detail.
+</details>
 
-Body + Head uses smooth detail from synthetic reference plates with locally matched skin tone. The inner legs use a vein-free skin swatch. The crown adds the subtle grain of a close-shaved scalp. Only the crown applies in Face mode. Geometry stays the same.
-
-**Skin gradient** adjusts the color variation on the selected areas and any active hand or foot presets. It starts at 70%. After projecting the photos, Studio measures local skin color, brightness and contrast from well-observed areas. It estimates directional lighting and excludes strong shadows and glare before matching nearby presets. Hidden skin is an estimate and some shadows may remain. Regions with insufficient evidence use the previous correction. Setting it to 0% disables the gradient while keeping photos on top. Hands and feet set to Keep photos receive no gradient. Turning off Apply preset textures disables the gradient and keeps the separate hand, foot and Blend hidden skin settings.
-
-### Blend hidden skin
-
-New Body + Head jobs enable this option by default. Studio estimates missing detail from visible skin on the same limb and fades back to the source photos as coverage improves. It targets the shoulders, tops and undersides of the arms, inner thighs and inner calves. It leaves the feet, hand and foot presets, and mesh geometry unchanged.
-
-History restores the previous setting. To update a result, enable **Blend hidden skin** and generate again. If clothing or a pattern is mistaken for skin, turn this option off and compare.
-
-### Hand and foot presets
-
-In Body + Head mode, choose Original, Male or Female separately for hands and feet under **Create mesh → Hand & foot presets**. Generate the model to apply your choices. Original is the default. Clear **Apply preset shape too** to change only the textures. Previous jobs remain available in History.
-
-The presets use eight synthetic hand views and six foot views per adult reference. They adapt to each wrist and ankle without extra input photos. The optional sculpt preserves the native topology and rig, including the shared toe-base joint on each foot. These are generic references rather than individual scans. Use Texture view and GLB export to see the nail and skin details.
-
-## Expression presets
-
-[![Ten expression presets on character C](docs/media/expression-presets.png)](docs/media/expression-presets.png)
+<details>
+<summary>Applying and exporting expressions</summary>
 
 1. Open a finished head or full character. Choose **Rigging → Expression** and select a preset.
 2. Adjust **Intensity** from 0 to 100%. Each choice replaces the 383 expression values and keeps body shape and joint rotations. Choose **Neutral** to clear the expression. Editing an individual expression channel switches the selector to **Custom**.
@@ -171,6 +171,8 @@ The presets use eight synthetic hand views and six foot views per adult referenc
 The library contains ten poses. Try a lower intensity if the eyelids or upper teeth look too prominent on a particular character.
 
 **Optional morph normals** — Choose **Rigged GLB · morph normals** to include NORMAL deltas for all expression and shape morphs. The existing standard rigged GLB and Blender Studio Look keep their lightweight behavior. A synthetic full-body-scale benchmark (37,249 native vertices, 73,728 triangles, 735 morphs) increased from approximately 153 MiB of source BIN to a 305 MiB enhanced portable GLB; generation and streaming took about 14.5 s on the cloud CPU, not a GNM/Windows runtime measurement. Combined morph weights and skinning follow glTF's additive approximation; importer support varies. Blender 4.3.2 imported the synthetic enhanced GLB's rig and shape keys but does not directly consume morph NORMAL channels in that importer.
+
+</details>
 
 ## Privacy and local storage
 
@@ -219,6 +221,7 @@ Our sincere thanks to JS190-prog for generously sharing their research and imple
 
 TENSORA 3D Studio is **source available** under the [TENSORA 3D Studio Community License v1.1](LICENSE). You can use and modify it for your own work, including at a company, and share free noncommercial forks with the required notices.
 
+- **Rigging engine.** The original code and data in the [listed rigging components through A13](NOTICE) are available for commercial use under the [MIT License](engine/tensora_rig/LICENSE). [Separate terms](THIRD-PARTY-NOTICES.md) apply to GNM material.
 - **Selling your work.** You can sell models, deliver client projects and use your exports in paid games and films. Check [output rights](OUTPUT-LICENSE.md) for permissions and third-party materials.
 - **Providing Studio to customers.** You need a [separate written agreement](COMMERCIAL.md) to distribute Studio commercially or let customers use its fitting, generation, editing or export features through a commercial product, service or API. This includes commercial free tiers, ad- or affiliate-funded generators, services used to gather sales leads or monetize user data, and copies or access bundled with paid training or membership. You can charge for teaching with your own demonstration.
 - **Contributing.** We welcome [bug reports and suggestions](https://github.com/DOGMA-Js/tensora-3d-studio/issues). We review [external code contributions](CONTRIBUTING.md) only when the project maintainer has specifically requested them. See [CLA v1.2](CLA.md).

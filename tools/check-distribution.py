@@ -30,6 +30,7 @@ PINNED = {
 }
 # SHA-256 over sorted "<file sha256>  <relative POSIX path>\n" lines.
 ASSETS = {
+    "docs/media/v120": "f1647f2b97b766322c4a71385b735f1aca8cf8340e6a2ac1e48e8fe2111c7b94",
     "static/lab-examples": "e8fb4e4775cb5eb76721ad457bca408d97c757626ec6e62df17b282d5a58a7ef",
     "presets/body-motion": "065bf860f9606d93681dfe59bd5a09b839d42e1c7992e74dd5f3ae5b144c0c57",
     "docs/media/example-c": "4446836b1fccfced223859c370f79781a90d905c7624016bc2ebbb314280fe43",
@@ -238,6 +239,48 @@ for name in LAB_EXAMPLES:
     REQUIRED.add(f"static/lab-examples/{name}-0.jpg")
     extension = "png" if name == "bustTopo" else "jpg"
     REQUIRED.add(f"static/lab-examples/{name}-1.{extension}")
+REQUIRED.update(f"docs/media/v120/{name}" for name in """
+    braid.webp
+    brush.webp
+    expression-presets.webp
+    expressions.mp4
+    expressions.webp
+    hair-cut.webp
+    hair-motion.webp
+    heels-075.webp
+    joint-control.webp
+    limb-correction-woman.webp
+    male-360.webp
+    male-body.webp
+    male-head.webp
+    muscle-closeup.webp
+    panel-after.webp
+    panel-before.webp
+    reconstruction-body-detail.webp
+    reconstruction-body.webp
+    reconstruction-face.webp
+    reproject.webp
+    rig-tracking.webp
+    sculpt-neutral-front.webp
+    sculpt-neutral-left.webp
+    sculpt-neutral-three.webp
+    sculpt-reference-front.webp
+    sculpt-reference-left.webp
+    sculpt-reference-three.webp
+    shoulder-comparison.webp
+    soft-motion-050.webp
+    studio-dark.webp
+    studio-light.webp
+    tracked-walk-b.webp
+    trio.webp
+    walk-075.webp
+    woman-a-360.webp
+    woman-a-body.webp
+    woman-a-head.webp
+    woman-b-360.webp
+    woman-b-body.webp
+    woman-b-head.webp
+""".split())
 REQUIRED.add("presets/body-motion/catalog.json")
 REQUIRED.update(f"presets/body-motion/rw{i:03d}.bin" for i in range(366))
 ALLOWED = re.compile(
