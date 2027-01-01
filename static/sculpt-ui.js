@@ -53,7 +53,7 @@ export function sculptDesk({req,viewport,saved,onFrame,onChange,icon,photoFitEna
   main.scrollTop=0;
   if(atlasActive){
    if(atlas)atlas.resume();
-   else atlas=openAtlasV5(record,{req,viewer:viewport(),root:panel,stage:byId('canvas'),
+   else atlas=openAtlasV5(record,{req,viewer:viewport(),root:panel,stage:byId('canvas'),bodyGroups:catalog.groups.filter(g=>g.area==='body'),
     onSaved:atlasSaved,onChange:()=>{if(atlasActive){atlasStatus();onChange()}}});
    atlasStatus();
   }else{

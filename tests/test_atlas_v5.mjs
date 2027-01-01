@@ -124,15 +124,21 @@ test('V5 starts off, gates pre-texture fitting by auto, restores legacy order an
 });
 test('V5 opens the job GLB, auto-fits, compares, restores and saves the accepted revision',async t=>{
  const nodes=new Map(),requests=[],frames=[],copies=[];
+ function element(){
+  return {setAttribute(){},dataset:{},classList:{toggle(){}},children:[],
+   append(...items){this.children.push(...items);this.value??=items[0]?.value},
+   replaceChildren(){this.children=[];delete this.value}};
+ }
  function node(name){
-  if(!nodes.has(name))nodes.set(name,{setAttribute(){},dataset:{},classList:{toggle(){}},
+  if(!nodes.has(name))nodes.set(name,{...element(),
     parentElement:{querySelector:()=>node(name+'-out')}});
   return nodes.get(name);
  }
  const save=node('save');save.dataset.write='save';
  const root={...node('panel'),querySelector:q=>q==='#av-brush'?null:node(q),querySelectorAll:q=>q==='[data-write]'?[save]:[],
   replaceChildren(){this.innerHTML=''}};
- const store=setup(t,{});
+ const store=setup(t,{createElement:element});
+ window.GNM_LANG.current=()=>'ko';
  const job={id:'1'.repeat(32)},copy={id:'2'.repeat(32)};
  const overlays=[];
  const viewer={sculptInteraction(){},sculptSnapshot:snapshot,sculptZones:frame=>overlays.push(frame),
@@ -226,5 +232,44 @@ test('V5 opens the job GLB, auto-fits, compares, restores and saves the accepted
  // A later manual edit inherited an Atlas marker, not the editable layer.
  editor=openAtlasV5({id:'3'.repeat(32),atlasV5:direct.editInfo.atlasV5},api);await tick();
  assert.deepEqual(requests.at(-1).body,{...defaults,profile:'Original'});
+ editor.dispose();
+
+ // Body controls keep their values when the user switches regions and round-trip
+ // through the same state and revision as the original Atlas controls.
+ const bodyGroups=[
+  {id:'neck',label:'목',controls:[{key:'neckWidth',label:'목 폭',limit:8}]},
+  {id:'waist',label:'허리',controls:[{key:'waistWidth',label:'허리 폭',limit:12}]}
+ ];
+ const full={...api,bodyGroups,stage:{clientWidth:800,clientHeight:600}};
+ Object.assign(viewer,{home(){},view(){},zoom(){}});
+ editor=openAtlasV5({id:'4'.repeat(32)},full);await tick();
+ node('#av-body').onclick();
+ const parts=node('#av-body-part'),ranges=node('#av-body-ranges');
+ assert.equal(node('#av-body-controls').hidden,false);
+ assert.deepEqual(parts.children.map(option=>option.value),['neck','waist']);
+ ranges.children[0].children[2].value=4;
+ ranges.children[0].children[2].oninput();
+ ranges.children[0].children[2].onchange();
+ await tick();
+ assert.deepEqual(requests.at(-1).body.bodyValues,{neckWidth:4});
+ parts.value='waist';parts.onchange();
+ assert.equal(ranges.children[0].children[2].id,'av-body-waistWidth');
+ ranges.children[0].children[2].value=-6;
+ ranges.children[0].children[2].oninput();
+ ranges.children[0].children[2].onchange();
+ await tick();
+ assert.deepEqual(requests.at(-1).body.bodyValues,{neckWidth:4,waistWidth:-6});
+ editor.step('undo');await tick();
+ assert.deepEqual(requests.at(-1).body.bodyValues,{neckWidth:4});
+ editor.step('redo');await tick();
+ assert.deepEqual(requests.at(-1).body.bodyValues,{neckWidth:4,waistWidth:-6});
+ await save.onclick();
+ const saved=requests.at(-1).body;
+ assert.deepEqual(saved.bodyValues,{neckWidth:4,waistWidth:-6});
+ assert.match(requests.at(-1).url,/\/save$/);
+ const reopened={id:'5'.repeat(32),editInfo:{atlasV5:{source:revision,settings:saved}}};
+ editor=openAtlasV5(reopened,full);await tick();
+ assert.equal(node('#av-body-controls').hidden,false);
+ assert.deepEqual(requests.at(-1).body.bodyValues,saved.bodyValues);
  editor.dispose();
 });

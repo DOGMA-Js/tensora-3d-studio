@@ -48,7 +48,20 @@ export function restoreAtlas(saved,revision){
   if(!validateStrokes(settings.strokes))return null;
   result.strokes=settings.strokes;
  }
+ if(settings.bodyValues!==undefined){
+  const values=settings.bodyValues;
+  if(!values||typeof values!=='object'||Array.isArray(values))return null;
+  const keys=Object.keys(values);
+  if(keys.some(key=>!Number.isFinite(values[key])||values[key]===0))return null;
+  if(keys.length)result.bodyValues=Object.fromEntries(keys.map(key=>[key,values[key]]));
+ }
  return result;
+}
+
+function sameBodyValues(a,b){
+ const first=a.bodyValues||{},second=b.bodyValues||{};
+ const keys=Object.keys(first);
+ return keys.length===Object.keys(second).length&&keys.every(key=>first[key]===second[key]);
 }
 
 // Studio's SCP1 format holds positions and normals for *all* material groups.
@@ -172,6 +185,11 @@ function panel(){
    <select id="av-profile">${options}</select>
    <p class="sub" id="av-sourceNote" hidden>사진 자동 맞춤 없이 원본에서 바로 조형합니다.</p>
    <fieldset id="av-brush-tools"><div id="av-brush"></div></fieldset>
+   <fieldset id="av-body-controls" hidden>
+    <label for="av-body-part">바디 부위</label>
+    <select id="av-body-part"></select>
+    <div id="av-body-ranges"></div>
+   </fieldset>
    ${groups}
   </fieldset>
   <section class="av-report"><h3>사진 자동 맞춤</h3>
@@ -297,7 +315,7 @@ function attachPad(button,motion){
  button.stopDrag=stop;
 }
 
-export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}}){
+export function openAtlasV5(job,{req,viewer,root,stage,bodyGroups=[],onSaved,onChange=()=>{}}){
  // Only a direct Atlas revision has a matching pre-edit mesh. Other tools
  // retain the ancestor marker, but their current geometry is the new base.
  const savedEdit=job.editInfo?.atlasV5;
@@ -312,7 +330,57 @@ export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}})
  const history=atlasHistory();
  let base,revision,preview,accepted,brush,writing=false,comparing=false,visible=true,disposed=false;
  let physics=physicsPrefs(),motionReady=false,drawMotion,simulating=false;
- let previousShape=null,initialized=false,edited=false;
+ let previousShape=null,initialized=false,edited=false,bodyValues={};
+ const bodyControls=$('#av-body-controls'),bodyPart=$('#av-body-part'),bodyRanges=$('#av-body-ranges');
+ const bodyLabel=entry=>window.GNM_LANG.current()==='ko'?entry.label:entry.en||entry.label;
+ function renderBodyRanges(){
+  bodyRanges.replaceChildren();
+  for(const control of bodyGroups.find(group=>group.id===bodyPart.value)?.controls||[]){
+   const {key,limit,baseMm,unit='mm'}=control;
+   const slider=document.createElement('input');
+   const row=document.createElement('label');
+   const name=document.createElement('span');
+   const readout=document.createElement('output');
+   const value=bodyValues[key]||0;
+   const center=baseMm??0;
+   row.className='av-range';
+   name.textContent=bodyLabel(control);
+   slider.type='range';slider.id='av-body-'+key;slider.step='0.1';
+   slider.min=Math.min(baseMm==null?-limit:0,center+value);
+   slider.max=Math.max(limit,center+value);
+   slider.value=center+value;
+   readout.htmlFor=slider.id;
+   const update=()=>{
+    const formatted=Number(slider.value).toFixed(1)+' '+unit;
+    readout.value=formatted;
+    slider.setAttribute('aria-valuetext',formatted);
+   };
+   update();
+   slider.oninput=()=>{
+    const next=Math.round((Number(slider.value)-center)*1000)/1000;
+    if(next)bodyValues[key]=next;
+    else delete bodyValues[key];
+    update();
+    record(slider.id);refresh();
+   };
+   slider.onchange=slider.onblur=()=>history.end();
+   row.append(name,readout,slider);
+   bodyRanges.append(row);
+  }
+ }
+ function renderBodyParts(){
+  const current=bodyPart.value;
+  bodyPart.replaceChildren();
+  for(const group of bodyGroups){
+   const option=document.createElement('option');
+   option.value=group.id;option.textContent=bodyLabel(group);
+   bodyPart.append(option);
+  }
+  if(bodyGroups.some(group=>group.id===current))bodyPart.value=current;
+  renderBodyRanges();
+ }
+ bodyPart.onchange=renderBodyRanges;
+ if(bodyGroups.length)renderBodyParts();
  const physicsGroup=$('#av-group-physics');
  const regionGroup=$('#av-group-region'),zoneToggle=$('#av-showZones');
  let zones=null,hovered=null,focused=null,painted=null;
@@ -412,6 +480,7 @@ export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}})
   syncZones();
   const enabled=!comparing&&!writing&&!simulating&&!!revision;
   $('#av-brush-tools').disabled=!enabled;
+  bodyControls.disabled=!enabled;
   brush?.enable(enabled);
   compare.disabled=!accepted||writing||!preview;
   compare.textContent=t(comparing?'조정 보기':'원본 보기');
@@ -436,10 +505,13 @@ export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}})
    input.setAttribute('aria-valuetext',label);
   }
   if(brush?.strokes.length)settings.strokes=brush.strokes.slice();
+  if(Object.keys(bodyValues).length)settings.bodyValues={...bodyValues};
   return settings;
  }
  function fill(settings){
   brush?.restore(settings.strokes||[]);
+  bodyValues={...settings.bodyValues};
+  if(bodyGroups.length)renderBodyRanges();
   profile.value=settings.profile;
   for(const id of Object.keys(controls))$('#av-'+id).value=settings[id];
   fromPanel();
@@ -456,7 +528,8 @@ export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}})
   const settings=restoreAtlas(data,data.revision);
   if(!settings||(revision&&revision!==data.revision)||
      Object.keys(defaults).some(id=>settings[id]!==requested[id])||
-     JSON.stringify(settings.strokes||[])!==JSON.stringify(requested.strokes||[])){
+     JSON.stringify(settings.strokes||[])!==JSON.stringify(requested.strokes||[])||
+     !sameBodyValues(settings,requested)){
    throw Error('원본이 변경되었습니다. V5를 다시 열어 주세요.');
   }
   return settings;
@@ -481,10 +554,13 @@ export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}})
     saved=restoreAtlas(cache,revision);cacheVersion=cache?.editor;
     if(saved)physics=physicsPrefs(cache.physics);
    }catch{}
-   if(saved&&(JSON.stringify(saved.strokes||[])!==JSON.stringify(settings.strokes||[])||
+   if(saved&&(!sameBodyValues(saved,settings)||
+      JSON.stringify(saved.strokes||[])!==JSON.stringify(settings.strokes||[])||
       Object.keys(defaults).some(id=>saved[id]!==settings[id]))){
     if(saved.profile==='Original'&&!cacheVersion)saved={...defaults,profile:'Original'};
-    fill(saved);history.seed(snapshot());initialized=true;refresh();return;
+    fill(saved);
+    if(saved.bodyValues)scope(true,false);
+    history.seed(snapshot());initialized=true;refresh();return;
    }
   }
   const buffer=atlasBuffer(base,data);
@@ -576,7 +652,7 @@ export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}})
   else if(/^(radius|strength)(Up|Down)$/.test(action))brush?.adjust(action.startsWith('strength'),action.endsWith('Up')?1:-1);
  }
  function syncLanguage(){
-  translate();brush?.translate?.();fromPanel();updateButtons();
+  translate();brush?.translate?.();if(bodyGroups.length)renderBodyParts();fromPanel();updateButtons();
   if(accepted)refresh();
  }
  function suspend(){
@@ -637,6 +713,7 @@ export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}})
    updateButtons();
    frame(viewer,stage,full?'full':'front');
   }
+  bodyControls.hidden=!full||!bodyGroups.length;
   $('#av-body').setAttribute('aria-pressed',String(full));
   $('#av-chest').setAttribute('aria-pressed',String(!full));
   brush?.scope(full);
@@ -676,7 +753,7 @@ export function openAtlasV5(job,{req,viewer,root,stage,onSaved,onChange=()=>{}})
   finally{writing=false;updateButtons()}
  };
  brush=installBrush(root,viewer,gesture);
- if(initial?.strokes?.at(-1)?.body)scope(true,false);
+ if(initial?.bodyValues||initial?.strokes?.at(-1)?.body)scope(true,false);
  fill(initial||(atlasCopy(job)?{...defaults,profile:'Original'}:defaults));message('메시 불러오는 중');
  try{
   base=viewer.sculptSnapshot();

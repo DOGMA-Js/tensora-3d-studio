@@ -509,7 +509,7 @@ def apply(vertices, triangles, basis, settings, *, edit_original=False):
     return out, meta
 
 
-def verify_output(vertices, triangles, basis):
+def verify_output(vertices, triangles, basis, *, reference=None):
     """Check the edited patch against the full, rounded export geometry."""
     if __package__:
         from .bust_topology import guard_intersections
@@ -518,12 +518,15 @@ def verify_output(vertices, triangles, basis):
     v, f = _validate(vertices, triangles)
     moving = np.zeros(len(v), bool)
     moving[basis['ids'][basis['mask'] > 0]] = True
+    if reference is not None:
+        moving |= np.any(v != reference, axis=1)
     touched = moving[f].any(axis=1)
     patch = f[touched]
     if not len(patch):
         raise ValueError('Empty Shape Atlas patch')
     mesh = dict(patch=patch, tri=np.concatenate([f[~touched], patch]))
-    guard_intersections(v.astype('<f4').astype(float), mesh)
+    baseline = None if reference is None else reference.astype('<f4').astype(float)
+    guard_intersections(v.astype('<f4').astype(float), mesh, reference=baseline)
 
 
 def prefit(vertices, triangles, photos):

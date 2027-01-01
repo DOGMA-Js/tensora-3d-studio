@@ -272,10 +272,18 @@ def oblique_bend(m,p,obs,q):
    raise ValueError('oblique profile moved a locked apex')
  return trial
 
-def guard_intersections(p,m):
- """Reject non-neighbour collisions in the new patch before serialization.
- The separate validation suite uses CGAL including adjacent triangle pairs.
- """
+def _triangle_overlap(x,y):
+ e=np.roll(x,1,axis=1)-x;g=np.roll(y,1,axis=1)-y
+ nx=np.cross(e[:,0],e[:,1]);ny=np.cross(g[:,0],g[:,1])
+ axes=np.concatenate([nx[:,None],ny[:,None],np.cross(e[:,:,None,:],g[:,None,:,:]).reshape(len(x),9,3),
+                      np.cross(nx[:,None],e),np.cross(ny[:,None],g)],axis=1)
+ u=x@axes.transpose(0,2,1);v=y@axes.transpose(0,2,1)
+ separated=(u.max(1)<v.min(1))|(v.max(1)<u.min(1))
+ return ~separated.any(1)
+
+
+def guard_intersections(p,m,*,reference=None):
+ """Reject new non-neighbour collisions. With no reference, reject every hit."""
  f=m['tri'];start=len(f)-len(m['patch'])
  mesh=p[f];lo=mesh.min(1);hi=mesh.max(1)
  a,b=p[m['patch']].reshape(-1,3).min(0),p[m['patch']].reshape(-1,3).max(0)
@@ -292,14 +300,12 @@ def guard_intersections(p,m):
   x,y=left[ok],right[ok]
   ok=~(f[x,:,None]==f[y,None,:]).any((1,2))
   if not ok.any():continue
-  x,y=mesh[x[ok]],mesh[y[ok]]
-  e=np.roll(x,1,axis=1)-x;g=np.roll(y,1,axis=1)-y
-  nx=np.cross(e[:,0],e[:,1]);ny=np.cross(g[:,0],g[:,1])
-  axes=np.concatenate([nx[:,None],ny[:,None],np.cross(e[:,:,None,:],g[:,None,:,:]).reshape(len(x),9,3),
-                       np.cross(nx[:,None],e),np.cross(ny[:,None],g)],axis=1)
-  u=x@axes.transpose(0,2,1);v=y@axes.transpose(0,2,1)
-  separated=(u.max(1)<v.min(1))|(v.max(1)<u.min(1))
-  if not separated.any(1).all():raise ValueError('patch collision')
+  x,y=x[ok],y[ok]
+  hits=_triangle_overlap(mesh[x],mesh[y])
+  if reference is not None and hits.any():
+   hits[hits]=~_triangle_overlap(reference[f[x[hits]]],reference[f[y[hits]]])
+  if hits.any():raise ValueError('patch collision')
+
 
 def restore(m,v,rest):
  # Deformations are relative to the native template, never a preset photo.

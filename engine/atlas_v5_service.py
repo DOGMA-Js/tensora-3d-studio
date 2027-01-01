@@ -26,7 +26,15 @@ def _settings(raw, action, atlas):
             raise ValueError('missing source revision')
     from .atlas_v5_brush import validate
     strokes = validate(data.pop('strokes', []))
+    from .sculpt_detail import BODY_ONLY, validate as validate_manual
+    body_values = data.pop('bodyValues', {})
+    if type(body_values) is not dict or any(key not in BODY_ONLY for key in body_values):
+        raise ValueError('bodyValues')
+    if body_values:
+        validate_manual(dict(values=body_values, strokes=[]), 'body')
     settings = atlas.normalize(data)
+    if body_values:
+        settings['bodyValues'] = body_values
     if strokes:
         settings['strokes'] = strokes
     return settings, rev
@@ -171,10 +179,13 @@ def route(handler, pipe, key, action, length):
             server, paths, revision, atlas, output, prefitted=skip_fit)
         static = settings.copy()
         strokes = static.pop('strokes', [])
+        body_values = static.pop('bodyValues', {})
         vertices, report = atlas.apply(base, faces, basis, static, edit_original=True)
-        if strokes and static['strength'] > 0:
+        brush_strokes = strokes if static['strength'] > 0 else []
+        if brush_strokes or body_values:
             from .atlas_v5_brush import sculpt
-            vertices, report = sculpt(atlas, base, vertices, basis, static, report, strokes)
+            vertices, report = sculpt(atlas, base, vertices, basis, static, report,
+                                      brush_strokes, body_values=body_values)
         if prefit:
             report['prefit'] = prefit
         if action == 'preview':
@@ -189,7 +200,7 @@ def route(handler, pipe, key, action, length):
             return handler.reply(200, dict(payload, **motion, report=report, settings=settings, revision=revision))
         if report['moved']:
             try:
-                atlas.verify_output(vertices, faces, basis)
+                atlas.verify_output(vertices, faces, basis, reference=base if body_values else None)
             except ValueError as exc:
                 raise pipe.InputError('메시가 겹쳐 저장할 수 없습니다. 크기나 적용 강도를 낮춘 후 다시 시도해 주세요.') from exc
         if action == 'save':

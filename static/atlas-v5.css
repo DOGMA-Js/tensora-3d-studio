@@ -130,3 +130,6 @@
 #atlasV5Panel .av-scopes button[aria-pressed=true]{background:var(--paper);font-weight:700}
 
 #atlasV5Panel .av-state [role=status]{min-width:0;overflow-wrap:anywhere;max-height:4.5em;overflow:auto}
+
+#atlasV5Panel #av-body-controls:not([hidden]){display:grid;gap:6px;margin:8px 0}
+#atlasV5Panel #av-body-part{width:100%;text-align:left}

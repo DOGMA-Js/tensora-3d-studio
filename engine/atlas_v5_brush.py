@@ -71,7 +71,7 @@ def _surface_brush(edited, basis, weight):
     return stamp
 
 
-def _body_layer(base, edited, settings, report, paths):
+def _body_layer(base, edited, settings, report, paths, *, values=None):
     # At most four samples per gesture, within the manual sculpt limit of
     # 128 stamps. The standard surface masks and triangle checks still apply.
     from . import mesh_edit
@@ -90,22 +90,30 @@ def _body_layer(base, edited, settings, report, paths):
                 strength=1. if grab else abs(line[9])/100))
     with np.load(BODY, allow_pickle=False) as ref:
         groups = dict(zip(ref['vertex_group_names'].tolist(), ref['vertex_groups'] > .5))
-        result, info = mesh_edit.sculpt(edited, ref['triangles'], groups, 'body',
-                                        dict(values={}, strokes=stamps), manual_ref=ref)
-    out = edited + (result-edited)*settings['strength']
+        out = edited
+        scale = report['safetyScale']
+        if values:
+            out, info = mesh_edit.sculpt(out, ref['triangles'], groups, 'body',
+                                         dict(values=values, strokes=[]), manual_ref=ref)
+            scale = min(scale, info['scale'])
+        if stamps:
+            result, info = mesh_edit.sculpt(out, ref['triangles'], groups, 'body',
+                                            dict(values={}, strokes=stamps), manual_ref=ref)
+            out = out + (result-out)*settings['strength']
+            scale = min(scale, info['scale'])
     moved = int(np.count_nonzero(np.any(out != base, axis=1)))
-    return out, dict(report, moved=moved, bodyMoved=info['moved'],
-                     safetyScale=min(info['scale'], report['safetyScale']))
+    body_moved = int(np.count_nonzero(np.any(out != edited, axis=1)))
+    return out, dict(report, moved=moved, bodyMoved=body_moved, safetyScale=scale)
 
 
-def sculpt(atlas, base, edited, basis, settings, report, strokes):
+def sculpt(atlas, base, edited, basis, settings, report, strokes, *, body_values=None):
     validate(strokes)
     chest = [s for s in strokes if isinstance(s, list)]
     body = [s['body'] for s in strokes if isinstance(s, dict)]
     if chest:
         edited, report = _chest_layer(atlas, base, edited, basis, settings, report, chest)
-    if body:
-        edited, report = _body_layer(base, edited, settings, report, body)
+    if body or body_values:
+        edited, report = _body_layer(base, edited, settings, report, body, values=body_values)
     return edited, dict(report, brushCount=len(strokes))
 
 

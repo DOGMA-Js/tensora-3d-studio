@@ -60,6 +60,28 @@ class AtlasInput(unittest.TestCase):
             with self.assertRaises(ValueError):
                 brush.validate(invalid)
 
+    def test_body_slider_bounds_and_scope(self):
+        values = {'neckWidth': 3, 'footLength': -2}
+        settings, _ = service._settings(json.dumps({'bodyValues': values}).encode(), 'preview', atlas)
+        self.assertEqual(settings['bodyValues'], values)
+        for invalid in (None, [], {'noseProjection': 1}, {'footLength': 20},
+                        {'neckWidth': True}, {'neckWidth': 0}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                service._settings(json.dumps({'bodyValues': invalid}).encode(), 'preview', atlas)
+
+    def test_body_collision_rejects_new_hits(self):
+        from engine.bust_topology import guard_intersections
+        model = np.array([[0,0,0],[1,0,0],[0,1,0],[.2,.2,-1],[.2,.2,1],[.2,.7,1]])
+        triangles = np.arange(6).reshape(2,3)
+        mesh = dict(tri=triangles, patch=triangles[1:])
+        separate = model.copy()
+        separate[3:,0] += 2
+        guard_intersections(model, mesh, reference=model)
+        with self.assertRaisesRegex(ValueError, 'patch collision'):
+            guard_intersections(model, mesh, reference=separate)
+        with self.assertRaisesRegex(ValueError, 'patch collision'):
+            guard_intersections(model, mesh)
+
     def test_asset(self):
         data = atlas._asset()
         ids = data['ids']
@@ -93,6 +115,26 @@ class NativeAtlas(unittest.TestCase):
             self.assertIs(same, source)
             self.assertEqual(report['status'], 'safety-limit')
         np.testing.assert_array_equal(source, self.v)
+
+    def test_body_sliders_move_each_region_without_compounding(self):
+        from engine.sculpt_detail import REGIONS
+        regions = [row[-1] for row in REGIONS if row[3]=='body']
+        self.assertEqual(len(regions),12)
+        base = self.v.copy()
+        settings = {'profile': 'Original'}
+        accepted = atlas.normalize(settings)
+        neutral, report = atlas.apply(base,self.f,self.b,settings,edit_original=True)
+        for controls in regions:
+            channel, _, _, limit, *_ = controls[0]
+            with self.subTest(channel=channel):
+                def edit():
+                    return brush.sculpt(atlas,base,neutral,self.b,accepted,report,[],
+                                        body_values={channel:round(limit * .25,1)})
+                edited, result = edit()
+                self.assertGreater(result['bodyMoved'],0)
+                np.testing.assert_array_equal(edited,edit()[0])
+                atlas.verify_output(edited,self.f,self.b,reference=base)
+        np.testing.assert_array_equal(base,self.v)
 
     def test_no_photos_reset_and_no_compounding(self):
         original = self.v.copy()
