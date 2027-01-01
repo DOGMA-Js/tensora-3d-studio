@@ -3,6 +3,15 @@ from pathlib import Path
 import json
 import sys
 
+# Servers started before the 1.2 update still launch engine/portrait.py.
+# Resolve the native worker before importing any same-named engine modules.
+if __name__ == '__main__':
+    import runpy
+    worker = Path(__file__).resolve().parent / 'native_head' / 'portrait.py'
+    sys.path.insert(0, str(worker.parent))
+    runpy.run_path(str(worker), run_name='__main__')
+    raise SystemExit(0)
+
 import cv2
 import numpy as np
 from PIL import Image
@@ -230,14 +239,3 @@ def run(job):
         note += '귀는 양쪽 측면 사진으로 각각 채웠습니다.'
     write_info(job, 'stats.json', dict(vertices=len(vertices), triangles=len(faces), textured=True, note=note.strip()))
     progress(99, '얼굴 메시 생성 완료')
-
-
-if __name__ == '__main__':
-    sys.addaudithook(face.offline)
-    try:
-        run(Path(sys.argv[1]).resolve(strict=True))
-    except (face.InputError, ValueError) as exc:
-        msg = str(exc)
-        print('ERROR', msg if any('가' <= c <= '힣' for c in msg) else '사진의 방향과 구도를 확인해 주세요.', flush=True)
-        print(type(exc).__name__, file=sys.stderr)
-        sys.exit(2)

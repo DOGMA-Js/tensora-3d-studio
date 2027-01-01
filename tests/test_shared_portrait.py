@@ -13,6 +13,26 @@ with patch.object(sys, 'path', [engine, *sys.path]):
     from body_skull import _bridge, _register, fit_body
 
 
+class PortraitEntryTest(TestCase):
+    def test_legacy_worker_prefers_native_modules_and_preserves_job_argument(self):
+        import shutil
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            native = root / 'native_head'
+            native.mkdir()
+            shutil.copyfile(Path(engine) / 'portrait.py', root / 'portrait.py')
+            (root / 'combined.py').write_text('raise AssertionError("legacy import")', encoding='utf8')
+            (native / 'combined.py').write_text('marker = "native"', encoding='utf8')
+            (native / 'portrait.py').write_text(
+                'import sys; from combined import marker; print(__name__, marker, sys.argv[1])',
+                encoding='utf8')
+            result = subprocess.run([sys.executable, '-B', str(root / 'portrait.py'), 'job path'],
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.strip(), '__main__ native job path')
+
+
 class RegistrationTest(TestCase):
     def test_one_scale_and_proper_rotation(self):
         src = np.array([[1.,2.,3.],[0.,3.,4.],[7.,-1.,2.],[2.,4.,1.],[5.,6.,1.]])
