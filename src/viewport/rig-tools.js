@@ -5,7 +5,10 @@ const {clamp,degToRad,radToDeg}=MathUtils;
 const threshold=4;
 const leftArm=[32,33,34,35],rightArm=[8,9,10,11],head=[4,5];
 const chainFor=i=>leftArm.includes(i)?leftArm:rightArm.includes(i)?rightArm:head.includes(i)?head:null;
-const round=n=>{const v=Math.round(clamp(n,-180,180)*1000)/1000;return v===0?0:v};
+// Keep signed zero on direct inputs. Only Euler conversion introduces
+// incidental negative zero on axes untouched by a pointer gesture.
+const round=n=>Math.round(clamp(n,-180,180)*1000)/1000;
+const pointerDegrees=radians=>round(radToDeg(radians))+0;
 const quaternion=row=>new Quaternion().setFromEuler(new Euler(...row.map(degToRad)));
 
 // The side-panel sliders can use linked motion even with pointer editing off.
@@ -139,11 +142,11 @@ function dragPlan(hit,points,parents,angles,view,linked,dots,x,y){
    const n=axis.clone().applyQuaternion(frame.clone().invert());
    const q=new Quaternion().setFromAxisAngle(n,swing*gain).multiply(local);
    if(i===rollIndex&&twist)q.multiply(new Quaternion().setFromAxisAngle(rollAxis,twist));
-   angles[i]=new Euler().setFromQuaternion(q).toArray().slice(0,3).map(v=>round(radToDeg(v)));
+   angles[i]=new Euler().setFromQuaternion(q).toArray().slice(0,3).map(pointerDegrees);
   }
   if(!rollTarget&&rollAxis&&rolled){
    const q=start[rollIndex].clone().multiply(new Quaternion().setFromAxisAngle(rollAxis,twist));
-   angles[rollIndex]=new Euler().setFromQuaternion(q).toArray().slice(0,3).map(v=>round(radToDeg(v)));
+   angles[rollIndex]=new Euler().setFromQuaternion(q).toArray().slice(0,3).map(pointerDegrees);
   }
  };
 }
