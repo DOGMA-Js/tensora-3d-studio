@@ -13,7 +13,7 @@ import {installOutfit} from './lumi/outfit.js';
 import {motionDesk} from './body-motion.js';
 import {sculptDesk} from './sculpt-ui.js';
 import {assign,assignPortrait,dirs,faceDirs,drawSet,drawPortrait} from './combined.js';
-import {installReview} from './inspector.js';
+import {installReview,defaultCameraDistance,savedCameraDistance} from './inspector.js';
 import {R} from './review-text.js';
 import {icons} from './icons.js';
 import {createViewport,openNativeA12} from './viewport/index.js';
@@ -27,18 +27,11 @@ drawIcons();
 installResetConfirmation();
 initMotion();
 installGuide(() => req('head-prompt.md'));
-let mode='combined', files=[], item=null, demo=false, earWanted=true, legacyFace=false, selected='model', look='clay', busy='', polling, token=0, spin=false, focused=false;
+let mode='face', files=[], item=null, demo=false, earWanted=true, legacyFace=false, selected='model', look='clay', busy='', polling, token=0, spin=false, focused=false;
 let savingLook=false;
 let checkingZip=false, exampleRead=null;
 // Keep the eight body inputs in this tab while the portrait editor uses camera IDs 0/2/4/6.
 let parkedBody=null;
-const exampleKey='tensora.example-c.dismissed.v1';
-function dismissExample(){
- try{localStorage.setItem(exampleKey,'1')}catch{}
-}
-function wantsExample(){
- try{return localStorage.getItem(exampleKey)!=='1'}catch{return true}
-}
 let urls=[],modalUrls=[],timer,slot=0,history=[],samples={},viewer=null;
 const viewNames=['정면','왼쪽 45°','왼쪽 90°','왼쪽 135°','후면','오른쪽 135°','오른쪽 90°','오른쪽 45°'];
 let reviewTools;
@@ -311,7 +304,9 @@ function restoreShape(nextMode,record,reset=false){
  $('#identityRange').value=shape?(record.identity??0):100;
  earWanted=!shape||(record.portrait&&![2,6].every(i=>record.views?.includes(i)))||record.earDetail===true;
  $('#profileSide').value=shape?(record.profileSide??'auto'):'auto';
- $('#distanceInput').value=shape?(record.distance??200):200;
+ $('#distanceInput').value=savedCameraDistance(record,mode==='combined');
+ $('#fitMode').value=record?.fitFov!=null?'manual':'auto';
+ $('#fitFov').value=$('#fitRange').value=record?.fitFov??53.13;
 }
 $('#earCheck').addEventListener('change',()=>{earWanted=$('#earCheck').checked});
 function shapeInputs(face){
@@ -353,11 +348,13 @@ function inputs(){
  $('#portrait').hidden=!face;$('#combined').hidden=!dual;$('#bodyHistory').hidden=!archived;
  $('#reset').hidden=$('#identityOptions').hidden=archived;
  $('#headOptions').hidden=$('#skinOption').hidden=!dual;
+ $('#texturePanel').hidden=archived;
+ $('#textureRemove').hidden=$('#textureRemove').disabled=$('#textureRemoveHint').hidden=!dual;
  lab.syncLink(dual);
  generationRoot.hidden=archived;
  $('#axillaOption').hidden=!dual;
  for(const input of all('#generationTools input'))input.disabled=!!busy||(input.id==='lab-axillaGuard'&&(!dual||!$('#autoCheck').checked));
- for(const id of ['textureMode','textureDistance','textureFov'])$('#'+id).disabled=!!busy||!dual;
+ for(const id of ['textureMode','textureDistance','textureDistanceValue','textureFov','textureFovValue','textureVertical','fitMode','fitRange','fitFov'])$('#'+id).disabled=!!busy||archived;
  $('#headPitch').disabled=$('#headOffset').disabled=!!busy||!dual;
  $('#skinCheck').disabled=!!busy||!dual;
  $('#reset').disabled=$('#demo').disabled=!!busy;
@@ -714,6 +711,7 @@ async function loadRecord(record,example=false){
  function apply(){
   parkedBody=null;
   if(record.combined)restoreHead(record);
+  else if(m==='face')restoreProjection(record);
   restoreShape(m,example&&!record.portrait?null:record);files=photos;demo=example;
   $('#autoCheck').checked=record.auto??true;$('#skinCheck').checked=m==='combined'&&record.skinFill===true;
   $('.fields').scrollTop=0;
@@ -737,6 +735,7 @@ function blank(m,reset=false){
  if(m!=='face'||parkedBody?.example)parkedBody=null;
  files=[];demo=false;$('#autoCheck').checked=true;$('#skinCheck').checked=m==='combined';
  if(m==='combined'&&reset)restoreHead();
+ else if(m==='face'&&reset)restoreProjection();
  restoreShape(m,null,reset);$('.fields').scrollTop=0;dirty()
 }
 function switchPhotoMode(next){
@@ -747,6 +746,7 @@ function switchPhotoMode(next){
  }else{
   if(next==='face'){
    parkedBody={files:files.slice(0,8),skin:$('#skinCheck').checked,example:demo};
+   if($('#textureMode').value==='remove')restoreProjection();
    const portrait=[];
    for(const [j,d] of faceDirs.entries())if(files[8+j])portrait[d]=files[8+j];
    files=portrait;
@@ -758,6 +758,9 @@ function switchPhotoMode(next){
    demo=demo&&!!parkedBody?.example;
    parkedBody=null;
   }
+  const distance=$('#distanceInput');
+  if(distance.valueAsNumber===defaultCameraDistance(mode==='combined'))
+   distance.value=defaultCameraDistance(next==='combined');
   mode=next;
   $('.fields').scrollTop=0;
   dirty();
@@ -819,7 +822,6 @@ window.addEventListener('beforeunload',e=>{
 on('reset',async()=>{
  if(busy||sculpt.saving||document.querySelector('dialog[open],#regionDialog'))return;
  if(!await confirmUnsavedEdit(true)||busy||sculpt.saving||$('#regionDialog'))return;
- if(mode==='combined')dismissExample();
  blank(mode,true);
  window.dispatchEvent(new Event('gnm:input-reset'));
 });
@@ -853,7 +855,7 @@ const zipErrors={
 async function chooseExample(){
  if(busy||checkingZip||mode!=='combined'||exampleRead)return;
  if(!await confirmUnsavedEdit())return;
- if(demo){dismissExample();blank('combined',true);return}
+ if(demo){blank('combined',true);return}
  if(files.some(Boolean)&&!confirm(t('현재 입력을 예시 C로 바꿀까요? 저장된 작업은 유지됩니다.')))return;
  const epoch=token, previous=files, read={};
  const current=()=>exampleRead===read&&token===epoch&&files===previous&&mode==='combined'&&!busy&&!checkingZip;
@@ -1085,11 +1087,16 @@ on('create',async()=>{
  const dual=mode==='combined';
  if(busy||(dual&&checkingZip)||mode==='body'||!files[0]||(dual&&!dirs.every((_,i)=>files[i])))return;
  const distance=$('#distanceInput');
- const cameraDistance=lab.photoEnabled('cameraDistance');
- if(cameraDistance&&(!distance.validity.valid||!/^[1-9][0-9]{1,3}$/.test(distance.value))){
+ const cameraDistance=layout.enabled('cameraDistance');
+ if(cameraDistance&&!distance.validity.valid){
   toast('촬영 거리는 20~1000cm 사이로 설정해 주세요.');
   distance.focus();
   return;
+ }
+ const manualFit=cameraDistance&&$('#fitMode').value==='manual';
+ if(manualFit&&!$('#fitFov').reportValidity())return;
+ if(layout.enabled('textureProjection')&&$('#textureMode').value==='project'){
+  for(const id of ['textureDistanceValue','textureFovValue','textureVertical'])if(!$('#'+id).reportValidity())return;
  }
  const ids=dual?dirs.map((_,i)=>i).slice(1):faceDirs.slice(1);
  const slotIds=[0,...ids];
@@ -1108,8 +1115,8 @@ on('create',async()=>{
   'X-Studio-Photo-Preset':String(photoMask()),
   'X-Studio-Skin-Gradient':String(photoMask()?skinGradient:0)
  };
- if(cameraDistance)headers['X-Studio-Distance']=distance.value;
- Object.assign(headers,lab.portraitHeaders(dual));
+ if(manualFit)headers['X-Studio-Fit-Fov']=String($('#fitFov').valueAsNumber);
+ if(cameraDistance&&distance.valueAsNumber!==defaultCameraDistance(dual))headers['X-Studio-Distance']=String(distance.valueAsNumber);
  const earMode=lab.earMode();
  if(earMode)headers['X-Studio-Defer-Ears']=earMode;
  Object.assign(headers,lab.hairHeaders());
@@ -1117,13 +1124,13 @@ on('create',async()=>{
   headers['X-Studio-Source-Job']=sourceJob;
   headers['X-Studio-Reuse']=reuseList.join(',');
  }
+ if(layout.enabled('textureProjection')){
+  const action=$('#textureMode').value;
+  if(dual&&action==='remove')headers['X-Studio-Texture-Projection']='remove';
+  if(action==='project')headers['X-Studio-Texture-Projection']=$('#textureDistance').value+','+$('#textureFov').value;
+ }
  if(dual){
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';
-  if(lab.photoEnabled('textureProjection')){
-   const action=$('#textureMode').value;
-   if(action==='remove')headers['X-Studio-Texture-Projection']='remove';
-   if(action==='project')headers['X-Studio-Texture-Projection']=$('#textureDistance').value+','+$('#textureFov').value;
-  }
   headers['X-Studio-Head-Pitch']=$('#headPitch').value;
   headers['X-Studio-Head-Offset']=$('#headOffset').value;
   Object.assign(headers,lab.generationHeaders($('#autoCheck').checked));
@@ -1711,10 +1718,7 @@ async function start(){
  const running=history.find(r=>r.id===state.active);
  if(running){busy=running.id;await loadRecord(running);waiting(true);stage(running);poll()}
  else if(history.some(r=>r.status==='done'))await loadRecord(history.find(r=>r.status==='done'));
- else{
-  blank('combined');
-  if(!state.active&&!history.length&&wantsExample())await chooseExample();
- }
+ else blank('face');
 }
 window.addEventListener('gnm:language',()=>{
  renderShell();
@@ -1732,5 +1736,5 @@ async function showRevision(record,previous){
  if(reviewTarget()?.id===previous&&seq===token)await show(record,'model',true);
  toast(R('newVersion'))
 }
-reviewTools=installReview({req,modal,closeModal,toast,createViewport,current:()=>item,reviewTarget,epoch:()=>token,busy:()=>Boolean(busy),showRevision,photoEnabled:lab.photoEnabled});
+reviewTools=installReview({req,modal,closeModal,toast,createViewport,current:()=>item,reviewTarget,epoch:()=>token,busy:()=>Boolean(busy),showRevision,textureEnabled:()=>layout.enabled('textureProjection')});
 start().catch(e=>{error(e);note('시작 파일로 스튜디오를 다시 열어 주세요.')});

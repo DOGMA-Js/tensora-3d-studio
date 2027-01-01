@@ -79,6 +79,15 @@ class TextureProjectionTest(unittest.TestCase):
         head.pt = head.cameras[0][1]
         return head
 
+    def test_partial_portrait_preserves_missing_camera_slots(self):
+        head = self.fixture()
+        head.slots = [0, 6]
+        head.texture_optics = (2200., 8.)
+        projected = head._texture_portrait()
+        for index in (1, 2):
+            self.assertIs(projected.cameras[index], head.cameras[index])
+        self.assertFalse(np.array_equal(projected.cameras[3][1], head.cameras[3][1]))
+
     def test_all_four_views_change_with_each_control_and_keep_centres(self):
         head = self.fixture()
         original = tuple(head.cameras)

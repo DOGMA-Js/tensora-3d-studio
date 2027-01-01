@@ -553,16 +553,21 @@ def _generation_source(root, record):
                 try:
                     verified=_recover(root,current)
                     if any(current.get(k)!=verified.get(k) for k in ('combined','portrait','auto','identity','earDetail',
-                                                                     'distance','portraitLab','editOf','regionMaskVersion','revisionEvidence')):
+                                                                     'distance','fitFov','portraitLab','editOf','regionMaskVersion','revisionEvidence')):
                         raise ValueError('Completion metadata mismatch')
-                    if verified.get('portraitLab'):
-                        if verified.get('portrait') or verified.get('combined'):
-                            options=json.loads(_checked_file(root/'portrait.json').read_bytes())
-                            if (options.get('distance')!=verified.get('distance') or
-                                    options.get('portraitLab')!=verified['portraitLab']):
+                    portrait_lab=verified.get('portraitLab')
+                    fit_fov=verified.get('fitFov')
+                    photo_settings=root/'portrait.json'
+                    if verified.get('portrait') or verified.get('combined'):
+                        if portrait_lab or fit_fov is not None or _local(photo_settings):
+                            options=json.loads(_checked_file(photo_settings).read_bytes())
+                            if (options.get('fitFov')!=fit_fov or
+                                    ((portrait_lab or fit_fov is not None) and (
+                                        options.get('distance')!=verified.get('distance') or
+                                        options.get('portraitLab')!=portrait_lab))):
                                 raise ValueError('Portrait settings mismatch')
-                        elif json.loads(_checked_file(root/'lab-cornea.json').read_bytes()).get('enabled') is not True:
-                            raise ValueError('Cornea settings mismatch')
+                    elif portrait_lab and json.loads(_checked_file(root/'lab-cornea.json').read_bytes()).get('enabled') is not True:
+                        raise ValueError('Cornea settings mismatch')
                     if not all(_local(root/name) for name in required):
                         raise ValueError('Missing source reports')
                 except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
@@ -606,7 +611,8 @@ def stage_inputs(folder,record):
             lab = record.get('portraitLab')
             _reuse_fit(source,head,bytes.fromhex(_file_hash(head/'front.png')),
                        record.get('distance',CAMERA_CM),
-                       camera_distance=isinstance(lab,dict) and lab.get('cameraDistance') is True)
+                       camera_distance=isinstance(lab,dict) and lab.get('cameraDistance') is True,
+                       fit_fov=record.get('fitFov'))
     pose=root/'rig-state-model.json'
     if os.path.lexists(pose):
         source=_checked_file(pose)
@@ -643,7 +649,7 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
-                               'profileSide','distance','portraitLab','headPitch','headOffset','textureMode','textureDistance','textureFov','settings','chest','skinFill','auto','photoPreset','skinGradient',
+                               'profileSide','distance','fitFov','portraitLab','headPitch','headOffset','textureMode','textureDistance','textureFov','settings','chest','skinFill','auto','photoPreset','skinGradient',
                                'handTexture','footTexture','limbShape','limbPreset','limbBuild','limbShapes','limbStrength','hairV10','chestLab','humanDelight','photoDepth','atlasPrefit','localChest','photoCurves','bustSix') if k in record}
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
@@ -665,7 +671,7 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
 
     return new,info
 
-def _reuse_fit(source,head,signature,distance=CAMERA_CM,*,camera_distance=False):
+def _reuse_fit(source,head,signature,distance=CAMERA_CM,*,camera_distance=False,fit_fov=None):
     # An older job may have been moved or replaced since restore().
     names=("fit.json","manifest.json","geometry.npz","source.png")
     try:
@@ -677,7 +683,8 @@ def _reuse_fit(source,head,signature,distance=CAMERA_CM,*,camera_distance=False)
         if not isinstance(manifest,dict) or manifest.get("version")!=PORTRAIT_CACHE_VERSION:return False
         previous=manifest.get("distance")
         if (manifest.get("cameraDistance",False) is not camera_distance
-                or type(previous) is not int or previous!=distance):return False
+                or type(previous) not in (int,float) or previous!=distance
+                or manifest.get('fitFov')!=fit_fov):return False
         dest=head/"fit"
         dest.mkdir(exist_ok=True)
         if not _local(dest,directory=True):return False
@@ -710,14 +717,57 @@ def load_reused_png(job_id, slot_name):
     except (OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError, OverflowError, UnidentifiedImageError) as e:
         raise InputError("기존 작업 사진을 읽을 수 없습니다. 사진을 다시 선택해 주세요.") from e
 
+FOV_INPUT = r'[1-9][0-9]{0,2}(?:\.[0-9]{1,2})?'
+DISTANCE_INPUT = r'[1-9][0-9]{1,3}(?:\.[0-9])?'
+
+
+def cm_number(value):
+    distance = float(value)
+    return int(distance) if distance.is_integer() else distance
+
+
+def check_camera_distance(mode, distance):
+    if distance is not None and (mode not in ('portrait','combined') or
+            type(distance) not in (int,float) or not CAMERA_RANGE[0] <= distance <= CAMERA_RANGE[1] or
+            round(distance,1) != distance):
+        raise InputError('촬영 거리는 20~1000cm 사이에서 0.1cm 단위로 설정해 주세요.')
+
+
+def parse_camera_distance(mode, value):
+    if value is None:
+        return None
+    if not re.fullmatch(DISTANCE_INPUT, value):
+        raise InputError('촬영 거리는 소수점 첫째 자리까지 입력해 주세요.')
+    distance = cm_number(value)
+    check_camera_distance(mode, distance)
+    return distance
+
+
+def check_fit_fov(mode, fit_fov):
+    if fit_fov is not None and (mode not in ('portrait','combined') or
+            type(fit_fov) not in (int,float) or not 4 <= fit_fov <= 100 or round(fit_fov,2) != fit_fov):
+        raise InputError('피팅 화각은 얼굴 또는 전신+얼굴에서 4~100° 사이의 숫자로 설정해 주세요.')
+
+
+def parse_fit_fov(mode, value):
+    if value is None:
+        return None
+    if not re.fullmatch(FOV_INPUT, value):
+        raise InputError('피팅 화각은 소수점 둘째 자리까지 입력해 주세요.')
+    fit_fov = float(value)
+    check_fit_fov(mode, fit_fov)
+    return fit_fov
+
+
 def texture_options(mode, projection):
     if projection is None:
         return {}
-    if mode == 'combined' and isinstance(projection, str):
-        if projection == 'remove':
+    if mode in ('combined', 'portrait') and isinstance(projection, str):
+        if projection == 'remove' and mode == 'combined':
             return dict(textureMode='remove')
-        if re.fullmatch(r'[1-9][0-9]{1,2},[1-9][0-9]{0,2}', projection):
-            distance, fov = map(int, projection.split(','))
+        if re.fullmatch(rf'{DISTANCE_INPUT},{FOV_INPUT}', projection):
+            distance_value, fov_value = projection.split(',')
+            distance, fov = cm_number(distance_value), float(fov_value)
             if 40 <= distance <= 500 and 4 <= fov <= 100:
                 return dict(textureMode='project', textureDistance=distance, textureFov=fov)
     raise InputError('텍스처 투영 설정을 확인해 주세요.')
@@ -732,12 +782,13 @@ def check_head_controls(mode, head_pitch, head_offset):
         raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
 
 def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,distance=None,view_shape=False,photo_blend=False,neck_tilt=False,clear_cornea=False,
-           hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,texture_projection=None,
+           hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,texture_projection=None,fit_fov=None,
            axilla_guard=False,chest_lab_build=None,human_delight=False,delight_build=None,
            photo_depth=False,depth_build=None,defer_ears=False,auto_ears=False,atlas_prefit=False,atlas_build=None,
            hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_quality="standard",hair_build=None):
     global active
     check_head_controls(mode,head_pitch,head_offset)
+    check_fit_fov(mode,fit_fov)
     projection=texture_options(mode,texture_projection)
     if (type(atlas_prefit) is not bool or (not atlas_prefit and atlas_build is not None)
             or (atlas_prefit and (mode!='combined' or auto is not True
@@ -805,9 +856,8 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
     portrait=mode=='portrait'
     camera_distance=distance is not None
     if camera_distance:
-        if (mode not in ('portrait','combined') or type(distance) is not int
-                or not CAMERA_RANGE[0]<=distance<=CAMERA_RANGE[1]):
-            raise InputError('촬영 거리는 20~1000cm 사이로 설정해 주세요.')
+        check_camera_distance(mode,distance)
+        distance=cm_number(distance)
     else:
         distance=CAMERA_CM
     if (any(type(value) is not bool for value in (view_shape,photo_blend,neck_tilt,clear_cornea))
@@ -914,7 +964,9 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
         if combined or portrait:
             options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side,distance=distance)
             if portrait:r['portrait']=True
-            if combined:options.update(headPitch=head_pitch,headOffset=head_offset,**projection)
+            options.update(projection)
+            if combined:options.update(headPitch=head_pitch,headOffset=head_offset)
+            if fit_fov is not None:options['fitFov']=fit_fov
             if portrait_lab:options['portraitLab']=portrait_lab
             if defer_ears:options['deferEars']=True
             if auto_ears:r['autoEars']=True
@@ -934,7 +986,7 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
                         or prev['status']!='done' or not VALID_ID.fullmatch(prev['id'])):continue
                 old=JOBS/prev['id']
                 if prev.get('combined'):old=old/'head'
-                if _reuse_fit(old,head,signature,distance,camera_distance=camera_distance):
+                if _reuse_fit(old,head,signature,distance,camera_distance=camera_distance,fit_fov=fit_fov):
                     if portrait:r['reused']=True
                     break
         if mode=='body':
@@ -1125,7 +1177,7 @@ def run(key):
         with LOCK:
             if r.get('cancelled'):return
             if not _local(base,directory=True):raise ValueError('Invalid job directory')
-            script=ROOT/'engine'/('combined.py' if r.get('combined') else 'portrait.py' if r.get('portrait') else r['mode']+'.py')
+            script=ROOT/'engine'/('combined.py' if r.get('combined') else 'native_head/portrait.py' if r.get('portrait') else r['mode']+'.py')
             opts=({'creationflags':subprocess.CREATE_NO_WINDOW} if os.name=="nt" else {'start_new_session':True})
             process=subprocess.Popen([sys.executable,'-u',str(script),str(base)],cwd=ROOT,stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf-8',errors='replace',env=env(base),**opts)

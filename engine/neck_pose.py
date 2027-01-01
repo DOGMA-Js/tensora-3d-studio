@@ -165,7 +165,7 @@ def _safe(before, after, rest, faces, changed):
     return not hits or not (hits - crossings(before, faces, changed))
 
 
-def _fit(head, vertices, views, info):
+def _fit(head, vertices, views, info, *, rim_only=False):
     template, groups, faces, _ = head.surface
     weight, reg, rest, quads, edges, arcs = _rig(template, faces, groups)
     xyz = vertices.astype(float)*1000.
@@ -204,11 +204,17 @@ def _fit(head, vertices, views, info):
     # Remove abrupt changes of tangent only on the cervical surface.
     gain = influence * ramp(y, root-40., root-20.) * ramp(abs(z), 12., 35.)
     angle = np.clip(np.mean(slopes), -.038, .038)
-    delta[:, 2] = _fair(xyz+delta, t, quads, gain)
+    # Standalone baseline only levels the open collar. The optional posture
+    # control additionally fits depth against the trusted side contours.
+    if not rim_only:
+        delta[:, 2] = _fair(xyz+delta, t, quads, gain)
     span = joints[1, 1] - joints[0, 1]
     basis = influence * weight * (1.-ramp(y, root-12., pivot-32.))
-    drift, radius = _reconcile(xyz, delta, edges, observed, basis, angle*span)
-    delta[:, 2] += basis * (drift + radius * np.clip(dz/40., -1., 1.))
+    drift = radius = 0.
+    if not rim_only:
+        drift, radius = _reconcile(xyz, delta, edges, observed, basis, angle*span)
+        delta[:, 2] += basis * (drift + radius * np.clip(dz/40., -1., 1.))
+    info['rimOnly'] = rim_only
 
     strength = head.percent/100. * (1. if len(observed) == 2 else .5)
     strength *= min(1., 10./max(length(delta).max(), 1.e-6))
@@ -256,7 +262,7 @@ def _fit(head, vertices, views, info):
     return vertices, dict(info, reason='projection-or-surface-guard')
 
 
-def correct_neck(head, vertices, *, native_frame=False):
+def correct_neck(head, vertices, *, native_frame=False, rim_only=False):
     """Use only successfully registered profiles and the final shared cameras."""
     info = dict(applied=False, percent=head.percent)
     # Only the native head solve may use the open-cut posture model. Never
@@ -273,6 +279,6 @@ def correct_neck(head, vertices, *, native_frame=False):
     if not views:
         return vertices, dict(info, reason='no-trusted-profile')
     try:
-        return _fit(head, vertices, views, info)
+        return _fit(head, vertices, views, info, rim_only=rim_only)
     except (ValueError, IndexError, KeyError, ArithmeticError, np.linalg.LinAlgError) as exc:
         return vertices, dict(info, reason='invalid-neck-data', error=type(exc).__name__)

@@ -67,7 +67,7 @@ def view_angle(points, mean, side, distance):
     return float(np.degrees(2 * np.arctan(.5 * side / focal)))
 
 
-def fit(image_path, dest, log, distance=DISTANCE):
+def fit(image_path, dest, log, distance=DISTANCE, *, fit_fov=None):
     sample = sample_data_loader.load_sample(str(image_path))
     if sample.scenario != scenario.Scenario.SINGLE_PERSON_IMAGE:
         raise ValueError("Expected one portrait image")
@@ -103,6 +103,11 @@ def fit(image_path, dest, log, distance=DISTANCE):
     lens = {}
 
     def camera():
+        if fit_fov is not None:
+            lens["fov_degrees"] = float(fit_fov)
+            if distance is not None:
+                lens["distance_m"] = float(distance)
+            return intrinsics.IntrinsicsFromImageSizeProcessor(fov_degrees=float(fit_fov))
         if distance is None:
             # Original Studio camera, before the optional measured distance.
             fixed = intrinsics.IntrinsicsFromImageSizeProcessor()

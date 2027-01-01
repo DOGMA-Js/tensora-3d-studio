@@ -68,13 +68,32 @@ CACHE_FILES = ("source.png", "geometry.npz", "fit.json")
 CACHE_VERSION = PORTRAIT_CACHE_VERSION
 
 
-def cache_valid(job, fit, distance=CAMERA_CM, *, measured=False):
+def valid_distance_cm(distance, bounds):
+    """Accept numeric centimetres stated to the nearest millimetre."""
+    return (type(distance) in (int, float) and bounds[0] <= distance <= bounds[1]
+            and distance == round(distance, 1))
+
+
+def fit_fov_options(options):
+    """Return keyword arguments for the optional manual initial field of view."""
+    if 'fitFov' not in options:
+        return {}
+    angle = options['fitFov']
+    if (type(angle) not in (int, float) or not 4 <= angle <= 100
+            or angle != round(angle, 2)):
+        raise InputError('초기 피팅 화각은 4~100도로 설정해 주세요.')
+    return {'fit_fov': angle}
+
+
+def cache_valid(job, fit, distance=CAMERA_CM, *, measured=False, fit_fov=None):
     try:
         if fit.resolve().parent != job or not fit.is_dir():
             return False
         manifest = json.loads((fit / "manifest.json").read_text("utf-8"))
         if (manifest["version"] != CACHE_VERSION or manifest["front"] != digest(job / "front.png")
-                or manifest["distance"] != distance or manifest.get("cameraDistance", False) is not measured):
+                or manifest["distance"] != distance
+                or manifest.get("cameraDistance", False) is not measured
+                or manifest.get("fitFov") != fit_fov):
             return False
         return all((fit / name).resolve().parent == fit and
                    manifest["artifacts"][name] == digest(fit / name) for name in CACHE_FILES)
@@ -82,7 +101,7 @@ def cache_valid(job, fit, distance=CAMERA_CM, *, measured=False):
         return False
 
 
-def save_fit(job, scratch, fit, distance, *, measured=False):
+def save_fit(job, scratch, fit, distance, *, measured=False, fit_fov=None):
     if fit.resolve().parent != job or fit.is_symlink():
         raise InputError("기준 얼굴의 저장 경로가 올바르지 않습니다.")
     fit.mkdir(exist_ok=True)
@@ -91,12 +110,14 @@ def save_fit(job, scratch, fit, distance, *, measured=False):
                 "artifacts": {name: digest(scratch / name) for name in CACHE_FILES}}
     if measured:
         metadata["cameraDistance"] = True
+    if fit_fov is not None:
+        metadata["fitFov"] = fit_fov
     (scratch / "manifest.json").write_text(json.dumps(metadata), encoding="utf-8")
     for name in (*CACHE_FILES, "manifest.json"):
         os.replace(scratch / name, fit / name)
 
 
-def fit_portrait(job, image, fit, distance=CAMERA_CM, *, measured=False):
+def fit_portrait(job, image, fit, distance=CAMERA_CM, *, measured=False, fit_fov=None):
     progress(10, "얼굴 위치와 구도 확인 중")
     import fit_one as gnm
 
@@ -121,8 +142,9 @@ def fit_portrait(job, image, fit, distance=CAMERA_CM, *, measured=False):
                 elif parts[0] == "Solved":
                     progress(86, "얼굴 메시 구성 중")
 
-            gnm.fit(scratch / "source.png", scratch, stage, distance / 100 if measured else None)
-            save_fit(job, scratch, fit, distance, measured=measured)
+            manual = {} if fit_fov is None else {"fit_fov": fit_fov}
+            gnm.fit(scratch / "source.png", scratch, stage, distance / 100 if measured else None, **manual)
+            save_fit(job, scratch, fit, distance, measured=measured, **manual)
 
 
 def run(job):

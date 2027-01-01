@@ -195,23 +195,6 @@ function rigToolRows(){
   <input id="lab-${id}" type="checkbox" role="switch" aria-describedby="hint-${id}">
  </div>`).join('');
 }
-const portraitTools=[
- ['cameraDistance','촬영 거리 보정','Distance'],
- ['textureProjection','텍스처 투영','Texture-Projection'],
- ['viewShape','얼굴 입체 복원','View-Shape'],
- ['photoBlend','사진 경계 보정','Photo-Blend'],
- ['neckTilt','목 기울기 보정','Neck-Tilt'],
- ['clearCornea','각막 표현 개선','Clear-Cornea'],
-];
-function portraitPanel(){
- return portraitTools.map(([id,label])=>{
-  const scope=id==='textureProjection'?'전신과 얼굴 · 다시 생성':id==='cameraDistance'?'얼굴 및 전신 · 다시 생성':id==='neckTilt'?'얼굴 단독 · 측면 사진 필요':'얼굴 단독 · 다시 생성';
-  const hint=['viewShape','photoBlend','neckTilt'].includes(id)
-   ?'<p class="sub">형상 반영률을 0%보다 높게 설정하고 다시 생성하세요.</p>':'';
-  return `<div class="labRow"><div><label for="lab-${id}">${label}</label><span>${scope}</span>${hint}</div>
-   <input id="lab-${id}" type="checkbox" role="switch"></div>`;
- }).join('');
-}
 export function labPanel(){
  return `<section id="labPrefs" hidden aria-labelledby="labChoice">
   <div class="labOverview">
@@ -222,7 +205,6 @@ export function labPanel(){
   <p id="labError" class="sub" role="status" hidden></p>
   <div id="labSections">
   ${group('head','ScanFace','얼굴과 헤어','변경한 설정은 메시를 새로 생성할 때 적용됩니다.',`
-   ${portraitPanel()}
    ${experiment('hairV10',hairV10Panel(),'2026-12-28T22:24')}
    ${experiment('hairAtelier',`<div class="labRow"><div><label for="lab-hairAtelier">헤어 편집</label><span>현재 모델 · 즉시 적용</span>
     <p class="sub" id="labAtelierHint">왼쪽 헤어 아이콘으로 포니테일 등 11가지 스타일을 편집합니다. 원본과 작업 기록은 유지됩니다. 설정을 끄면 적용한 헤어가 사라집니다.</p>
@@ -377,13 +359,6 @@ export function createLab(refresh,rigOptions={}){
  prefs.chest={...prefs.chest,axillaGuard:initial('axillaGuard',prefs.chest?.axillaGuard)};
  prefs.hairV10={...prefs.hairV10,enabled:initial('hairV10',prefs.hairV10?.enabled)};
  prefs.limbs={...prefs.limbs,enabled:initial('limbs',prefs.limbs?.enabled)};
- const portrait=Object.fromEntries(portraitTools.map(([id])=>[id,initial(id,prefs[id])]));
- const photoEnabled=id=>allowed(id)&&portrait[id]===true;
- function portraitHeaders(dual){
-  if(dual)return {};
-  return Object.fromEntries(portraitTools.filter(([id])=>id!=='cameraDistance'&&id!=='textureProjection'&&photoEnabled(id))
-   .map(([, ,header])=>['X-Studio-'+header,'1']));
- }
  const tools=Object.fromEntries(rigTools.map(([id])=>[id,prefs?.[id]===true]));
  let floatingPanels=prefs?.floatingPanels===true,exportFolder=prefs?.exportFolder===true;
  let hairAtelier=prefs?.hairAtelier===true;
@@ -481,9 +456,8 @@ export function createLab(refresh,rigOptions={}){
    const key=input.name.slice(9);
    input.checked=hairV10[key]===input.value;
   }
-  for(const [id] of portraitTools)by('lab-'+id).checked=photoEnabled(id);
-  if(by('textureOptions'))by('textureOptions').hidden=!photoEnabled('textureProjection');
-  if(by('distanceOptions'))by('distanceOptions').hidden=!photoEnabled('cameraDistance');
+  if(by('textureOptions'))by('textureOptions').hidden=!allowed('textureProjection');
+  if(by('distanceOptions'))by('distanceOptions').hidden=!allowed('cameraDistance');
   by('lab-photoDepth').checked=photoDepth;
   by('lab-bustTopo').checked=bustTopo;
   by('lab-photoFit').checked=photoFit;
@@ -492,7 +466,7 @@ export function createLab(refresh,rigOptions={}){
   by('lab-stableRigLoading').checked=stableRigLoading;
   by('launchPhotoFit').hidden=!photoFit;
   policy?.refresh();
-  const options={...tools,...portrait,hairAtelier,keepAppliedHair,bustTopo,hairV10:hairV10.enabled,photoDepth,photoFit,continuousRegionPaint,historyDelete,floatingPanels,exportFolder,stableRigLoading};
+  const options={...tools,hairAtelier,keepAppliedHair,bustTopo,hairV10:hairV10.enabled,photoDepth,photoFit,continuousRegionPaint,historyDelete,floatingPanels,exportFolder,stableRigLoading};
   by('labReset').disabled=(by('feature-refitA12F')?.checked||inLab('adaptiveRig')&&rigMode!=='gnm')?!!rigOptions.locked?.():
    !policy?.gateActive()&&!Object.entries(options).some(([id,value])=>inLab(id)&&value);
   updateGroups();
@@ -509,7 +483,7 @@ export function createLab(refresh,rigOptions={}){
   }
  }
  function persist(){
-  const next={...tools,...portrait,...flags,limbs,hairV10,hairAtelier,keepAppliedHair,autoEars,chest,humanDelight,photoDepth,historyDelete,floatingPanels,exportFolder,continuousRegionPaint,stableRigLoading};
+  const next={...savedPrefs,...tools,...flags,limbs,hairV10,hairAtelier,keepAppliedHair,autoEars,chest,humanDelight,photoDepth,historyDelete,floatingPanels,exportFolder,continuousRegionPaint,stableRigLoading};
   for(const id of Object.keys(next)){
    if(policy?.blocked(id==='chest'?'axillaGuard':id))next[id]=savedPrefs[id];
   }
@@ -555,7 +529,6 @@ export function createLab(refresh,rigOptions={}){
   by('lab-continuousRegionPaint').onchange=e=>{continuousRegionPaint=e.target.checked;persist()};
   by('lab-bustTopo').onchange=e=>{bustTopo=e.target.checked;write(topoKey,bustTopo);render()};
   bindRig();
-  for(const [id] of portraitTools)by('lab-'+id).onchange=e=>{portrait[id]=e.target.checked;persist()};
   by('lab-photoDepth').onchange=e=>{photoDepth=e.target.checked;persist()};
   by('lab-historyDelete').onchange=e=>{historyDelete=e.target.checked;persist()};
   by('lab-stableRigLoading').onchange=e=>{stableRigLoading=e.target.checked;persist()};
@@ -570,7 +543,6 @@ export function createLab(refresh,rigOptions={}){
    for(const [id] of rigTools)if(inLab(id))tools[id]=false;
    if(inLab('photoFit')){photoFit=false;write(photoFitKey,false)}
    if(inLab('bustTopo')){bustTopo=false;write(topoKey,false)}
-   for(const [id] of portraitTools)if(inLab(id))portrait[id]=false;
    if(inLab('photoDepth'))photoDepth=false;
    if(inLab('continuousRegionPaint'))continuousRegionPaint=false;
    if(inLab('stableRigLoading'))stableRigLoading=false;
@@ -666,7 +638,7 @@ export function createLab(refresh,rigOptions={}){
   if(auto===true&&photoDepth)headers['X-Studio-Photo-Depth']='1';
   return headers;
  }
- return {attach,bindWorkspace,photoEnabled,portraitHeaders,refresh(){render();refresh()},stableRigLoading:()=>stableRigLoading,continuousRegionPaint:()=>allowed('region')&&continuousRegionPaint,rigTools:()=>({...tools}),
+ return {attach,bindWorkspace,refresh(){render();refresh()},stableRigLoading:()=>stableRigLoading,continuousRegionPaint:()=>allowed('region')&&continuousRegionPaint,rigTools:()=>({...tools}),
   setRigDirect(enabled){if(!allowed('rigDirectManipulation'))return;tools.rigDirectManipulation=enabled===true;persist()},
   historyDelete:()=>historyDelete,enableHistoryDelete(){if(!allowed('historyDelete'))return;historyDelete=true;persist()},refreshRigLock(){
   const locked=!!rigOptions.locked?.();

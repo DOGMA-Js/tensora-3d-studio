@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {faceDirs} from '../static/combined.js';
 import vm from 'node:vm';
+import {defaultCameraDistance,savedCameraDistance,verticalFov} from '../static/inspector.js';
 
 // Minimal DOM doubles intentionally exercise only the controller contract,
 // without adding a browser runtime dependency to Studio's distribution.
@@ -175,8 +176,10 @@ function photoEditor(files, mode='combined') {
  const source=readFileSync(new URL('../static/app.js',import.meta.url),'utf8');
  const buttons=['combined','face'].map(mode=>({dataset:{mode}}));
  const nodes={'#textureMode':{},'#textureDistance':{},'#textureFov':{},'#headPitch':{value:4},'#headOffset':{value:-9},'#skinCheck':{checked:false},'#autoCheck':{},'.fields':{}};
+ nodes['#distanceInput']={value:defaultCameraDistance(mode==='combined'),
+  get valueAsNumber(){return Number(this.value)}};
  const ctx=vm.createContext({
-  files,mode,faceDirs,parkedBody:null,busy:'',demo:false,accept:true,
+  files,mode,faceDirs,defaultCameraDistance,parkedBody:null,busy:'',demo:false,accept:true,
   $:id=>nodes[id],all:()=>buttons,safe:fn=>fn,enter(){},dirty(){},
   restoreShape(m){ctx.mode=m},confirmUnsavedEdit:async()=>ctx.accept
  });
@@ -185,6 +188,31 @@ function photoEditor(files, mode='combined') {
  vm.runInContext(source.slice(source.indexOf("all('[data-mode]').forEach(b=>b.onclick"),source.indexOf('function validate(f)')),ctx);
  return {ctx,go:m=>buttons.find(b=>b.dataset.mode===m).onclick(),nodes};
 }
+test('the portrait default uses 220 cm while explicit distances can be restored',async()=>{
+ const {go,nodes}=photoEditor([]);
+ assert.equal(nodes['#distanceInput'].value,200);
+ await go('face');
+ assert.equal(nodes['#distanceInput'].value,220);
+ nodes['#distanceInput'].value=155.1;
+ await go('combined');
+ assert.equal(nodes['#distanceInput'].value,155.1);
+ assert.equal(savedCameraDistance({distance:200},false),220);
+ assert.equal(savedCameraDistance({distance:155,portraitLab:{cameraDistance:true}},false),155);
+});
+
+test('portrait reuses lens values and never inherits body removal',async()=>{
+ const {ctx,go,nodes}=photoEditor([]);
+ ctx.restoreProjection({textureMode:'project',textureDistance:220,textureFov:10});
+ await go('face');
+ assert.equal(nodes['#textureMode'].value,'project');
+ assert.equal(nodes['#textureDistance'].value,220);
+ assert.equal(nodes['#textureFov'].value,10);
+ await go('combined');
+ ctx.restoreProjection({textureMode:'remove'});
+ await go('face');
+ assert.equal(nodes['#textureMode'].value,'auto');
+});
+
 test('switching modes projects only head slots and preserves the original upload references',async()=>{
  const originals=Array.from({length:12},(_,i)=>({_reuse:{job:'history',slot:i}}));
  const {ctx,go,nodes}=photoEditor(originals);
@@ -272,4 +300,13 @@ test('photo fit and manual edits share a bounded undo stack with one entry per p
  }
  boxes.restore(boxes.undo,boxes.redo);write(22);
  assert.equal(boxes.redo.length,0);
+});
+
+test('projection converts horizontal to vertical angles using the photo aspect ratio',()=>{
+ for(const angle of [4,7.83,53.13,100]){
+  assert.ok(Math.abs(verticalFov(angle,1254,1254)-angle)<1e-10);
+  const portrait=verticalFov(angle,750,1000);
+  assert.ok(portrait>angle);
+  assert.ok(Math.abs(verticalFov(portrait,1000,750)-angle)<1e-10);
+ }
 });

@@ -29,12 +29,12 @@ CATALOG = {
     'hairAtelier': spec('헤어 편집', 'hair general', 'head', '5.2'),
     'hairOptics': spec('모발 다발과 잔머리 표현', 'hair', 'head', '', 'hairAtelier', native=True),
     'keepAppliedHair': spec('적용한 헤어 유지', 'hair general', 'head', '', 'hairAtelier'),
-    'cameraDistance': spec('촬영 거리 보정', 'generation general', 'head'),
-    'textureProjection': spec('텍스처 투영', 'generation general', 'head'),
-    'viewShape': spec('얼굴 입체 복원', 'generation general', 'head'),
-    'photoBlend': spec('사진 경계 보정', 'generation general', 'head'),
-    'neckTilt': spec('목 기울기 보정', 'generation general', 'head'),
-    'clearCornea': spec('각막 표현 개선', 'generation general', 'head'),
+    'cameraDistance': spec('촬영 거리 보정', 'generation general', 'head', native=True),
+    'textureProjection': spec('텍스처 투영', 'generation general', 'head', native=True),
+    'viewShape': spec('얼굴 입체 복원', 'generation general', 'head', native=True),
+    'photoBlend': spec('사진 경계 보정', 'generation general', 'head', native=True),
+    'neckTilt': spec('목 기울기 보정', 'generation general', 'head', native=True),
+    'clearCornea': spec('각막 표현 개선', 'generation general', 'head', native=True),
     'photoDepth': spec('다중 시점 깊이 추정', 'generation general', 'body'),
     'refitA12F': spec('체형별 리그 자동 맞춤', 'rig', 'body', '', 'adaptiveRig', native=True),
     'nativeA12F': spec('기준 체형 비교', 'rig', 'body', '', 'adaptiveRig', native=True),
@@ -146,7 +146,13 @@ class Registry:
         # Extend the current and rollback layouts without changing saved settings.
         def upgrade(rows):
             if type(rows) is list and all(type(r) is dict for r in rows):
-                for key in ('hairOptics','nativeA12F','refitA12F','cameraDistance','textureProjection','viewShape','photoBlend','neckTilt','clearCornea'):
+                # These controls now belong to generation itself. The retired
+                # switches stay registered for recognizing older requests.
+                portrait = {r['id']: r for r in self.base if r['id'] in
+                            ('cameraDistance', 'textureProjection', 'viewShape', 'photoBlend', 'neckTilt', 'clearCornea')}
+                rows = [dict(portrait.get(r['id'], r)) if isinstance(r.get('id'), str) else r for r in rows]
+                rows.extend(dict(r) for key, r in portrait.items() if not any(row.get('id') == key for row in rows))
+                for key in ('hairOptics','nativeA12F','refitA12F'):
                     if any(r.get('id')==key for r in rows):
                         continue
                     spec=CATALOG[key]

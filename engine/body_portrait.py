@@ -12,7 +12,7 @@ from body_views import ramp
 def progress(p,label):
     print("PROGRESS",p,label,file=sys.__stdout__,flush=True)
 
-def _lens(fit, distance_cm):
+def _lens(fit, distance_cm, *, fit_fov=None):
     """Check the initial pinhole fit before reusing it for the native head solve."""
     try:
         meta = json.loads((fit/'fit.json').read_text('utf8'))
@@ -22,19 +22,20 @@ def _lens(fit, distance_cm):
         return None
     meters, angle = meta.get('distance_m'), meta.get('fov_degrees')
     if (type(meters) not in (float, int) or meters != distance_cm/100 or
-            type(angle) not in (float, int) or not 1 < angle < 120):
+            type(angle) not in (float, int) or not 1 < angle < 120 or
+            (fit_fov is not None and angle != fit_fov)):
         return None
-    return distance_cm*10., float(angle)
+    return round(distance_cm*10., 0), float(angle)
 
 
 def _texture_optics(options):
     if 'textureDistance' not in options or 'textureFov' not in options:
         return None
     distance, fov = options['textureDistance'], options['textureFov']
-    if (type(distance) not in (int, float) or not 40 <= distance <= 500 or
+    if (not face.valid_distance_cm(distance, (40, 500)) or
             type(fov) not in (int, float) or not 4 <= fov <= 100):
         raise face.InputError('텍스처 투영 거리는 40~500cm, 가로 화각은 4~100도로 설정해 주세요.')
-    return distance * 10., float(fov)
+    return round(distance*10., 0), float(fov)
 
 
 def _texture_camera(xyz, aligned, skin, width, optics, camera):
@@ -76,19 +77,20 @@ def portrait(job):
         raise face.InputError('촬영 거리 보정 설정을 확인해 주세요.')
     measured=lab.get('cameraDistance') is True
     distance=opts.get('distance',None if measured else face.CAMERA_CM)
-    if type(distance) is not int or not CAMERA_RANGE[0]<=distance<=CAMERA_RANGE[1]:
+    fit_optics = face.fit_fov_options(opts)
+    if not face.valid_distance_cm(distance, CAMERA_RANGE):
         raise face.InputError('촬영 거리는 20~1000cm 사이로 설정해 주세요.')
     fit=folder/'fit'
     face.progress=lambda p,label:progress(3+int(.40*p),label)
     def cached():
-        if not face.cache_valid(folder, fit, distance, measured=measured):
+        if not face.cache_valid(folder, fit, distance, measured=measured, **fit_optics):
             return None
-        return _lens(fit, distance) if measured else ()
+        return _lens(fit, distance, **fit_optics) if measured else ()
 
     lens = cached()
     if lens is None:
         with Image.open(folder/'front.png') as photo:
-            face.fit_portrait(folder,photo.convert('RGB'),fit,distance,measured=measured)
+            face.fit_portrait(folder,photo.convert('RGB'),fit,distance,measured=measured,**fit_optics)
         lens = cached()
     if lens is None:
         raise face.InputError("얼굴 기준점 저장 결과와 촬영 거리를 확인해 주세요.")
@@ -448,12 +450,14 @@ class Portrait:
         from face_detail import _front_mask
 
         projected = copy(self)
-        projected.cameras = []
+        projected.cameras = list(self.cameras)
         projected.photo_cameras = dict(getattr(self, 'photo_cameras', {}))
         template, groups, tri, _ = self.surface
         skin = groups['skin_exterior'] & ~groups['ears'] & (template[:, 1] > .18)
         xyz = self.active_vertices.astype(float) * 1000.
-        for slot, (img, aligned, confidence) in zip(self.slots, self.cameras):
+        for slot in self.slots:
+            # Missing portrait views keep their fixed, zero-weight camera slots.
+            img, aligned, confidence = self.cameras[slot // 2]
             camera = projected.photo_cameras.get(slot)
             sample_xyz = photo_vertices(self, xyz, slot)
             lens = _texture_camera(sample_xyz, aligned, skin, img.shape[1], self.texture_optics, camera)
@@ -469,7 +473,7 @@ class Portrait:
                     projected.surface = template, groups, tri, margin * 627 / len(self.front)
                 else:
                     projected.rear_margin = margin / lens.scale
-            projected.cameras.append((img, points, confidence))
+            projected.cameras[slot // 2] = (img, points, confidence)
         return projected
 
     def head_sources(self,ids,head):

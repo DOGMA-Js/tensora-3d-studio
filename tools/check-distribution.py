@@ -17,7 +17,7 @@ PINNED = {
     "static/atelier/editor.js": "290185e6864cde41d2faef39322e1bf27e4198d47a52cb008fa0c3684b96de35",
     "presets/demo-motion.json": "0d01b7168b5fa3975554f66381cc050add1b5721d6d303fdabd43f4101d77fc8",
     "presets/expressions.json": "59cc0bcec3acb5ad4046e5eabb591a4a7c46730f30c618bb872144122512753f",
-    "engine/fit_one.py": "2edb8fffaebc70d3883febd2ac60beee3acebe2d970e71ac0e484d4bbbabe5f9",
+    "engine/fit_one.py": "90ec0158455731bf2f36fd09ed1f30998ee19a44fb2409954ca74a5d1b8efb78",
     "mcp/server.mjs": "77be951010f5728126590b34319d9ce5aef7052dcde4af03bf5f26db6a7c98f7",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
     "static/viewport/index.js": "c0cd2134cafbaac03795bb8897416b4f1ae1c0c19f768b66b4362d5bff1756b1",
@@ -103,6 +103,7 @@ REQUIRED = set("""
 """.split()).union(PINNED).union(BINARIES)
 for folder, names in {
     "docs": "body-motion.md mesh-editing.md head-prompt.ko.md photo-guide.ko.md photo-guide.md requirements.ko.md requirements.md",
+    "engine/native_head": """alar_fit.py combined.py ear_detail.py ear_fit.py expression_fit.py face_detail.py face_texture.py face_views.py front_color.py jaw_fit.py neck_pose.py nostril_texture.py photo_camera.py photo_contours.py portrait.py portrait_surface.py rear_profile.py side_tracks.py t_face.py""",
     "engine": """adaptive_rig.py body.py body_auto.py body_silhouettes.py body_views.py chest.py combined.py glute.py
         arm_curve.py body_camera.py body_guard.py body_pose_guard.py body_projection.py chest_profile.py
         shoulder_profile.py upper_atlas.py upper_contours.py waistband.py

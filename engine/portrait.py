@@ -2,7 +2,6 @@
 from pathlib import Path
 import json
 import sys
-from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -16,48 +15,69 @@ from face_texture import HEAD, packed_glb
 from portrait_surface import bake_ears
 
 
+def _merge_identity(native, proposed, template, groups, faces, strength):
+    """Keep the native scalp, ear attachments, jaw and neck exactly fixed."""
+    from body_views import ramp
+    from skull_guard import check_band
+    from identity import _protect
+    x, y, z = template.T
+    mask = (ramp(y, .204, .233) * ramp(y, .335, .301) *
+            ramp(abs(x), .062, .040) * ramp(z, .043, .078))
+    # Keep both sides of thin contact surfaces together. Interpolating the
+    # inner eye, teeth and mouth independently creates new intersections.
+    from scipy.spatial import cKDTree
+    contact = (~groups['skin_exterior'] | groups['upper_lip'] |
+               groups['lower_lip'] | groups['ears'])
+    clearance = cKDTree(native[contact]).query(native)[0]
+    mask *= ramp(clearance, .004, .016)
+    mask[contact] = 0.
+    delta = (proposed-template)*strength - (native-template)
+    # Limit disagreement between the two neutral fits. Both are absolute
+    # estimates of the same identity, not two additive displacements.
+    length = np.linalg.norm(delta, axis=1)
+    gain = mask * np.minimum(.35, .002*strength/np.maximum(length, 1.e-10))
+    fixed = gain == 0.
+    def pin(points):
+        points[fixed] = native[fixed]
+    patch = (~fixed[faces]).any(1)
+    for fraction in (1., .5, .25, .125):
+        trial = native + delta * (fraction*gain[:, None])
+        try:
+            count, minimum = _protect(template, trial, faces, enforce=pin)
+        except ValueError:
+            continue
+        shift = np.linalg.norm(trial-native, axis=1)
+        if (np.isfinite(trial).all() and shift.max() <= .002*strength+1.e-8
+                and not shift[fixed].any()):
+            guard = check_band(native*1000., trial*1000., faces, patch)
+            if guard is None:
+                continue
+            return trial, dict(applied=True, fraction=fraction, maxMm=float(shift.max()*1000), surfaceGuard=guard,
+                               protectedTriangles=count, minProjectedAreaRatio=minimum)
+    return native, dict(applied=False, reason='surface-guard')
+
+
 def fit_shape(head):
-    if head.multi_shape:
-        # The identity comes from GNM Head itself, so no body mesh is involved. The
-        # influence setting blends it with the mean head.
-        template, groups, tri, _ = head.surface
-        result = template.astype(float)
-        report = dict(percent=head.percent, earDetail=head.detail)
-        if head.percent or head.detail:
-            from profile_symmetry import frame, refine_ears, select_side
-            side, report['profile'] = select_side(head, result * 1000.) if not head.views else (
-                head.selection['selected'], head.selection)
-            if head.percent:
-                solved, report['face'] = head.neutral()
-                result += (solved - result) * (head.percent / 100.)
-                report['face'].update(percent=head.percent, detection=head.detections)
-            normal, origin = frame(result * 1000., template * 1000., groups, head.mirror)
-            report['profile'].update(planeNormal=normal.tolist(), offsetMm=float(origin))
-            if head.detail:
-                head.mapping = np.arange(len(template))
-                refine_ears(head, SimpleNamespace(tri=tri), result, side, normal, head.mirror, report)
-    else:
-        # Body and Head have different identity coefficients. Only transfer the
-        # measured offsets at corresponding vertices, never a vector of coefficients.
+    from body_portrait_surface import apply_shape_native
+    template, groups, faces, _ = head.surface
+    if not head.percent:
+        # No identity transfer at zero. Preserve optional ear-only editing.
+        if not head.detail:
+            return template.copy(), dict(percent=0, earDetail=False)
+        from identity import _protect
         neutral = body.Body()
         t_pose = neutral.vertices(np.zeros_like(neutral.prior))
         solved, report = head.shape(neutral, t_pose)
-        template, groups, tri, _ = head.surface
         base = template.astype(float)
         result = base + (solved[head.mapping] - t_pose[head.mapping]).astype(float)
-        if head.percent and 'neckTilt' in head.lab:
-            model, _, views = head.solution
-            side = head.selection['selected']
-            angle = views[side].pose[6] * head.percent / 100. if side else 0.
-            result = model.nod(result * 1000., angle) / 1000.
-            report['neckNodDeg'] = round(float(np.degrees(angle)), 2)
-    # Protect native head triangles on either path, including the lip seam.
-    if head.percent or head.detail:
-        from identity import _protect
-        fixed, minimum = _protect(template.astype(float), result, tri)
+        fixed, minimum = _protect(base, result, faces)
         report['nativeGuard'] = dict(protectedTriangles=fixed, minProjectedAreaRatio=minimum)
-    if not np.isfinite(result).all():
-        raise face.InputError('얼굴 정점 위치를 확인할 수 없습니다.')
+        return result.astype('f'), report
+    result, report = apply_shape_native(head, head.vertices)
+    if head.multi_shape:
+        result, report['profileIdentity'] = _merge_identity(
+            result, head.neutral(), template.astype(float), groups, faces, head.percent/100.)
+        report['profileIdentity']['selected'] = head.selection['selected']
     return result.astype('f'), report
 
 
@@ -133,16 +153,53 @@ def run(job):
             raise face.InputError('입력 사진 경로를 확인해 주세요.')
     head = portrait(job, standalone=True)
     template, groups, faces, _ = head.surface
-    progress(52, 'T자 기준 두상에 정면과 측면 형상 맞추기')
+    progress(52, '두상에 얼굴 사진 맞추기')
     vertices, shape = fit_shape(head)
     with np.load(HEAD, allow_pickle=False) as ref:
         uv, quads = ref['triangle_uvs'].copy(), ref['quads']
     skin, eyes, cornea = [groups[k][faces].all(1) for k in ('skin', 'eye_interiors', 'eye_exteriors')]
+    automatic = (job / 'auto.json').is_file()
+    if automatic:
+        from face_auto import correct, unchanged
+        progress(68, '목과 턱, 귀의 접힘 검사')
+        uncorrected = vertices.copy()
+        try:
+            updated, report = correct(job, vertices, faces, quads, groups, template)
+            if report['applied']:
+                vertices = updated
+        except (ValueError, ArithmeticError, IndexError, np.linalg.LinAlgError) as exc:
+            print('접힘 검사 보류', type(exc).__name__, file=sys.stderr)
+            report = unchanged('안전 검사를 통과하지 못해 기존 형상을 유지했습니다.')
+        write_info(job, 'auto-report.json', report)
+    if head.percent:
+        from body_portrait import Portrait as NativePortrait
+        from neck_pose import correct_neck
+        # One guarded posture pass, never stack the profile's raw nod on it.
+        vertices, shape['neckPose'] = correct_neck(head, vertices, rim_only='neckTilt' not in head.lab)
+        tracking = shape['face']['tracking']
+        ids = tracking['vertexIds']
+        tracking['movedMm'] = (1000.*np.linalg.norm(vertices[ids]-head.vertices[ids], axis=1)).round(5).tolist()
+        NativePortrait.align_cameras(head, vertices)
+        if head.detail:
+            from portrait_surface import profile_border
+            head.ear_border = profile_border(head)
     progress(73, '얼굴과 목의 텍스처 합성')
-    if json.loads((job/'portrait.json').read_text('utf8')).get('deferEars') is True:
+    options = json.loads((job/'portrait.json').read_text('utf8'))
+    from body_portrait import Portrait as TexturePortrait, _texture_optics
+    optics = _texture_optics(options)
+    if optics is not None:
+        head.texture_optics = optics
+        head.active_vertices = vertices
+        head = TexturePortrait._texture_portrait(head)
+        if head.detail:
+            from portrait_surface import profile_border
+            head.ear_border = profile_border(head)
+    if options.get('deferEars') is True:
         from ear_projection import identify
         identify(head,job,'face',vertices,faces,groups)
     image, info = texture(head, uv, skin)
+    if optics is not None:
+        info['textureProjection'] = dict(distanceCm=optics[0]/10., horizontalFovDeg=optics[1])
     if getattr(head,'pending_ears',None):
         info['pendingEars']=head.pending_ears
     projection = inner_projection(head, np.unique(faces[~skin]))
@@ -152,21 +209,8 @@ def run(job):
         return packed_glb(v, faces, uv, groups, body.normals(v, faces), skin, eyes, cornea,
                           image, projection=projection, clear_cornea='clearCornea' in head.lab)
 
-    automatic = (job / 'auto.json').is_file()
     if automatic:
-        from face_auto import correct, unchanged
-        progress(89, '목과 턱, 귀의 접힘 검사')
-        (job / 'base.glb').write_bytes(pack(vertices))
-        try:
-            # No legacy settings.json. Only geometry repair may run after the
-            # one-profile solve. Never re-fit against two competing side views.
-            updated, report = correct(job, vertices, faces, quads, groups, template)
-            if report['applied']:
-                vertices = updated
-        except (ValueError, ArithmeticError, IndexError, np.linalg.LinAlgError) as exc:
-            print('접힘 검사 보류', type(exc).__name__, file=sys.stderr)
-            report = unchanged('안전 검사를 통과하지 못해 기존 형상을 유지했습니다.')
-        write_info(job, 'auto-report.json', report)
+        (job / 'base.glb').write_bytes(pack(uncorrected))
     elif head.percent or head.detail:
         (job / 'base.glb').write_bytes(pack(template))
 

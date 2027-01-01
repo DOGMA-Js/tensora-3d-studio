@@ -8,7 +8,14 @@ function describe(r){
  return [R(r.combined?'combined':r.mode),R('count',r.combined?12:1+(r.views?.length||Number(!!r.side))),R(r.auto?'auto':'base'),new Date(r.created*1000).toLocaleString(lang(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})].join(' · ')
 }
 
-export function installReview({req,modal,closeModal,toast,createViewport,current,reviewTarget,epoch,busy,showRevision,photoEnabled}){
+export const defaultCameraDistance=combined=>combined?200:220;
+export const savedCameraDistance=(record,combined)=>record?.portraitLab?.cameraDistance===true
+ ?record.distance??defaultCameraDistance(combined):defaultCameraDistance(combined);
+
+export function verticalFov(horizontal,width,height){
+ return 360/Math.PI*Math.atan(Math.tan(horizontal*Math.PI/360)*height/width);
+}
+export function installReview({req,modal,closeModal,toast,createViewport,current,reviewTarget,epoch,busy,showRevision,textureEnabled}){
  const auto=$('#autoCheck'),launch=$('#reviewOpen'),alert=$('#reviewAlert'),info=$('#autoInfo');
  const identity=$('#identityRange'),ear=$('#earCheck'),profile=$('#profileSide'),distance=$('#distanceInput');
  const pitch=$('#headPitch'),offset=$('#headOffset');
@@ -26,6 +33,21 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    const msg=window.GNM_LANG.t(e.message);if(target)target.textContent=msg;else toast(msg);
  };
  const bind=(sel,fn)=>{const el=$(sel);if(el)el.onclick=async()=>{try{await fn(el)}catch(e){fail(e)}}};
+ const fitMode=$('#fitMode'),fit=$('#fitFov'),range=$('#fitRange');
+ const texture=$('#textureFov'),horizontal=$('#textureFovValue'),vertical=$('#textureVertical');
+ function showAngles(){
+   let count=0;
+   const dual=!$('#combined').hidden;
+   for(const [index,slot] of [2,4,6].entries()){
+     const image=$((dual?'#combined':'#faceSlots')+' [data-cslot="'+(dual?9+index:slot)+'"] img');
+     const output=$('#angle'+slot);
+     const angle=image?.naturalWidth&&image.naturalHeight?verticalFov(texture.valueAsNumber,image.naturalWidth,image.naturalHeight):null;
+     output.textContent=angle==null?'—':Number(angle.toFixed(2))+'°';
+     if(angle!=null)count++;
+   }
+   $('#sideAngles').hidden=!count;
+ }
+ for(const id of ['faceSlots','combined'])$('#'+id).addEventListener('load',showAngles,true);
  function update(){
    const r=current();
    const bodyResult=ready(r)&&r.combined;
@@ -33,11 +55,15 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    headValue(offset,' mm','뒤로','앞으로');
    $('#headReset').disabled=busy()||$('#headOptions').hidden||(!pitch.valueAsNumber&&!offset.valueAsNumber);
    const project=$('#textureMode'),cm=$('#textureDistance'),fov=$('#textureFov');
-   const action=photoEnabled?.('textureProjection')?project.value:'auto';
+   const action=textureEnabled()?project.value:'auto';
    $('#textureLens').hidden=action!=='project';
-   $('#textureDistanceValue').textContent=cm.value+' cm';
-   $('#textureFovValue').textContent=fov.value+'°';
-   const projectionChanged=bodyResult&&((r.textureMode??'auto')!==action||
+   const cmBox=$('#textureDistanceValue');
+   if(document.activeElement!==cmBox&&cmBox.valueAsNumber!==cm.valueAsNumber)cmBox.value=cm.value;
+   for(const box of [horizontal,vertical]){
+     if(document.activeElement!==box&&box.valueAsNumber!==fov.valueAsNumber)box.value=fov.value;
+   }
+   showAngles();
+   const projectionChanged=ready(r)&&(r.combined||r.portrait)&&((r.textureMode??'auto')!==action||
       (action==='project'&&(r.textureDistance!==cm.valueAsNumber||r.textureFov!==fov.valueAsNumber)));
    const headChanged=bodyResult&&((r.headPitch??0)!==pitch.valueAsNumber||(r.headOffset??0)!==offset.valueAsNumber);
    const percent=identity.value+'%';
@@ -63,17 +89,44 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
      }
    }
    result.textContent=skipNotes.length?baseProfile+' ('+skipNotes.join(' · ')+')':baseProfile;
-   const distanceEnabled=!$('#distanceOptions').hidden;
-   const distanceChanged=Boolean(r?.portraitLab?.cameraDistance)!==distanceEnabled||
-      (distanceEnabled&&(r?.distance??200)!==distance.valueAsNumber);
-   const labChanged=r?.portrait&&['viewShape','photoBlend','neckTilt','clearCornea'].some(
-     id=>Boolean(r.portraitLab?.[id])!==Boolean(photoEnabled?.(id)));
+   const distanceChanged=!$('#distanceOptions').hidden&&
+      savedCameraDistance(r,r?.combined)!==distance.valueAsNumber;
    const shapeChanged=hasShape&&((r.identity??0)!==identity.valueAsNumber||Boolean(r.earDetail)!==ear.checked||
-      legacy||(r.profileSide??'auto')!==profile.value||distanceChanged||labChanged);
+      legacy||(r.profileSide??'auto')!==profile.value||distanceChanged||
+      (r.fitFov??null)!==(fitMode.value==='manual'?fit.valueAsNumber:null));
    auto.disabled=busy();info.firstChild.nodeValue=R(r?.autoReport?'result':'criteria');
    info.classList.toggle('hasMetrics',!!r?.autoReport);
    $('#create span').textContent=ready(r)&&((r.auto!==undefined&&Boolean(r.auto)!==auto.checked)||
       (r.mode==='body'&&Boolean(r.skinFill)!==$('#skinCheck').checked)||shapeChanged||headChanged||projectionChanged)?R('redo'):!$('#combined').hidden?R('both'):!$('#faceLegacy').hidden?R('four'):R('build');
+ }
+ const cmBox=$('#textureDistanceValue');
+ for(const input of [distance,cmBox,horizontal,vertical,fit]){
+   for(const direction of ['Up','Down']){
+     const button=$('#'+input.id+direction);
+     button.onclick=()=>{
+       if(input.disabled||busy())return;
+       const before=input.value;
+       if(direction==='Up')input.stepUp();else input.stepDown();
+       if(before===input.value)return;
+       input.dispatchEvent(new Event('input',{bubbles:true}));
+       input.dispatchEvent(new Event('change',{bubbles:true}));
+     };
+   }
+ }
+ cmBox.oninput=cmBox.onchange=()=>{
+   if(!cmBox.validity.valid)return;
+   $('#textureDistance').value=cmBox.value;
+   update();
+ };
+ fitMode.onchange=update;
+ range.oninput=range.onchange=()=>{fitMode.value='manual';fit.value=range.value;update()};
+ fit.oninput=fit.onchange=()=>{fitMode.value='manual';if(fit.validity.valid)range.value=fit.value;update()};
+ for(const box of [horizontal,vertical]){
+   box.oninput=box.onchange=()=>{
+     if(!box.validity.valid)return;
+     texture.value=box.value;
+     update();
+   };
  }
  auto.onchange=update;
  $('#skinCheck').onchange=update;

@@ -33,7 +33,7 @@ class CombinedCameraTest(unittest.TestCase):
 
         start(patch.object(sys, 'path', [ENGINE, *sys.path]))
         start(patch.object(body_portrait.face, 'progress'))
-        start(patch.object(body_portrait.face, 'cache_valid', return_value=True))
+        self.cache = start(patch.object(body_portrait.face, 'cache_valid', return_value=True))
         self.refit = start(patch.object(body_portrait.face, 'fit_portrait'))
         start(patch.object(body_portrait, 'Portrait', side_effect=lambda *a, **kw: SimpleNamespace()))
 
@@ -43,7 +43,7 @@ class CombinedCameraTest(unittest.TestCase):
         return body_portrait.portrait(self.job)
 
     def test_mode_is_explicit_and_does_not_leak_between_jobs(self):
-        for cm in (20, 155, 200, 1000):
+        for cm in (20, 155, 200, 220.1, 1000):
             options = dict(portraitLab=dict(cameraDistance=True), distance=cm)
             cache = dict(distance_m=cm/100, fov_degrees=9.)
             for enabled in (False, True, False):
@@ -51,11 +51,49 @@ class CombinedCameraTest(unittest.TestCase):
                 self.assertEqual(getattr(head, 'camera_distance_mm', None), cm*10 if enabled else None)
         self.refit.assert_not_called()
 
+    def test_manual_initial_fov_coexists_with_measured_distance(self):
+        options = dict(portraitLab=dict(cameraDistance=True), distance=155)
+        head = self.load(dict(options, fitFov=53.13), dict(distance_m=1.55, fov_degrees=53.13))
+        self.assertEqual((head.camera_distance_mm, head.initial_fov_deg), (1550., 53.13))
+        self.assertEqual(self.cache.call_args.kwargs, dict(measured=True, fit_fov=53.13))
+
+        head = self.load(options, dict(distance_m=1.55, fov_degrees=11.09))
+        self.assertEqual(head.initial_fov_deg, 11.09)
+        self.assertEqual(self.cache.call_args.kwargs, dict(measured=True))
+        self.refit.assert_not_called()
+
+    def test_manual_initial_fov_validates_input_and_measured_artifact(self):
+        for angle in (None, True, '53', 3.99, 100.01, 53.123, float('nan')):
+            with self.subTest(angle=angle), self.assertRaises(body_portrait.face.InputError):
+                self.load(dict(fitFov=angle), {})
+        self.refit.assert_not_called()
+
+        options = dict(fitFov=53., portraitLab=dict(cameraDistance=True), distance=155)
+        with self.assertRaises(body_portrait.face.InputError):
+            self.load(options, dict(distance_m=1.55, fov_degrees=11.09))
+        self.refit.assert_called_once()
+        self.assertEqual(self.refit.call_args.kwargs, dict(measured=True, fit_fov=53.))
+
     def test_malformed_distance_is_not_a_measurement(self):
         for options in ({'portraitLab': {'cameraDistance': True}}, {'portraitLab': []},
                         {'portraitLab': {'cameraDistance': 1}}, [], None):
             with self.assertRaises(body_portrait.face.InputError):
                 self.load(options, {})
+        self.refit.assert_not_called()
+
+    def test_distances_accept_millimetres_and_reject_excess_precision(self):
+        for distance in (155, 220.1):
+            with self.subTest(distance=distance):
+                options = dict(portraitLab=dict(cameraDistance=True), distance=distance,
+                               textureDistance=distance, textureFov=53.13)
+                head = self.load(options, dict(distance_m=distance/100, fov_degrees=53.13))
+                self.assertEqual(head.camera_distance_mm, round(distance*10))
+                self.assertEqual(head.texture_optics, (round(distance*10), 53.13))
+
+        for key in ('distance', 'textureDistance'):
+            for value in (True, '220.1', 220.11, float('inf')):
+                with self.subTest(key=key, value=value), self.assertRaises(body_portrait.face.InputError):
+                    self.load(dict({key: value}, textureFov=53.13), {})
         self.refit.assert_not_called()
 
     def test_bad_fit_metadata_rebuilds_once_and_fails_closed(self):
@@ -124,3 +162,21 @@ class CombinedCameraTest(unittest.TestCase):
                 self.assertEqual(result['cameraAdjusted'], accepted)
                 if not accepted:
                     self.assertEqual(result['shiftMm'],raw['shiftMm'])
+
+
+class FitFovCacheTest(unittest.TestCase):
+    def test_default_and_manual_fov_do_not_share_artifacts(self):
+        face = body_portrait.face
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp).resolve()
+            (job/'front.png').write_bytes(b'input')
+            scratch = job/'scratch'
+            scratch.mkdir()
+            fit = job/'fit'
+            for options in ({}, dict(fit_fov=53.13), {}):
+                for name in face.CACHE_FILES:
+                    (scratch/name).write_bytes(name.encode('ascii'))
+                face.save_fit(job, scratch, fit, 155, **options)
+                self.assertTrue(face.cache_valid(job, fit, 155, **options))
+                self.assertFalse(face.cache_valid(job, fit, 155, fit_fov=53.14))
+                self.assertFalse(face.cache_valid(job, fit, 155, **({} if options else dict(fit_fov=53.13))))

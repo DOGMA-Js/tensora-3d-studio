@@ -496,7 +496,7 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Atlas-Prefit','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Distance','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Studio-Texture-Projection','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse',*PHOTO_LAB_HEADERS)):
+                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Atlas-Prefit','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Distance','X-Studio-Fit-Fov','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Studio-Texture-Projection','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse',*PHOTO_LAB_HEADERS)):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -581,13 +581,11 @@ class Handler(BaseHTTPRequestHandler):
                 if (not re.fullmatch(r'0|[1-9][0-9]?|100',identity) or ears not in ('0','1')
                         or (not (combined or portrait) and ('X-Studio-Identity' in self.headers or 'X-Studio-Ears' in self.headers))):
                     return self.error(400,'얼굴 형상 반영률과 귀 설정을 확인해 주세요.')
-                distance=self.headers.get('X-Studio-Distance')
-                if distance is not None:
-                    if not (combined or portrait) or not re.fullmatch(r'[1-9][0-9]{1,3}',distance):
-                        return self.error(400,'촬영 거리는 20~1000cm 사이로 설정해 주세요.')
-                    distance=int(distance)
-                    if not pipe.CAMERA_RANGE[0]<=distance<=pipe.CAMERA_RANGE[1]:
-                        return self.error(400,'촬영 거리는 20~1000cm 사이로 설정해 주세요.')
+                try:
+                    distance=pipe.parse_camera_distance(mode,self.headers.get('X-Studio-Distance'))
+                    fit_fov=pipe.parse_fit_fov(mode,self.headers.get('X-Studio-Fit-Fov'))
+                except pipe.InputError as e:
+                    return self.error(400,str(e))
                 photo_lab={}
                 for header,key in PHOTO_LAB_HEADERS.items():
                     if header not in self.headers:continue
@@ -669,7 +667,7 @@ class Handler(BaseHTTPRequestHandler):
                                                         head_pitch=head_pitch,head_offset=head_offset,texture_projection=projection,defer_ears=hold=='1',auto_ears=hold=='auto',
                                                         hair_v10=hair_v10=='1',hair_style=hair_style,hair_parting=hair_parting,hair_color=hair_color,
                                                         hair_quality=hair_quality,hair_build=s.build if hair_v10=='1' else None,
-                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,distance=distance,
+                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,distance=distance,fit_fov=fit_fov,
                                                         hand_texture=hand,foot_texture=foot,limb_shape=sculpt=='1',
                                                         limb_build=s.build if preset_id else None,
                                                         axilla_guard=guard=='1',
@@ -679,7 +677,7 @@ class Handler(BaseHTTPRequestHandler):
                                                         photo_depth=depth=='1',depth_build=s.build if depth=='1' else None,
                                                         reuse_job=source_job,reuse_slots=reuse_map or None,
                                                         **photo_lab))
-                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,distance=distance,photo_preset=int(preset),skin_gradient=int(gradient),
+                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,distance=distance,fit_fov=fit_fov,photo_preset=int(preset),skin_gradient=int(gradient),
                                                     reuse_job=source_job,reuse_slots=reuse_map or None,
                                                     **photo_lab))
                 finally:s.slots.release()

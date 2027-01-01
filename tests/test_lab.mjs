@@ -121,10 +121,10 @@ test('Lab groups keep every experiment reachable once, with ordered dates and fu
  const groups=[...html.matchAll(/<details class="labGroup" id="labGroup-(\w+)">/g)];
  assert.deepEqual(groups.map(m=>m[1]),['head','body','mesh','sculpt','history','workspace']);
  const ids=[...html.matchAll(/<input\b(?=[^>]*role="switch")[^>]*\bid="lab-([a-zA-Z0-9]+)"/g)].map(m=>m[1]);
- assert.deepEqual(ids,['cameraDistance','textureProjection','viewShape','photoBlend','neckTilt','clearCornea','hairV10','hairAtelier','keepAppliedHair','photoDepth','adaptiveRig','rigDirectManipulation','rigLinkedMotion','rigPointEditor','rigExtendedPicking','bustTopo','photoFit','continuousRegionPaint','historyDelete','stableRigLoading','floatingPanels','exportFolder']);
+ assert.deepEqual(ids,['hairV10','hairAtelier','keepAppliedHair','photoDepth','adaptiveRig','rigDirectManipulation','rigLinkedMotion','rigPointEditor','rigExtendedPicking','bustTopo','photoFit','continuousRegionPaint','historyDelete','stableRigLoading','floatingPanels','exportFolder']);
  assert.equal(new Set(ids).size,ids.length);
  const cards=[...html.matchAll(/data-experiment="(\w+)"/g)].map(m=>m[1]);
- assert.deepEqual(cards,ids.filter(id=>!['cameraDistance','textureProjection','viewShape','photoBlend','neckTilt','clearCornea','keepAppliedHair','rigDirectManipulation','rigLinkedMotion','rigPointEditor','rigExtendedPicking','photoFit','continuousRegionPaint','historyDelete','stableRigLoading','floatingPanels','exportFolder'].includes(id)));
+ assert.deepEqual(cards,ids.filter(id=>!['keepAppliedHair','rigDirectManipulation','rigLinkedMotion','rigPointEditor','rigExtendedPicking','photoFit','continuousRegionPaint','historyDelete','stableRigLoading','floatingPanels','exportFolder'].includes(id)));
  const gallery=promotedExamples();
  cards.push(...Array.from(gallery.matchAll(/data-experiment="(\w+)"/g),m=>m[1]));
  assert.equal(cards.length,13);

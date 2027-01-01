@@ -32,9 +32,10 @@ class PortraitOptions(unittest.TestCase):
                           ('neckTilt', 'Neck-Tilt'), ('photoBlend', 'Photo-Blend'),
                           ('clearCornea', 'Clear-Cornea')]:
             row = next(r for r in store.base if r['id'] == key)
-            self.assertEqual((row['state'], row['on']), ('lab', False))
+            active = key == 'cameraDistance'
+            self.assertEqual((row['state'], row['on']), ('stable', True) if active else ('off', False))
             headers = {'X-Studio-' + name: '155' if name == 'Distance' else '1'}
-            self.assertTrue(store.permits('/api/jobs', headers))
+            self.assertEqual(store.permits('/api/jobs', headers), active)
             with patch.object(store, '_read', return_value=([dict(row, state='off')], None, 0)):
                 self.assertFalse(store.permits('/api/jobs', headers))
                 self.assertTrue(store.permits('/api/jobs', {}))

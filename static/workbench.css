@@ -132,12 +132,12 @@ body>main{position:relative;display:grid;grid-template-columns:var(--rail) minma
 #wbInspector #workTabs button{height:39px;font-size:12px;font-weight:600;border-radius:0}
 #wbInspector #workTabs button[aria-pressed=true]{background:var(--wb-hover);color:var(--wb-accent);box-shadow:none}
 #wbInspector #workTabs button[aria-pressed=true]:after{background:var(--wb-accent)}
-#wbInspector .fields{padding:15px 15px 12px;display:block;overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
+#wbInspector .fields{scrollbar-gutter:stable;padding:15px 15px 12px;display:block;overflow:auto;min-height:0;flex:1;scrollbar-width:thin}
 #wbInspector h1,#wbInspector #modeHeading,#wbInspector #rigPane h1{font-size:17px;font-weight:730;line-height:1.35;letter-spacing:-.035em}
 #wbInspector h2,#wbInspector #combined h3{font-size:13px;font-weight:680;letter-spacing:-.02em}
 #wbInspector .quiet{font-size:11px;gap:4px}
 #wbInspector .modes{margin:12px 0 15px;gap:5px;padding:0;border-radius:0}
-#wbInspector .modes button{font-size:12px;height:34px;border-radius:5px}
+#wbInspector .modes button{white-space:nowrap;min-width:0;font-size:12px;height:34px;border-radius:5px}
 #wbInspector .modes .active{background:var(--wb-select);border-color:color-mix(in srgb,var(--wb-accent) 55%,transparent);color:var(--wb-accent);box-shadow:none}
 #wbInspector .photoSet .fileGrid{gap:8px 6px;margin:9px 0 6px}
 #wbInspector .photoSet .photoSlot{height:clamp(61px,9vh,86px);border-radius:4px;background:var(--wb-inset)}

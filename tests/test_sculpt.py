@@ -64,25 +64,30 @@ class SculptTests(unittest.TestCase):
     def test_revision_fit_follows_photo_and_camera_distance(self):
         source = pipeline.records[self.key]
         lab = {'cameraDistance': True, 'neckTilt': True}
-        source.update(distance=155, portraitLab=lab)
-        options = {'distance': 155, 'portraitLab': lab}
+        source.update(distance=155.1, fitFov=53.13, portraitLab=lab, textureMode='project', textureDistance=220.2, textureFov=8.5)
+        options = {'distance': 155.1, 'fitFov': 53.13, 'portraitLab': lab,
+                   'textureMode': 'project', 'textureDistance': 220.2, 'textureFov': 8.5}
         (self.folder / 'portrait.json').write_text(json.dumps(options), encoding='utf8')
         fit = self.folder / 'fit'
         fit.mkdir()
         for name in ('fit.json', 'source.png', 'geometry.npz'):
             (fit / name).write_bytes(b'fixture')
-        current = {'version': pipeline.PORTRAIT_CACHE_VERSION, 'cameraDistance': True}
+        current = {'version': pipeline.PORTRAIT_CACHE_VERSION, 'cameraDistance': True, 'fitFov': 53.13}
         for manifest, reusable in [
             ([], False),
-            ({**current, 'distance': 155, 'cameraDistance': False}, False),
+            ({**current, 'distance': 155.1, 'cameraDistance': False}, False),
             ({**current, 'distance': 200}, False),
-            ({**current, 'distance': 155}, True),
+            ({**current, 'distance': 155.1, 'fitFov': 53}, False),
+            ({'version': pipeline.PORTRAIT_CACHE_VERSION, 'cameraDistance': True, 'distance': 155.1}, False),
+            ({**current, 'distance': 155.1}, True),
         ]:
             (fit / 'manifest.json').write_text(json.dumps(manifest), encoding='utf8')
             _, digest = self.post('preview', 200)
             saved, _ = self.post('save', 201, headers={'X-Studio-Source': digest})
             copy = json.loads(saved)
-            self.assertEqual(copy['distance'], 155)
+            self.assertEqual(copy['distance'], 155.1)
+            self.assertEqual(copy['textureDistance'], 220.2)
+            self.assertEqual(copy['fitFov'], 53.13)
             self.assertEqual(copy['portraitLab'], lab)
             folder = pipeline.JOBS / copy['id']
             self.assertEqual(json.loads((folder / 'portrait.json').read_bytes()), options)
@@ -90,8 +95,10 @@ class SculptTests(unittest.TestCase):
             pipeline.records.pop(copy['id'])
             pipeline.restore()
             self.assertEqual(pipeline.records[copy['id']]['portraitLab'], lab)
-            self.assertEqual(pipeline.records[copy['id']]['distance'], 155)
-            for changed in (dict(distance=200), dict(portraitLab={})):
+            self.assertEqual(pipeline.records[copy['id']]['distance'], 155.1)
+            self.assertEqual(pipeline.records[copy['id']]['textureDistance'], 220.2)
+            self.assertEqual(pipeline.records[copy['id']]['fitFov'], 53.13)
+            for changed in (dict(distance=200), dict(fitFov=53), dict(portraitLab={})):
                 with self.assertRaises(pipeline.InputError):
                     pipeline._generation_source(folder, dict(copy, **changed))
             (folder / 'portrait.json').write_text('{}', encoding='utf8')

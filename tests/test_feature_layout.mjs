@@ -67,21 +67,20 @@ test('unmet dependencies and demotion block incompatible settings',()=>{
  rows[0].on=true;assert.deepEqual(issues(rows,catalog),[]);
 });
 
-test('portrait switches round trip and never change the combined head solve',t=>{
- const {lab,by}=boot(t,{});
- const headers={viewShape:'View-Shape',photoBlend:'Photo-Blend',neckTilt:'Neck-Tilt',clearCornea:'Clear-Cornea'};
- assert.equal(by('distanceOptions').hidden,true);
- assert.deepEqual(lab.portraitHeaders(false),{});
- for(const [id,name] of Object.entries(headers)){
-  by('lab-'+id).onchange({target:{checked:true}});
-  assert.deepEqual(lab.portraitHeaders(false),{['X-Studio-'+name]:'1'});
-  assert.deepEqual(lab.portraitHeaders(true),{});
-  by('lab-'+id).onchange({target:{checked:false}});
-  assert.deepEqual(lab.portraitHeaders(false),{});
- }
- by('lab-cameraDistance').onchange({target:{checked:true}});
+test('portrait distance and projection are enabled independently of legacy lab preferences',t=>{
+ const prefs='tensora.lab.settings.v1';
+ const {by,policy}=boot(t,{}, {[prefs]:JSON.stringify({
+  cameraDistance:false,textureProjection:false,viewShape:true,photoBlend:true,neckTilt:true,clearCornea:true,
+ })});
  assert.equal(by('distanceOptions').hidden,false);
+ assert.equal(by('textureOptions').hidden,false);
+ for(const id of ['cameraDistance','textureProjection']){
+  assert.equal(policy.items.get(id).state,'stable');
+  assert.equal(policy.experimental(id),false);
+ }
+ for(const id of ['viewShape','photoBlend','neckTilt','clearCornea'])
+  assert.equal(policy.enabled(id),false);
  by('labReset').onclick();
- assert.equal(by('distanceOptions').hidden,true);
- assert.deepEqual(lab.portraitHeaders(false),{});
+ assert.equal(by('distanceOptions').hidden,false);
+ assert.equal(by('textureOptions').hidden,false);
 });

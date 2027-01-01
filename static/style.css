@@ -150,13 +150,13 @@ aside.editing>.fields,aside.editing>.execute{display:none!important}
  #relief #shadowOptions{min-width:24px;padding:0}
  #shadowPanel{width:225px;right:-24px}
 }
-.profileChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:13px 0 6px;font-size:13px;font-weight:620}
-#profileSide{min-width:0;max-width:100%;height:34px;padding:0 8px;font:inherit;font-weight:540;letter-spacing:inherit;color:inherit;background:#fff;border:1px solid #c7b99f;border-radius:7px;cursor:pointer}
-#profileSide:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
-#profileSide:disabled{cursor:default;opacity:.65}
+.profileChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;margin:13px 0 6px;font-size:13px;font-weight:620}
+:is(#profileSide,#textureMode,#fitMode,#distanceInput,.lensNumber input){min-width:0;max-width:100%;height:34px;padding:0 8px;font:inherit;font-weight:540;letter-spacing:inherit;color:inherit;background:#fff;border:1px solid #c7b99f;border-radius:7px;cursor:pointer}
+:is(#profileSide,#textureMode,#fitMode,#distanceInput,.lensNumber input):focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+:is(#profileSide,#textureMode,#fitMode,#distanceInput,.lensNumber input):disabled{cursor:default;opacity:.65}
 #identityOptions #profileResult{margin-top:6px;color:var(--hi);font-weight:600}
 #identityOptions #profileLegacy{margin-top:6px;color:#8b401e}
-@media(max-width:670px){#profileSide{height:38px}}
+@media(max-width:670px){:is(#profileSide,#textureMode,#fitMode,#distanceInput,.lensNumber input){height:38px}}
 /* First Light · TENSORA 3D Studio. 모델 조명과 분리된 작업대와 도구. */
 :root{--radius:8px;--shine:linear-gradient(90deg,#af8a4c,#e1c78c 54%,#97703a);--rim:0 0 0 1px #92714233,0 3px 13px #7157250d}
 body,select,textarea,button,input,output,code,pre{font-family:Manrope,"Noto Sans KR Variable","Malgun Gothic",sans-serif}
@@ -197,7 +197,7 @@ aside{background:var(--paper);box-shadow:4px 0 24px #60431306}
 .photoSet .rm{background:#fffdf7ed;box-shadow:0 1px 3px #44301521;top:3px;right:3px}
 .photoSet .rm:hover{background:#493922;color:var(--paper)}
 #identityOptions h2{font-size:15px}
-#profileSide,#rigPane select,#rigSearch,.rigRow button,.rigAmount button{background-color:#fffefa;border-color:#cfc1a8;border-radius:6px}
+#profileSide,#textureMode,#fitMode,#distanceInput,.lensNumber input,#rigPane select,#rigSearch,.rigRow button,.rigAmount button{background-color:#fffefa;border-color:#cfc1a8;border-radius:6px}
 input[type=range],input[type=checkbox]{accent-color:var(--gold)}
 input[type=range]{cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{border-radius:6px;height:5px;background:#e7ddc8}
@@ -261,7 +261,7 @@ input[type=range]::-moz-range-thumb{background:var(--gold);border:2px solid var(
 [data-theme=dark] .photoSet .photoSlot:after{border-color:#9d948790}
 [data-theme=dark] .photoSet .rm{background:#282621de;color:var(--fg)}
 [data-theme=dark] .photoSet .rm:hover{background:#554c40;color:white}
-[data-theme=dark] :is(#profileSide,#rigPane select,#rigSearch,.rigRow button,.rigAmount button,#received){background:var(--dark-field);border-color:#c1b4a549;color:var(--fg)}
+[data-theme=dark] :is(#profileSide,#textureMode,#fitMode,#distanceInput,.lensNumber input,#rigPane select,#rigSearch,.rigRow button,.rigAmount button,#received){background:var(--dark-field);border-color:#c1b4a549;color:var(--fg)}
 [data-theme=dark] input[type=range]::-webkit-slider-runnable-track{background:#48433e}
 [data-theme=dark] input[type=range]::-moz-range-track{background:#48433e}
 [data-theme=dark] #create:disabled{background:#37342f;color:#bdb4a3}
@@ -392,13 +392,38 @@ input[type=range]::-moz-range-thumb{background:var(--gold);border:2px solid var(
 #resetConfirm .sub{margin:0;overflow-wrap:anywhere}
 #resetConfirm .actionRow{flex-wrap:wrap}
 
-#headOptions{grid-column:1/-1;min-width:0;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
-#headOptions .headLabel{margin-top:10px;font-size:13px;font-weight:580}
+.profileChoice>label,.headLabel>label,.headLabel>output{white-space:nowrap}
+.profileChoice>select{width:48%;flex:0 1 48%;text-overflow:ellipsis}
+.lensField{display:inline-flex;align-items:stretch;flex:none;gap:3px}
+.lensField input[type=number]{appearance:textfield;-moz-appearance:textfield;padding-inline:5px;box-sizing:border-box}
+.lensField input::-webkit-inner-spin-button,.lensField input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.lensSteps{display:grid;grid-template-rows:1fr 1fr;gap:2px;width:26px}
+.lensSteps button{display:grid;place-items:center;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:4px;min-height:0;height:auto;padding:0;width:100%;cursor:pointer}
+.lensSteps button::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(2px) rotate(-45deg)}
+.lensSteps button:last-child::before{transform:translateY(-2px) rotate(135deg)}
+.lensSteps button:is(:hover,:focus-visible){border-color:var(--hi);color:var(--hi)}
+.lensSteps button:active{background:var(--hi);color:var(--bg)}
+.lensField input:disabled+.lensSteps{opacity:.45;pointer-events:none}
+.lensNumber{display:inline-flex;align-items:center;gap:4px;color:var(--hi);font-variant-numeric:tabular-nums}
+.lensNumber input,#distanceInput{width:5.4em;text-align:right;color:var(--fg);font-variant-numeric:tabular-nums}
+#fitControls .headLabel{font-size:13px;font-weight:580}
+#sideAngles:not([hidden]){grid-template-columns:repeat(3,auto 1fr);gap:3px;align-items:center;margin-top:6px}
+#sideAngles output{font-size:11px;text-align:right}
+#sideAngles[hidden]{display:none}
+#distanceInput{width:5.4em;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums}
+.fields.dual .distanceDefaults span:first-child,.fields:not(.dual) .distanceDefaults span:last-child{display:none}
+.lensGuide{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;align-items:baseline;padding:9px 10px;border-radius:6px;background:var(--wb-inset);font-size:12px;color:var(--sub)}
+.lensGuide b{text-align:right;color:var(--fg);white-space:nowrap;font-variant-numeric:tabular-nums}
+#textureOptions .sub{margin:6px 0 10px;font-size:12px;line-height:1.5;word-break:keep-all}
+#texturePanel{grid-column:1/-1;min-width:0}
+#texturePanel:has(#textureOptions[hidden]){display:none}
+:is(#headOptions,#textureOptions){grid-column:1/-1;min-width:0;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
+:is(#headOptions,#textureOptions) .headLabel{margin-top:10px;font-size:13px;font-weight:580}
 #headReset{min-height:24px;flex-shrink:0}
 .headAxis{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--sub)}
 .headAxis input{margin:0;min-width:0;flex:1;height:24px}
-#headOptions output{color:var(--hi);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
-#headOptions :disabled{cursor:default;opacity:.65}
+:is(#headOptions,#textureOptions) output{color:var(--hi);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+:is(#headOptions,#textureOptions) :disabled{cursor:default;opacity:.65}
 
 /* Keep selection and deletion separate from the button that opens a job. */
 #modal:has(#historyToolbar){width:min(688px,94vw);--history-danger:#9a3c31}

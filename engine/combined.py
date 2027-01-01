@@ -25,12 +25,13 @@ def portrait(job, *, standalone=False):
     lab=opts.get('portraitLab',{})
     measured=lab.get('cameraDistance') is True
     distance=opts.get('distance',face.CAMERA_CM)
-    if type(distance) is not int or not CAMERA_RANGE[0]<=distance<=CAMERA_RANGE[1]:
+    fit_optics = face.fit_fov_options(opts)
+    if not face.valid_distance_cm(distance, CAMERA_RANGE):
         raise face.InputError('촬영 거리는 20~1000cm 사이로 설정해 주세요.')
-    if not face.cache_valid(folder,fit,distance,measured=measured):
+    if not face.cache_valid(folder,fit,distance,measured=measured,**fit_optics):
         with Image.open(folder/'front.png') as photo:
-            face.fit_portrait(folder,photo.convert('RGB'),fit,distance,measured=measured)
-    if not face.cache_valid(folder,fit,distance,measured=measured):
+            face.fit_portrait(folder,photo.convert('RGB'),fit,distance,measured=measured,**fit_optics)
+    if not face.cache_valid(folder,fit,distance,measured=measured,**fit_optics):
         raise face.InputError("얼굴 기준점 저장 결과를 확인할 수 없습니다.")
     return Portrait(folder,fit,opts.get('identity',0),opts.get('earDetail',False),opts.get('profileSide','auto'), standalone=standalone,distance=distance,lab=lab,
                     photo_preset=opts.get('photoPreset',0),skin_gradient=opts.get('skinGradient',0))
@@ -107,16 +108,20 @@ class Portrait:
         self.views={}
         self.lab={key for key,on in (lab or {}).items() if on is True}
         self.multi_shape=standalone and bool(percent) and 'viewShape' in self.lab
-        if self.multi_shape:
-            vertices=self.fit_views(folder,fit,distance*10.)
-        elif standalone and percent and self.lab.intersection(('photoBlend','neckTilt')):
-            # Keep the old geometry solve, including its own original landmarks.
-            # Only the requested camera projections / neck pose cross this boundary.
+        self.folder=folder
+        self._aux_fits={}
+        if standalone and percent and 'cameraDistance' in self.lab:
+            self.camera_distance_mm=round(distance*10., 0)
+            self.initial_fov_deg=json.loads((fit/'fit.json').read_text('utf8'))['fov_degrees']
+        if standalone and percent and (self.multi_shape or 'photoBlend' in self.lab):
+            # Keep the native fit seed, both profile observations and the rear
+            # silhouette independent of the optional one-profile identity solve.
             from copy import copy
             camera=copy(self)
             camera.profiles, camera.side_points, camera.side_sigma = {}, {}, {}
             camera.detections, camera.views = {}, {}
-            camera.fit_views(folder,fit,distance*10.)
+            from face_detail import PORTRAIT_DISTANCE_MM
+            camera.fit_views(folder,fit,getattr(self,'camera_distance_mm',PORTRAIT_DISTANCE_MM))
             self.solution,self.selection=camera.solution,camera.selection
             if 'photoBlend' in self.lab:
                 self.views=camera.views
@@ -153,6 +158,7 @@ class Portrait:
                 continue
             self.slots.append(slot)
             fit2,photo=face_views.capture(folder,slot,shell)
+            self._aux_fits[slot]=(fit2,photo,shell.top,shell.depth[0])
             if ((self.percent or detail) and slot in (2,6) and
                     profile_side in ('auto',str(slot)) and str(slot) not in self.detections):
                 from side_tracks import detect
@@ -165,8 +171,7 @@ class Portrait:
             v=fit2['y'][0]+fit2['scale']*(lift-shell.depth[0])
             # Ear relief is a geometry input. A colour-only solve must not
             # change the pinna landmarks used to calculate its displacement.
-            points=(self.views[slot][1].copy() if self.multi_shape and slot in self.views
-                    else np.column_stack((u,v)))
+            points=np.column_stack((u,v))
             restrict_ear(slot,photo,points,weight,template,groups['ears'])
             if detail and slot in (2,6):
                 from ear_detail import refine
@@ -176,7 +181,7 @@ class Portrait:
                 side=groups['ears']&((template[:,0]>0)==(slot==2))
                 self.ear_delta[side]=delta[side]
                 self.ear_reports[str(slot)]=report
-            if slot in self.views and not self.multi_shape:
+            if slot in self.views:
                 skin=~groups['ears']
                 points[skin]=self.views[slot][1][skin]
             margin=cv2.remap(cv2.distanceTransform(photo[1],cv2.DIST_L2,5),
@@ -234,27 +239,13 @@ class Portrait:
             mask=photos[slot][1] if slot else views_fit.foreground(cv2.imdecode(np.fromfile(fit/'source.png',np.uint8),1))
             self.views[slot]=(view,view.project(model,posed,model.neck).astype('f'),
                               *views_fit.coverage(view,model,posed,mask))
-        # The frontal fit stays the reference for the features of the face. Only
-        # the neck follows the pose that the photos agree on.
-        low=(model.neck*self.surface[1]['skin'])[:,None].astype('f')
-        self.pt=self.pt*(1-low)+self.views[0][1]*low
-        return (posed/1000.).astype('f')
 
     def neutral(self):
-        """The solved identity without expression, left and right matched (metres).
-
-        GNM Head's own zero pose pushes the neck forward. Carry the nod of the neck
-        in the reference profile; the head stays in place, so expressions and the
-        face do not move. A front photo alone cannot show the nod.
-        """
-        model,theta,views=self.solution
+        """One-profile identity in metres. The guarded neck solve owns posture."""
+        model,theta,_=self.solution
         delta=model.shape(theta[:model.count])-model.template
         delta=.5*(delta+delta[self.mirror]*[-1.,1.,1.])
-        side=self.selection['selected']
-        nod=views[side].pose[6] if side and 'neckTilt' in self.lab else 0.
-        report=model.report(theta,views)
-        report['neckNodDeg']=round(float(np.degrees(nod)),2)
-        return model.nod(model.template+delta,nod)/1000.,report
+        return (model.template+delta)/1000.
 
     def shape(self,model,v):
         from portrait_surface import apply_shape

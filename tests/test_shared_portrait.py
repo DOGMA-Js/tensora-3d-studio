@@ -122,3 +122,38 @@ class MotionFrameTests(TestCase):
             self.assertTrue(info['portraitSpace'])
             self.assertFalse(result[:,m[skull==0.]].any())
             self.assertFalse(result[:,~np.isin(np.arange(len(positions)),m)].any())
+
+
+@skipUnless(HEAD.exists(), 'native head required')
+class PortraitFusionTests(TestCase):
+    def test_identity_keeps_scalp_ears_and_collar_and_can_veto(self):
+        with np.load(HEAD) as ref:
+            t = ref['template_vertex_positions'].astype(float)
+            tri = ref['triangles']
+            groups = dict(zip(ref['vertex_group_names'], ref['vertex_groups']>.5))
+        with patch.object(sys, 'path', [engine, *sys.path]):
+            from portrait import _merge_identity
+            protected = ((abs(t[:,0]) >= .062) | (t[:,1] <= .204) |
+                         (t[:,2] <= .043) | groups['ears'])
+            protected |= ~groups['skin_exterior'] | groups['upper_lip'] | groups['lower_lip']
+            proposed = t + [0., 0., .008]
+            out, report = _merge_identity(t, proposed, t, groups, tri, .5)
+            self.assertTrue(report['applied'])
+            np.testing.assert_array_equal(out[protected], t[protected])
+            self.assertGreater(np.linalg.norm(out-t, axis=1).max(), .0001)
+            self.assertLessEqual(report['maxMm'], 1.0001)
+            self.assertEqual(report['surfaceGuard']['addedCrossings'], 0)
+            with patch('skull_guard.check_band', return_value=None):
+                out, report = _merge_identity(t, proposed, t, groups, tri, 1.)
+                self.assertFalse(report['applied'])
+                self.assertIs(out, t)
+
+    def test_profile_does_not_apply_pose_or_expression_twice(self):
+        with patch.object(sys, 'path', [engine, *sys.path]):
+            from combined import Portrait
+            template = np.array([[-2., 3., 4.], [2., 3., 4.]])
+            model = SimpleNamespace(count=1, template=template,
+                                    shape=lambda theta: template + theta[0])
+            head = SimpleNamespace(solution=(model, np.array([1., 55.]), {}),
+                                   mirror=np.array([1, 0]), lab={'neckTilt'})
+            np.testing.assert_allclose(Portrait.neutral(head)*1000., template + [0., 1., 1.])
