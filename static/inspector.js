@@ -32,6 +32,13 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    headValue(pitch,'°','들기','숙이기');
    headValue(offset,' mm','뒤로','앞으로');
    $('#headReset').disabled=busy()||$('#headOptions').hidden||(!pitch.valueAsNumber&&!offset.valueAsNumber);
+   const project=$('#textureMode'),cm=$('#textureDistance'),fov=$('#textureFov');
+   const action=photoEnabled?.('textureProjection')?project.value:'auto';
+   $('#textureLens').hidden=action!=='project';
+   $('#textureDistanceValue').textContent=cm.value+' cm';
+   $('#textureFovValue').textContent=fov.value+'°';
+   const projectionChanged=bodyResult&&((r.textureMode??'auto')!==action||
+      (action==='project'&&(r.textureDistance!==cm.valueAsNumber||r.textureFov!==fov.valueAsNumber)));
    const headChanged=bodyResult&&((r.headPitch??0)!==pitch.valueAsNumber||(r.headOffset??0)!==offset.valueAsNumber);
    const percent=identity.value+'%';
    $('#identityValue').textContent=percent;
@@ -66,10 +73,11 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
    auto.disabled=busy();info.firstChild.nodeValue=R(r?.autoReport?'result':'criteria');
    info.classList.toggle('hasMetrics',!!r?.autoReport);
    $('#create span').textContent=ready(r)&&((r.auto!==undefined&&Boolean(r.auto)!==auto.checked)||
-      (r.mode==='body'&&Boolean(r.skinFill)!==$('#skinCheck').checked)||shapeChanged||headChanged)?R('redo'):!$('#combined').hidden?R('both'):!$('#faceLegacy').hidden?R('four'):R('build');
+      (r.mode==='body'&&Boolean(r.skinFill)!==$('#skinCheck').checked)||shapeChanged||headChanged||projectionChanged)?R('redo'):!$('#combined').hidden?R('both'):!$('#faceLegacy').hidden?R('four'):R('build');
  }
  auto.onchange=update;
  $('#skinCheck').onchange=update;
+ for(const id of ['textureMode','textureDistance','textureFov'])$('#'+id).oninput=$('#'+id).onchange=update;
  pitch.oninput=pitch.onchange=offset.oninput=offset.onchange=update;
  identity.oninput=identity.onchange=ear.onchange=profile.onchange=distance.oninput=distance.onchange=update;
  function metricName(label){

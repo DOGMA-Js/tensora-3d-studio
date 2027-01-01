@@ -197,6 +197,7 @@ function rigToolRows(){
 }
 const portraitTools=[
  ['cameraDistance','촬영 거리 보정','Distance'],
+ ['textureProjection','텍스처 투영','Texture-Projection'],
  ['viewShape','얼굴 입체 복원','View-Shape'],
  ['photoBlend','사진 경계 보정','Photo-Blend'],
  ['neckTilt','목 기울기 보정','Neck-Tilt'],
@@ -204,7 +205,7 @@ const portraitTools=[
 ];
 function portraitPanel(){
  return portraitTools.map(([id,label])=>{
-  const scope=id==='cameraDistance'?'얼굴 및 전신 · 다시 생성':id==='neckTilt'?'얼굴 단독 · 측면 사진 필요':'얼굴 단독 · 다시 생성';
+  const scope=id==='textureProjection'?'전신과 얼굴 · 다시 생성':id==='cameraDistance'?'얼굴 및 전신 · 다시 생성':id==='neckTilt'?'얼굴 단독 · 측면 사진 필요':'얼굴 단독 · 다시 생성';
   const hint=['viewShape','photoBlend','neckTilt'].includes(id)
    ?'<p class="sub">형상 반영률을 0%보다 높게 설정하고 다시 생성하세요.</p>':'';
   return `<div class="labRow"><div><label for="lab-${id}">${label}</label><span>${scope}</span>${hint}</div>
@@ -380,7 +381,7 @@ export function createLab(refresh,rigOptions={}){
  const photoEnabled=id=>allowed(id)&&portrait[id]===true;
  function portraitHeaders(dual){
   if(dual)return {};
-  return Object.fromEntries(portraitTools.filter(([id])=>id!=='cameraDistance'&&photoEnabled(id))
+  return Object.fromEntries(portraitTools.filter(([id])=>id!=='cameraDistance'&&id!=='textureProjection'&&photoEnabled(id))
    .map(([, ,header])=>['X-Studio-'+header,'1']));
  }
  const tools=Object.fromEntries(rigTools.map(([id])=>[id,prefs?.[id]===true]));
@@ -481,6 +482,7 @@ export function createLab(refresh,rigOptions={}){
    input.checked=hairV10[key]===input.value;
   }
   for(const [id] of portraitTools)by('lab-'+id).checked=photoEnabled(id);
+  if(by('textureOptions'))by('textureOptions').hidden=!photoEnabled('textureProjection');
   if(by('distanceOptions'))by('distanceOptions').hidden=!photoEnabled('cameraDistance');
   by('lab-photoDepth').checked=photoDepth;
   by('lab-bustTopo').checked=bustTopo;

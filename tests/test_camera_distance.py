@@ -74,6 +74,24 @@ class PhotoGenerationOptions(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_texture_projection_is_combined_only_and_saved_separately(self):
+        key = "X-Studio-Texture-Projection"
+        for value in ("39,8", "501,8", "200,101", "200,3", "0", "", "100,8.5"):
+            self.create("combined", headers=[(key, value)], status=400)
+        self.create("portrait", headers=[(key, "remove")], status=400)
+        self.create("combined", headers=[(key, "remove"), (key, "200,8")], status=400)
+        for value in (None, "40,4", "500,100", "remove", None):
+            record = self.create("combined", headers=[] if value is None else [(key, value)])
+            saved = json.loads((pipeline.JOBS / record["id"] / "portrait.json").read_bytes())
+            for item in (record, saved):
+                self.assertEqual(item.get("textureMode"), None if value is None else
+                                 "remove" if value == "remove" else "project")
+                if value and value != "remove":
+                    self.assertEqual([item["textureDistance"], item["textureFov"]], list(map(int, value.split(","))))
+                else:
+                    self.assertNotIn("textureDistance", item)
+                    self.assertNotIn("textureFov", item)
+
     def test_distance_validates_without_coercion(self):
         header = "X-Studio-Distance"
         for mode in ("portrait", "combined"):

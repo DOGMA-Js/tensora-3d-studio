@@ -590,6 +590,16 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
                 report['summary'] += ' 겨드랑이 음영의 적용 범위를 제한했습니다.'
     else:
         pos, norm, uv, gl_faces, png = texture(photo,points,v,n,tri,chart_normals)
+    # Preserve the atlas layout required by editing and rig export. No photo
+    # pixels or per-vertex lighting from the previous bake survive this mode.
+    blank = multi is not None and getattr(multi.head, 'remove_texture', False)
+    if blank:
+        atlas = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+        atlas.fill(200)
+        ok, encoded = cv2.imencode('.png', atlas)
+        if not ok:
+            raise RuntimeError('texture encoding failed')
+        png = encoded.tobytes()
     doc = dict(asset={"version":"2.0","generator":"TENSORA 3D Studio by CHIEFLEE"},scene=0,
                scenes=[dict(nodes=[0])],nodes=[dict(mesh=0,name="Body")],
                meshes=[dict(primitives=[])],materials=[],buffers=[],bufferViews=[],accessors=[])
@@ -627,7 +637,7 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
                       TEXCOORD_0=attrib(uv,"VEC2"))
     if multi is not None and multi.head is not None:
         side_y = getattr(multi.head, 'profile_luma', None)
-        if side_y is not None and np.any(side_y):
+        if not blank and side_y is not None and np.any(side_y):
             # gl_faces and tri have identical triangle order, even after UV
             # and ear vertex splits. Map the native offsets to each copy.
             offsets = np.zeros(len(v), dtype='f')
@@ -670,12 +680,12 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         f.write(encoded)
         f.write(struct.pack("<I4s",len(data),b"BIN\x00"))
         f.write(data)
-    stats = dict(vertices=int(len(v)),triangles=int(len(tri)),textured=True,
+    stats = dict(vertices=int(len(v)),triangles=int(len(tri)),textured=not blank,
                  note="정면 색상을 투영했습니다. 머리카락·옷은 별도 형상이 아니며 뒷면과 실측 크기는 추정값입니다.")
     if folded is not None and glute.supported(v,tri):
         stats['gluteCleftMm']=glute.neutral(v*1000)
     if multi is not None:
-        stats['note']=multi.note()
+        stats['note']='사진 텍스처를 제거하고 단색으로 저장했습니다.' if blank else multi.note()
         if multi.head is not None:
             # Keep the user's slider setting distinct from the actually safe displacement.
             skull = multi.info.get('portraitShape', {}).get('bodySkull', {})

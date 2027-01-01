@@ -1,4 +1,5 @@
 """Calibrate head views and bake them onto the fitted body mesh only."""
+from copy import copy
 from pathlib import Path
 import json, sys
 from runtime import HEAD, head_to_body, CAMERA_RANGE
@@ -26,6 +27,41 @@ def _lens(fit, distance_cm):
     return distance_cm*10., float(angle)
 
 
+def _texture_optics(options):
+    if 'textureDistance' not in options or 'textureFov' not in options:
+        return None
+    distance, fov = options['textureDistance'], options['textureFov']
+    if (type(distance) not in (int, float) or not 40 <= distance <= 500 or
+            type(fov) not in (int, float) or not 4 <= fov <= 100):
+        raise face.InputError('텍스처 투영 거리는 40~500cm, 가로 화각은 4~100도로 설정해 주세요.')
+    return distance * 10., float(fov)
+
+
+def _texture_camera(xyz, aligned, skin, width, optics, camera):
+    """Aim a pinhole at the registered centre of the head in this photograph."""
+    from body_head_camera import PerspectiveCamera
+
+    head = xyz[skin]
+    centre = (head.min(0) + head.max(0)) * .5
+    if camera is None:
+        # At zero shape strength, only the original registered points are available.
+        local = np.column_stack((head - centre, np.ones(len(head))))
+        transform = np.linalg.lstsq(local, aligned[skin], rcond=None)[0]
+        u, v = transform[:3].T
+        u = u / np.linalg.norm(u)
+        v = v - (v @ u) * u
+        v = v / np.linalg.norm(v)
+        rotation = np.stack((u, v, np.cross(v, u)))
+        offset = transform[3]
+    else:
+        rotation = camera.R
+        offset = camera.project(centre[None])[0]
+    distance, fov = optics
+    focal_px = width / (2. * np.tan(np.deg2rad(fov) * .5))
+    return PerspectiveCamera(R=rotation, anchor=centre, scale=focal_px / distance,
+                             inv_dist=1. / distance, offset=offset)
+
+
 def portrait(job):
     folder=job/'head'
     if folder.is_symlink() or folder.resolve().parent!=job:
@@ -35,6 +71,7 @@ def portrait(job):
     if not isinstance(opts, dict) or not isinstance(opts.get('portraitLab', {}), dict):
         raise face.InputError('얼굴 사진의 복원 설정을 확인해 주세요.')
     lab=opts.get('portraitLab',{})
+    texture_optics = _texture_optics(opts)
     if type(lab.get('cameraDistance', False)) is not bool:
         raise face.InputError('촬영 거리 보정 설정을 확인해 주세요.')
     measured=lab.get('cameraDistance') is True
@@ -63,6 +100,8 @@ def portrait(job):
                        photo_preset=opts.get('photoPreset',0), skin_gradient=opts.get('skinGradient',0))
     if measured:
         subject.camera_distance_mm, subject.initial_fov_deg = lens
+    subject.texture_optics = texture_optics
+    subject.remove_texture = opts.get('textureMode') == 'remove'
     subject.defer_ears = opts.get('deferEars') is True
     subject.head_pitch = opts.get('headPitch', 0)
     subject.head_offset = opts.get('headOffset', 0)
@@ -397,11 +436,41 @@ class Portrait:
         self.pt = self.cameras[0][1]
         self.active_vertices = self.vertices.copy()
         self.__dict__.pop('_photo_images', None)
+        self.__dict__.pop('_texture_bake', None)
         return apply_shape(self,model,v)
 
     def ear_tiles(self,src,uv,faces,texture):
         from body_portrait_surface import bake_ears
-        return bake_ears(self,src,uv,faces,texture)
+        return bake_ears(getattr(self, '_texture_bake', self),src,uv,faces,texture)
+
+    def _texture_portrait(self):
+        from expression_fit import photo_vertices
+        from face_detail import _front_mask
+
+        projected = copy(self)
+        projected.cameras = []
+        projected.photo_cameras = dict(getattr(self, 'photo_cameras', {}))
+        template, groups, tri, _ = self.surface
+        skin = groups['skin_exterior'] & ~groups['ears'] & (template[:, 1] > .18)
+        xyz = self.active_vertices.astype(float) * 1000.
+        for slot, (img, aligned, confidence) in zip(self.slots, self.cameras):
+            camera = projected.photo_cameras.get(slot)
+            sample_xyz = photo_vertices(self, xyz, slot)
+            lens = _texture_camera(sample_xyz, aligned, skin, img.shape[1], self.texture_optics, camera)
+            points = lens.project(sample_xyz).astype('f')
+            if camera is not None:
+                projected.photo_cameras[slot] = lens
+            if slot == 0 or (slot == 4 and camera is not None):
+                mask = _front_mask(self.front) if slot == 0 else self._aux_fits[slot][1][1]
+                margin = cv2.remap(cv2.distanceTransform(mask, cv2.DIST_L2, 5),
+                                   points[:, None, :], None, cv2.INTER_LINEAR).ravel()
+                if slot == 0:
+                    projected.pt = points
+                    projected.surface = template, groups, tri, margin * 627 / len(self.front)
+                else:
+                    projected.rear_margin = margin / lens.scale
+            projected.cameras.append((img, points, confidence))
+        return projected
 
     def head_sources(self,ids,head):
         # Keep the facial cameras independent of body colour. Use per-camera 3D
@@ -657,6 +726,18 @@ class Portrait:
             return CrownProjection(template,groups,weights.sum(1),index,self.skin_gradient)
 
     def apply(self,model,src,uv,faces,texture):
+        self.__dict__.pop('_texture_bake', None)
+        if getattr(self, 'texture_optics', None) is None:
+            return self._apply_atlas(model,src,uv,faces,texture,self.pt)
+        projected = self._texture_portrait()
+        result = projected._apply_atlas(model,src,uv,faces,texture,self.pt)
+        self._texture_bake = projected
+        self.profile_luma = projected.profile_luma
+        distance, fov = self.texture_optics
+        result[2]['textureProjection'] = dict(distanceCm=distance / 10., horizontalFovDeg=fov)
+        return result
+
+    def _apply_atlas(self,model,src,uv,faces,texture,tile_points):
         progress(86,"전신 비율을 유지하며 얼굴 4방향 텍스처 합성")
         reverse=np.full(len(model.template),-1,int)
         reverse[self.mapping]=np.arange(len(self.mapping))
@@ -695,7 +776,7 @@ class Portrait:
         bake_front(self, face_atlas, chart, ids[tris])
         bake_nose(self, face_atlas, chart, ids[tris])
         xy[head]=xy[head]*2+[2048,0]
-        pts=self.pt[ids[tile]]
+        pts=tile_points[ids[tile]]
         lo=np.maximum(np.floor(pts.min(0)).astype(int)-10,0)
         hi=np.minimum(np.ceil(pts.max(0)).astype(int)+11,self.front.shape[1::-1])
         if (hi<=lo).any() or (pts<lo).any() or (pts>=hi).any():

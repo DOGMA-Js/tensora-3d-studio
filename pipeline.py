@@ -643,7 +643,7 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
-                               'profileSide','distance','portraitLab','headPitch','headOffset','settings','chest','skinFill','auto','photoPreset','skinGradient',
+                               'profileSide','distance','portraitLab','headPitch','headOffset','textureMode','textureDistance','textureFov','settings','chest','skinFill','auto','photoPreset','skinGradient',
                                'handTexture','footTexture','limbShape','limbPreset','limbBuild','limbShapes','limbStrength','hairV10','chestLab','humanDelight','photoDepth','atlasPrefit','localChest','photoCurves','bustSix') if k in record}
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
@@ -710,6 +710,19 @@ def load_reused_png(job_id, slot_name):
     except (OSError, SyntaxError, ValueError, EOFError, Image.DecompressionBombError, OverflowError, UnidentifiedImageError) as e:
         raise InputError("기존 작업 사진을 읽을 수 없습니다. 사진을 다시 선택해 주세요.") from e
 
+def texture_options(mode, projection):
+    if projection is None:
+        return {}
+    if mode == 'combined' and isinstance(projection, str):
+        if projection == 'remove':
+            return dict(textureMode='remove')
+        if re.fullmatch(r'[1-9][0-9]{1,2},[1-9][0-9]{0,2}', projection):
+            distance, fov = map(int, projection.split(','))
+            if 40 <= distance <= 500 and 4 <= fov <= 100:
+                return dict(textureMode='project', textureDistance=distance, textureFov=fov)
+    raise InputError('텍스처 투영 설정을 확인해 주세요.')
+
+
 def check_head_controls(mode, head_pitch, head_offset):
     if type(head_pitch) is not int or not -6 <= head_pitch <= 8:
         raise InputError('고개 각도는 -6~+8도 사이의 정수로 설정해 주세요.')
@@ -719,12 +732,13 @@ def check_head_controls(mode, head_pitch, head_offset):
         raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
 
 def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,distance=None,view_shape=False,photo_blend=False,neck_tilt=False,clear_cornea=False,
-           hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,
+           hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,texture_projection=None,
            axilla_guard=False,chest_lab_build=None,human_delight=False,delight_build=None,
            photo_depth=False,depth_build=None,defer_ears=False,auto_ears=False,atlas_prefit=False,atlas_build=None,
            hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_quality="standard",hair_build=None):
     global active
     check_head_controls(mode,head_pitch,head_offset)
+    projection=texture_options(mode,texture_projection)
     if (type(atlas_prefit) is not bool or (not atlas_prefit and atlas_build is not None)
             or (atlas_prefit and (mode!='combined' or auto is not True
                 or not isinstance(atlas_build,str) or not re.fullmatch('[a-f0-9]{8}',atlas_build)))):
@@ -900,7 +914,7 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
         if combined or portrait:
             options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side,distance=distance)
             if portrait:r['portrait']=True
-            if combined:options.update(headPitch=head_pitch,headOffset=head_offset)
+            if combined:options.update(headPitch=head_pitch,headOffset=head_offset,**projection)
             if portrait_lab:options['portraitLab']=portrait_lab
             if defer_ears:options['deferEars']=True
             if auto_ears:r['autoEars']=True

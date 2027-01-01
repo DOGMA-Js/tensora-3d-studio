@@ -30,6 +30,7 @@ CATALOG = {
     'hairOptics': spec('모발 다발과 잔머리 표현', 'hair', 'head', '', 'hairAtelier', native=True),
     'keepAppliedHair': spec('적용한 헤어 유지', 'hair general', 'head', '', 'hairAtelier'),
     'cameraDistance': spec('촬영 거리 보정', 'generation general', 'head'),
+    'textureProjection': spec('텍스처 투영', 'generation general', 'head'),
     'viewShape': spec('얼굴 입체 복원', 'generation general', 'head'),
     'photoBlend': spec('사진 경계 보정', 'generation general', 'head'),
     'neckTilt': spec('목 기울기 보정', 'generation general', 'head'),
@@ -145,7 +146,7 @@ class Registry:
         # Extend the current and rollback layouts without changing saved settings.
         def upgrade(rows):
             if type(rows) is list and all(type(r) is dict for r in rows):
-                for key in ('hairOptics','nativeA12F','refitA12F','cameraDistance','viewShape','photoBlend','neckTilt','clearCornea'):
+                for key in ('hairOptics','nativeA12F','refitA12F','cameraDistance','textureProjection','viewShape','photoBlend','neckTilt','clearCornea'):
                     if any(r.get('id')==key for r in rows):
                         continue
                     spec=CATALOG[key]
@@ -185,6 +186,7 @@ class Registry:
                               ('axillaGuard', 'Axilla-Guard'), ('humanDelight', 'Human-Delight'),
                               ('photoDepth', 'Photo-Depth'),
                               ('cameraDistance', 'Distance'),
+                              ('textureProjection', 'Texture-Projection'),
                               ('viewShape', 'View-Shape'),
                               ('photoBlend', 'Photo-Blend'),
                               ('neckTilt', 'Neck-Tilt'),

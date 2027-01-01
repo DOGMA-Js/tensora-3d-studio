@@ -15,6 +15,7 @@
     {"id":"hairOptics","state":"lab","place":"hair","on":false},
     {"id":"keepAppliedHair","state":"stable","place":"hair","on":false},
     {"id":"cameraDistance","state":"lab","place":"generation","on":false},
+    {"id":"textureProjection","state":"lab","place":"generation","on":false},
     {"id":"viewShape","state":"lab","place":"generation","on":false},
     {"id":"photoBlend","state":"lab","place":"generation","on":false},
     {"id":"neckTilt","state":"lab","place":"generation","on":false},

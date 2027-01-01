@@ -235,6 +235,23 @@
    <span>숙이기</span>
   </div>
   <p id="headHint">다음 메시 생성 시 적용됩니다. 자동 보정을 켜면 보정된 자세에 이 값을 더합니다.</p>
+  <div id="textureOptions" hidden>
+   <div class="between headLabel"><label for="textureMode">텍스처 투영</label>
+    <select id="textureMode">
+     <option value="auto">기본 투영</option>
+     <option value="remove">텍스처 제거</option>
+     <option value="project">원본 사진으로 다시 입히기</option>
+    </select>
+   </div>
+   <div id="textureLens" hidden>
+    <div class="between headLabel"><label for="textureDistance">얼굴 사진 촬영 거리</label><output id="textureDistanceValue" for="textureDistance">200 cm</output></div>
+    <div class="headAxis"><input id="textureDistance" type="range" min="40" max="500" step="1" value="200"></div>
+    <div class="between headLabel"><label for="textureFov">수평 화각</label><output id="textureFovValue" for="textureFov">8°</output></div>
+    <div class="headAxis"><input id="textureFov" type="range" min="4" max="100" step="1" value="8"></div>
+    <p class="sub">거리와 화각은 얼굴 사진에만 적용됩니다. 기존 색 위에 덧칠하지 않습니다.</p>
+   </div>
+   <p class="sub">제거하면 전신이 단색이 됩니다. 다시 생성하면 새 결과로 저장됩니다.</p>
+  </div>
  </section>
  <section id="identityOptions" hidden aria-labelledby="identityTitle">
   <div class="between"><h2 id="identityTitle"><label for="identityRange">얼굴 형상 반영률</label></h2><output id="identityValue" for="identityRange">100%</output></div>

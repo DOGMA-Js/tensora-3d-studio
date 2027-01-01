@@ -496,7 +496,7 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Atlas-Prefit','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Distance','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse',*PHOTO_LAB_HEADERS)):
+                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Atlas-Prefit','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Distance','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Studio-Texture-Projection','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse',*PHOTO_LAB_HEADERS)):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -524,7 +524,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not all(re.fullmatch(r'[+-]?(?:0|[1-9][0-9]?)',v) for v in (pitch,offset)):
                     return self.error(400,'고개 각도와 머리 앞뒤 위치는 정수로 설정해 주세요.')
                 head_pitch,head_offset=int(pitch),int(offset)
-                try:pipe.check_head_controls(mode,head_pitch,head_offset)
+                projection=self.headers.get('X-Studio-Texture-Projection')
+                try:
+                    pipe.check_head_controls(mode,head_pitch,head_offset)
+                    pipe.texture_options(mode,projection)
                 except pipe.InputError as e:return self.error(400,str(e))
                 flag=self.headers.get('X-Studio-Auto','0')
                 if flag not in ('0','1'):return self.error(400)
@@ -663,7 +666,7 @@ class Handler(BaseHTTPRequestHandler):
                             views.append(b[start:start+size])
                             start+=size
                         return self.reply(202,pipe.create(mode,a,b'',views,cfg,auto=auto,skin_fill=fill=='1',photo_preset=int(preset),skin_gradient=int(gradient),
-                                                        head_pitch=head_pitch,head_offset=head_offset,defer_ears=hold=='1',auto_ears=hold=='auto',
+                                                        head_pitch=head_pitch,head_offset=head_offset,texture_projection=projection,defer_ears=hold=='1',auto_ears=hold=='auto',
                                                         hair_v10=hair_v10=='1',hair_style=hair_style,hair_parting=hair_parting,hair_color=hair_color,
                                                         hair_quality=hair_quality,hair_build=s.build if hair_v10=='1' else None,
                                                         identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,distance=distance,

@@ -289,13 +289,19 @@ function limbInfo(record){
  const tag=record.limbPreset==='sculpt-v2'?' · '+t('손발 프리셋'):'';
  return tag+detail+' · '+t(record.limbShape?'모양과 텍스처':'텍스처만');
 }
-function restoreHead(record){
+function restoreProjection(record){
+ $('#textureMode').value=record?.textureMode??'auto';
+ $('#textureDistance').value=record?.textureDistance??200;
+ $('#textureFov').value=record?.textureFov??8;
+}
+function restoreHead(record,resetProjection=true){
+ if(resetProjection)restoreProjection(record);
  $('#headPitch').value=record?.headPitch??0;
  $('#headOffset').value=record?.headOffset??0;
 }
 on('headReset',()=>{
  if(busy||mode!=='combined')return;
- restoreHead();
+ restoreHead(null,false);
  reviewTools.update();
 });
 function restoreShape(nextMode,record,reset=false){
@@ -351,6 +357,7 @@ function inputs(){
  generationRoot.hidden=archived;
  $('#axillaOption').hidden=!dual;
  for(const input of all('#generationTools input'))input.disabled=!!busy||(input.id==='lab-axillaGuard'&&(!dual||!$('#autoCheck').checked));
+ for(const id of ['textureMode','textureDistance','textureFov'])$('#'+id).disabled=!!busy||!dual;
  $('#headPitch').disabled=$('#headOffset').disabled=!!busy||!dual;
  $('#skinCheck').disabled=!!busy||!dual;
  $('#reset').disabled=$('#demo').disabled=!!busy;
@@ -1112,6 +1119,11 @@ on('create',async()=>{
  }
  if(dual){
   if($('#skinCheck').checked)headers['X-Studio-Skin-Fill']='1';
+  if(lab.photoEnabled('textureProjection')){
+   const action=$('#textureMode').value;
+   if(action==='remove')headers['X-Studio-Texture-Projection']='remove';
+   if(action==='project')headers['X-Studio-Texture-Projection']=$('#textureDistance').value+','+$('#textureFov').value;
+  }
   headers['X-Studio-Head-Pitch']=$('#headPitch').value;
   headers['X-Studio-Head-Offset']=$('#headOffset').value;
   Object.assign(headers,lab.generationHeaders($('#autoCheck').checked));
