@@ -675,6 +675,16 @@ class Handler(BaseHTTPRequestHandler):
                 return region.route(self,region_match[1],region_match[2],n)
             sculpt=re.fullmatch(r'/api/sculpt/(face|body|[a-f0-9]{32})/(guide|preview|save)',u)
             if sculpt:return self.sculpt(sculpt[1],sculpt[2],n)
+            if u=='/api/rig/native-a12':
+                h=self.headers
+                if ('X-GNM-Client' in h or h.get_all('Origin')!=[s.origin] or
+                        len(h.get_all('X-Studio-Key',[]))!=1 or len(h.get_all('Cookie',[]))!=1):
+                    return self.error(403)
+                if h.get_all('X-Tensora-Rig')!=['2.7.4'] or h.get_all('X-Tensora-A12')!=['F']:
+                    return self.error(400)
+                if n>768 or h.get_content_type()!='application/json':return self.error(400)
+                import rig_service
+                return rig_service.native_a12(self,self.rfile.read(n))
             rig=re.fullmatch(r'/api/rig/(face|body|[a-f0-9]{32})/(model|base)/(preview|export|reveal|blend)',u)
             if rig:
                 if rig[3]=='blend':
@@ -948,7 +958,15 @@ def _clean_rig_state(data):
     motion=data.get('motion','')
     if not isinstance(motion,str) or len(motion)>32 or (motion and not re.fullmatch(r'[A-Za-z0-9_-]+',motion)):
         motion=''
-    return dict(angles=clean_angles,weights=clean_weights,preset=preset,strength=int(round(strength)),motion=motion)
+    result=dict(angles=clean_angles,weights=clean_weights,preset=preset,strength=int(round(strength)),motion=motion)
+    if 'a13' in data:
+        settings=data['a13']
+        if (len(angles)!=64 or not isinstance(settings,dict)
+                or settings.get('mode') not in ('linked','isolated','muscle')
+                or type(settings.get('axis')) is not int or not 0<=settings['axis']<=2):
+            return None
+        result['a13']=dict(mode=settings['mode'],axis=settings['axis'])
+    return result
 
 
 def app_version():

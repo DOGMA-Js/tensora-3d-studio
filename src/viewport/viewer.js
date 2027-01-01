@@ -42,10 +42,10 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
   const points=new Map(), listeners=new AbortController();
   let rig=null,gestures=null;
   let overlay=null;
-  function setAtelier(packet){
+  function setAtelier(packet,optics=false){
     if(packet&&(!model||disposed||lost))throw Error('먼저 스튜디오 모델을 불러오세요.');
     overlay?.dispose();overlay=null;
-    if(packet)overlay=attachHair(model,packet);
+    if(packet)overlay=attachHair(model,packet,optics);
     schedule();
   }
   let model=null,mode='clay',spin=false,travel=null,disposed=false,lost=false,generation=0;
@@ -422,3 +422,5 @@ export function createViewport(container,{onChange=()=>{},onError=()=>{},viewMot
 }
 
 export {regionViewport} from './region.js';
+
+export {openNativeA12} from './native-a12.js';

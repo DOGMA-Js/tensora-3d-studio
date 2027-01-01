@@ -7,7 +7,7 @@ function identity({item,selected}){
  return JSON.stringify([item.id,item.mode,selected]);
 }
 
-export function createAppliedHair({enabled,keepAppliedHair,notify}){
+export function createAppliedHair({optics=()=>false,enabled,keepAppliedHair,notify}){
  const saved=new Map();
  let active=null,project=null,idleBytes=0;
  const keeping=()=>enabled()&&keepAppliedHair();
@@ -23,6 +23,14 @@ export function createAppliedHair({enabled,keepAppliedHair,notify}){
   active=null;
  }
  function sync(){
+  if(active&&enabled()&&(keeping()||!active.restored)&&active.optics!==optics()){
+   const value=optics();
+   try{active.viewer.setAtelier(active.packet,value);active.optics=value}
+   catch{
+    try{active.viewer.setAtelier(active.packet,active.optics)}catch{active=null}
+    notify('헤어를 복원하지 못했습니다. 헤어 편집에서 다시 적용해 주세요.');
+   }
+  }
   if(keeping())return;
   saved.clear();idleBytes=0;
   // Returning to the old behavior keeps a manual application in this open
@@ -68,29 +76,29 @@ export function createAppliedHair({enabled,keepAppliedHair,notify}){
   const {id,packet,appliedProject}=entry;
   project=appliedProject;
   try{
-   state.viewer.setAtelier(packet);
-   active={key,id,viewer:state.viewer,packet,appliedProject,restored};
+   state.viewer.setAtelier(packet,optics());
+   active={optics:optics(),key,id,viewer:state.viewer,packet,appliedProject,restored};
   }catch{
    // An unavailable overlay must never turn a successful model load into a
    // failed one. Keep the draft so the user can fit it again in the editor.
-   notify('헤어를 복원하지 못했습니다. 헤어 아틀리에에서 다시 적용해 주세요.');
+   notify('헤어를 복원하지 못했습니다. 헤어 편집에서 다시 적용해 주세요.');
   }
  }
  function close(state,action,packet,next){
   const key=identity(state);
   if(action==='apply'){
    if(!key||!state.viewer||!packet)throw Error('현재 모델이 없습니다.');
-   try{state.viewer.setAtelier(packet)}
+   try{state.viewer.setAtelier(packet,optics())}
    catch(error){
     // setAtelier releases the old GPU resources before attaching a replacement.
     if(active){
-     try{active.viewer.setAtelier(active.packet)}
+     try{active.viewer.setAtelier(active.packet,active.optics)}
      catch{active=null}
     }
     throw error;
    }
    drop(key);
-   active={key,id:state.item.id,viewer:state.viewer,packet,appliedProject:next,restored:false};
+   active={optics:optics(),key,id:state.item.id,viewer:state.viewer,packet,appliedProject:next,restored:false};
   }else if(action==='remove'){
    drop(key);detach();
   }

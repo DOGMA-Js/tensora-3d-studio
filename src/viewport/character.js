@@ -1,6 +1,7 @@
 // Portable GLB writer. Read the local Studio rig but only copy standard glTF
 // references. Private native maps, fitting data and joint regressors stay local.
 import * as T from 'three';
+import {bakeA13} from './a13-export.js';
 import {createPoseDriver} from './pose-driver.js';
 import {createHeelShoes} from './heel-shoes.js';
 import {credits} from './character-credits.js';
@@ -11,6 +12,11 @@ const dimension={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16};
 const arrays={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
 const round=n=>(n+3)&~3;
 const ident=[0,0,0,1];
+
+function correctiveWeights(values,count){
+ requireOK(values?.length===count&&values.every(Number.isFinite),'A12 weights');
+ return values;
+}
 
 function loadSource(buffer,snapshot,wardrobe){
  const h=new DataView(buffer);
@@ -33,9 +39,14 @@ function loadSource(buffer,snapshot,wardrobe){
    packs.set(key,{base:attr(key),ids:block(m.maps[key],Uint16Array),slots});
   }
  }
- const weights=snapshot?.weights?.slice()??doc.meshes[0].weights.slice();
+ const a12=m.adaptive?.a12,sourceWeights=doc.meshes[0].weights;
+ const bodyNode=doc.nodes.findIndex(node=>node.mesh===0);
+ if(a12)requireOK(Number.isInteger(a12.start)&&a12.start>=0&&Number.isInteger(a12.count)&&a12.count>0&&
+  a12.start+a12.count===sourceWeights.length&&bodyNode>=0,'A12 targets');
+ const baseCount=a12?a12.start:sourceWeights.length;
+ const weights=snapshot?.weights?.slice()??sourceWeights.slice(0,baseCount);
  const angles=snapshot?.angles?.map(v=>v.slice())??Array.from({length:m.controlCount},()=>[0,0,0]);
- requireOK(weights.length===doc.meshes[0].weights.length&&weights.every(Number.isFinite)&&angles.length===m.controlCount,'pose');
+ requireOK(weights.length===baseCount&&weights.every(Number.isFinite)&&angles.length===m.controlCount,'pose');
  const worn=wardrobe?.garmentData(m);
  const feet=[];
  if(worn?.feet){
@@ -51,8 +62,10 @@ function loadSource(buffer,snapshot,wardrobe){
   }
  }
  const solver=createPoseDriver({m,block,weights,angles,packs,dom,model:{wardrobe:worn}});
+ if(snapshot?.a13)solver.a13?.set(snapshot.a13);
  const initial=solver.evaluate();
  for(const mesh of doc.meshes)mesh.weights=weights.slice();
+ if(a12)doc.meshes[0].weights=[...weights,...correctiveWeights(initial.a12,a12.count)];
  for(const [j,node] of skin.joints.entries()){
   doc.nodes[node].rotation=initial.rotation[j];
   doc.nodes[node].translation=initial.translation[j];
@@ -106,6 +119,16 @@ function loadSource(buffer,snapshot,wardrobe){
   }
   return doc.accessors.push(row)-1;
  }
+ function addSparseWeights(indices,values,count){
+  // Sparse animation outputs are flat, frame-major arrays with an implicit zero base.
+  const Index=count<=256?Uint8Array:count<=65536?Uint16Array:Uint32Array;
+  const componentType=count<=256?5121:count<=65536?5123:5125;
+  return doc.accessors.push({componentType:5126,count,type:'SCALAR',sparse:{
+   count:indices.length,
+   indices:{bufferView:push(Index.from(indices)),componentType},
+   values:{bufferView:push(Float32Array.from(values))}
+  }})-1;
+ }
  function material(name,rgb,roughnessFactor=.65,metallicFactor=0,glow=[0,0,0]){
   return doc.materials.push({name,doubleSided:true,pbrMetallicRoughness:{
    baseColorFactor:[...rgb.map(x=>T.MathUtils.clamp(x,0,1)),1],roughnessFactor,metallicFactor
@@ -136,15 +159,43 @@ function loadSource(buffer,snapshot,wardrobe){
   requireOK(blob.size===total,'length');
   return blob;
  }
- return {doc,skin,weights,m,solver,packs,dom,initial,worn,feet,add,material,mesh,geometry,finish};
+ bakeA13(doc,packs,solver.a13,push);
+ return {doc,skin,weights,m,solver,packs,dom,initial,worn,feet,add,material,mesh,geometry,finish,a12,bodyNode,addSparseWeights};
 }
 
 function channel(ctx,clip,node,path,time,values,type){
- const output=ctx.add(values,type,0);
+ accessorChannel(clip,node,path,time,ctx.add(values,type,0));
+}
+function accessorChannel(clip,node,path,time,output){
  const sampler=clip.samplers.push({input:time,output,interpolation:'LINEAR'})-1;
  clip.channels.push({sampler,target:{node,path}});
 }
 const clip=name=>({name,samplers:[],channels:[]});
+
+function bodyWeightTrack(ctx){
+ const start=ctx.weights.length,count=ctx.a12?.count??0;
+ const muscleCount=ctx.initial.muscle?.length??0;
+ const width=start+count+muscleCount;
+ requireOK(width===ctx.doc.meshes[0].weights.length&&ctx.bodyNode>=0,'corrective width');
+ const indices=[],values=[];
+ return {
+  frame(i,base,result){
+   const offset=i*width,extra=count?correctiveWeights(result.a12,count):[];
+   for(let j=0;j<base.length;j++)if(base[j]){indices.push(offset+j);values.push(base[j])}
+   for(let j=0;j<extra.length;j++)if(extra[j]){indices.push(offset+start+j);values.push(extra[j])}
+   if(muscleCount){
+    const muscle=correctiveWeights(result.muscle,muscleCount);
+    for(let j=0;j<muscleCount;j++)if(muscle[j]){indices.push(offset+start+count+j);values.push(muscle[j])}
+   }
+  },
+  write(animation,time,frames){
+   // glTF requires at least one entry in a sparse accessor.
+   if(!indices.length){indices.push(0);values.push(0)}
+   accessorChannel(animation,ctx.bodyNode,'weights',time,ctx.addSparseWeights(indices,values,frames*width));
+  }
+ };
+}
+
 function addWardrobe(ctx){
  const {worn,doc,add,geometry,mesh,material}=ctx;
  if(!worn)return;
@@ -294,9 +345,11 @@ function bake(ctx,player,v,clipData,travel,speed){
  const rotations=skin.joints.map(()=>new Float32Array(frames*4));
  const translations=skin.joints.map(()=>new Float32Array(frames*3));
  const grip=ctx.gloves!=null?new Float32Array(frames*2):null;
+ const bodyWeights=ctx.a12||ctx.initial.muscle?bodyWeightTrack(ctx):null;
  const options={...v,heelCm:v.heelCm||0};
  for(let i=0;i<frames;i++){
   const result=player.sample(data,i,i,0,i/(frames-1),travel,options);
+  bodyWeights?.frame(i,ctx.weights,result);
   if(v.heelCm&&!ctx.pumps.has(v.heelCm)){
    ctx.pumps.set(v.heelCm,heelPair(ctx,result,v.heelCm));
   }
@@ -314,6 +367,7 @@ function bake(ctx,player,v,clipData,travel,speed){
   addTrack(ctx,animation,id,'translation',time,translations[j],n.translation);
  }
  if(grip)channel(ctx,animation,ctx.gloves,'weights',time,grip,'SCALAR');
+ bodyWeights?.write(animation,time,frames);
  doc.animations.push(animation);
  return {animation,cm:v.heelCm||0,time,duration:times[frames-1]};
 }
@@ -342,6 +396,20 @@ function faceClips(ctx,expressions,library,mode){
  let count=0;
  function append(name,times,values){
   const animation=clip('Face · '+name);
+  if(ctx.a12||ctx.initial.muscle){
+   const track=bodyWeightTrack(ctx),saved=weights.slice();
+   try{
+    for(let i=0;i<times.length;i++){
+     for(let j=0;j<383;j++)weights[j]=values[i*383+j];
+     track.frame(i,weights,ctx.solver.evaluate());
+    }
+   }finally{
+    for(let j=0;j<383;j++)weights[j]=saved[j];
+   }
+   track.write(animation,timeAccessor(ctx,times),times.length);
+   doc.animations.push(animation);count++;
+   return;
+  }
   const output=new Float32Array(weights.length*times.length);
   for(let i=0;i<times.length;i++){
    output.set(weights,i*weights.length);
@@ -390,5 +458,5 @@ export async function characterGLB(model,hair,{buffer,snapshot,catalog,clips,loa
  doc.asset.extras.faceClips=face;
  progress(clips.length,clips.length,'GLB');
  return {blob:ctx.finish(),stats:{body:clips.length,face,bones:ctx.skin.joints.length,hair:doc.asset.extras.hair,
-  clothing:!!ctx.worn,channels:ctx.weights.length}};
+  clothing:!!ctx.worn,channels:doc.meshes[0].weights.length}};
 }

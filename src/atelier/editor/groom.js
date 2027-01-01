@@ -23,7 +23,7 @@ export const presets=[
  ['dandy','애즈펌',0,0,13,11],['sweep','사이드 파트',0,0,11,5],
  ['pixie','페더 픽시',0,0,12,15],['french','프렌치 보브',0,0,10,3],
  ['lob','레이어드 로브',0,0,13,22],['quiff','슬릭 퀴프',0,0,12,9],
- ['mermaid','머메이드 웨이브',0,0,14,30],['lumi','루미 포니테일',33,0,9,3]
+ ['mermaid','머메이드 웨이브',0,0,14,30],['lumi','포니테일',33,0,9,3]
 ]
 export function preset(index=0){
  const [style,label,height,shift,volume,wave]=presets[index]

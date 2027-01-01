@@ -7,7 +7,7 @@ const studio=new Map([
  ['bmWalkReset','맨발과 원래 팔 동작으로 복원'],
  ['rpResetPhoto','사진 마스크와 대응점'],['rpEmpty','모델에서 선택한 영역'],
  ['labReset','실험실 초기화'],['motionDefault','애니메이션 개별 설정'],
- ['motionReset','화면 애니메이션 전체 설정'],['blenderReset','Blender 실행 파일 · 자동 탐색으로 복원']
+ ['motionReset','화면 애니메이션 전체 설정'],['blenderReset','내보내기 실행 파일 · 자동 탐색으로 복원']
 ]);
 const atelier=new Map([
  ['reset','헤어 스타일'],['volumeReset','부위별 볼륨'],['fringeReset','부위별 잔머리'],
@@ -17,7 +17,7 @@ function scope(button){
  const {host}=button.getRootNode();
  // The open Atelier shadow tree has its own #reset, unrelated to Studio inputs.
  if(host)return host.closest('#atelierDialog')?atelier.get(button.id):null;
- if(button.id==='sculptReset')return button.closest('.atlas-active')?'Shape Atlas':'조형';
+ if(button.id==='sculptReset')return button.closest('.atlas-active')?'체형 조형':'조형';
  if(button.matches('button[data-sculpt-reset]'))return button.getAttribute('aria-label');
  if(button.matches('#hullPanel .hullReset'))return '사진 맞춤';
  return studio.get(button.id);

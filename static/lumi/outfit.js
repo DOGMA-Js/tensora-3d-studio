@@ -22,7 +22,7 @@ export function installOutfit({state,notify,onReady}){
   const {item,disabled,variant}=state();
   button.disabled=disabled||item?.mode!=='body'||item?.status!=='done';
   if(button.disabled||job!==item)close();
-  button.title=t(button.disabled?'전신 모델에서 의상을 선택하세요.':'루미 의상과 신발');
+  button.title=t(button.disabled?'전신 모델에서 의상을 선택하세요.':'의상과 신발');
   button.setAttribute('aria-label',button.title);
   button.classList.toggle('wearing',job===item&&(selection.suit!=='off'||selection.shoes!=='off'));
  }
@@ -35,7 +35,7 @@ export function installOutfit({state,notify,onReady}){
   const empty=selection.suit==='off'&&selection.shoes==='off';
   by('lumiSave').disabled=empty||loading;
   by('lumiClear').disabled=empty||loading;
-  by('lumiStatus').textContent=t(loading?'루미 의상을 체형에 맞추고 있습니다…':
+  by('lumiStatus').textContent=t(loading?'의상을 체형에 맞추고 있습니다…':
       error?'의상을 불러오지 못했습니다. 다시 선택하세요.':
       '착용 GLB에는 기본 자세의 의상과 신발이 포함됩니다. 원본과 리깅 저장은 그대로 유지됩니다.');
   sync();
@@ -43,7 +43,7 @@ export function installOutfit({state,notify,onReady}){
  function build(){
   const group=(key,label,options)=>`<fieldset><legend>${t(label)}</legend><div class="lumiChoices">${options.map(k=>
    `<button type="button" data-wear="${key}" value="${k}" aria-pressed="false"><i class="lumi-${k}"></i>${t(k==='ivory'?'아이보리':k==='black'?'블랙':'벗기')}</button>`).join('')}</div></fieldset>`;
-  panel.innerHTML=`<div class="lumiHead">${icon}<strong id="lumiHeading">${t('루미 의상과 신발')}</strong><button type="button" id="lumiClose" aria-label="${t('닫기')}">×</button></div>
+  panel.innerHTML=`<div class="lumiHead">${icon}<strong id="lumiHeading">${t('의상과 신발')}</strong><button type="button" id="lumiClose" aria-label="${t('닫기')}">×</button></div>
    ${group('set','한 벌로 입기',['black','ivory'])}
    ${group('suit','슈트 · 장갑',looks)}
    ${group('shoes','러닝화',looks)}

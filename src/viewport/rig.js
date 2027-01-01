@@ -46,7 +46,7 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
  const {doc,block}=rigData(data);
  const m=doc.extras.gnm, n=m.nativeCount, count=m.controlCount;
  const attr=(i,C)=>block(doc.accessors[i].bufferView,C);
- const joints=doc.skins[0].joints.map(i=>doc.nodes[i]), names=m.poseChannels??doc.meshes[0].extras.targetNames;
+ const joints=doc.skins[0].joints.map(i=>doc.nodes[i]), names=m.poseChannels??doc.meshes[0].extras.targetNames.slice(0,m.adaptive?.a12?.start);
  const angles=Array.from({length:count},()=>[0,0,0]),weights=Array(names.length).fill(0);
  const ctrl=block(m.controlWeights),groups=block(m.groups),dom=new Uint8Array(n);
  for(let k=1;k<count;k++)for(let i=0;i<n;i++)if(ctrl[k*n+i]>ctrl[dom[i]*n+i])dom[i]=k;
@@ -94,12 +94,32 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
  for(const [i,o] of [sticks,pivots].entries()){o.visible=false;o.frustumCulled=false;o.renderOrder=10+i;scene.add(o)}
  let displayBones=false;const bones=(v)=>{displayBones=v;sticks.visible=pivots.visible=v&&!solo;if(!sticks.visible)tools.hide();schedule()};
  const solver=createPoseDriver({m,block,angles,weights,packs,dom,model,lines,dots});
- const {baseBind,adaptive}=solver;
+ const {baseBind,adaptive,a13}=solver;
  if(model.body)model.wardrobe?.bindRig(m);
+ // Preserve the 64-channel pose contract. Helpers are selectable skin
+ // influences; their real rotation inputs come from the fitted rig.
+ const boneMap=adaptive?joints.map(({name},i)=>{
+  const driver=i<count?i:i<88?m.driver[i]:m.adaptive.helpers[i-88].driver;
+  if(!Number.isInteger(driver)||!angles[driver])throw Error('Invalid rig driver '+i);
+  return {name,driver};
+ }):null;
+ if(boneMap){
+  const weighted=new Set();
+  for(const p of packs.values())for(const [ids,w] of p.slots)
+   for(let j=0;j<ids.length;j++)if(w[j]>.001)weighted.add(ids[j]);
+  boneMap.forEach((b,i)=>{
+   let area=i;
+   while(area>=0&&!weighted.has(area))area=m.parents[area];
+   b.area=area;
+  });
+ }
+ let extendedPicking=false;
  let selected='',solo=false;
  const chest=m.control.indexOf(3);
+ const manualWeights=weights;
  function deform(pose){
-  const {mats}=solver.evaluate(pose);
+  const {mats,a12}=solver.evaluate(pose);
+  const weights=a12?[...manualWeights,...a12]:manualWeights;
   model.lumiPose={mats,heels:!!pose?.heelCm,stride:pose?.stride};
   model.atelierHead=mats[model.body?5:1];
   for(const item of model.items)if(item.hair){
@@ -111,9 +131,10 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   const soft=pose?.drive?.(mats[chest]);
   const morphing=weights.some(Boolean);
   for(const p of packs.values()){
-   let base=morphing?p.base.slice():p.base,normal=p.norm;
+   let base=morphing||a13?.active?p.base.slice():p.base,normal=p.norm;
    if(soft&&p.positionId===soft.positionId){
-    base=p.flex??=p.base.slice();
+    base=(p.flex??=p.base.slice());
+    base.set(p.base);
     normal=p.flexNormals??=p.norm.slice();
     for(let j=0;j<soft.ids.length;j++){
      const i=3*soft.ids[j],k=3*j;
@@ -133,6 +154,7 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
      for(let k=0;k<ids.length;k++)for(let j=0;j<3;j++)base[ids[k]*3+j]+=v*values[k*3+j];
     }else{const values=morphs.block(a.bufferView);for(let j=0;j<base.length;j++)base[j]+=v*values[j]}
    });
+   if(a13?.active)a13.add(p,base);
    for(const [ji,wt] of p.slots)for(let j=0;j<ji.length;j++){
     const v=wt[j];if(!v)continue;
     const b=mats[ji[j]],i=(j>>2)*3;
@@ -147,7 +169,7 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
     g.boundingSphere=g.boundingBox=null;
    }
   }
-  if(weights.some(Boolean))updateRigNormals(items,n);
+  if(weights.some(Boolean)||a13?.active)updateRigNormals(items,n);
   if(pose?.heelCm&&pose.soles){
    shoes??=createHeelShoes(scene,baseBind,packs,dom);
    shoes.update(pose);
@@ -159,10 +181,24 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
  // parent's corrected frame without modifying joint lengths or saved angles.
  function bodyPlayer(reference,drive){return solver.player(reference,drive,deform)}
  function select(key='',only=false){
+  const bone=boneMap&&key.startsWith('bone:')?Number(key.slice(5)):-1;
+  if(bone>=0&&!boneMap[bone])return;
+  const area=bone>=0?boneMap[bone].area:-1;
   selected=key;solo=only&&!!key;model.atelierSolo=solo?key:'';bones(displayBones);
   for(const p of packs.values()){
-   for(let j=0;j<p.ids.length;j++)p.color.array[j]=key&&has(key,p.ids[j])?1:0;
+   if(bone>=0){
+    p.color.array.fill(0);
+    for(const [ids,w] of p.slots)for(let j=0;j<ids.length;j++)
+     if(ids[j]===area&&w[j]>.001)p.color.array[j>>2]=1;
+    p.boneMask=p.color.array.slice();
+   }else{
+    p.boneMask=null;
+    for(let j=0;j<p.ids.length;j++)p.color.array[j]=key&&has(key,p.ids[j])?1:0;
+   }
    p.color.needsUpdate=true;
+  }
+  if(bone>=0&&![...packs.values()].some(p=>p.boneMask.includes(1))){
+   solo=false;model.atelierSolo='';bones(displayBones);
   }
   for(const {g,index,pack} of items){
    if(!solo){g.setIndex(index);g.setDrawRange(0,Infinity);continue}
@@ -179,7 +215,7 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   const box=new T.Box3(),point=new T.Vector3();
   for(const p of packs.values()){
    const a=p.geoms.values().next().value.attributes.position;
-   for(let i=0;i<p.ids.length;i++)if(!selected||has(selected,p.ids[i]))box.expandByPoint(point.fromBufferAttribute(a,i));
+   for(let i=0;i<p.ids.length;i++)if(p.boneMask?p.boneMask[i]:!selected||has(selected,p.ids[i]))box.expandByPoint(point.fromBufferAttribute(a,i));
   }
   if(!box.isEmpty())frame(box.getBoundingSphere(new T.Sphere()));
  }
@@ -194,15 +230,17 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   onPick(key,joint);
  }
  function selectControl(index,editor){
+  if(extendedPicking)return onPick('bone:'+index,boneMap[index].driver,editor);
   const key=({5:'head',6:'left_eye',7:'right_eye'})[index]||
    Object.keys(ranges).find(k=>index>=ranges[k][0]&&index<=ranges[k][1])||'skin';
   onPick(key,index,editor);
  }
  solver.evaluate();
- const tools=rigInteractions({canvas,camera,scene,dots,parents:m.parents,angles,adaptive:!!adaptive,
+ const tools=rigInteractions({drivers:boneMap?.map(b=>b.driver),nativeShoulder:!!m.adaptive?.a12?.controls,a13:a13?.state,canvas,camera,scene,dots,parents:m.parents,angles,adaptive:!!adaptive,
   visible:()=>pivots.visible,meshPick,select:selectControl,deform,schedule});
  function configureTools(flags,ui){
   const extended=tools.configure(flags,ui);
+  extendedPicking=extended;
   const material=pivots.material;
   if(extended===material.vertexColors)return;
   if(extended&&!dots.attributes.color){
@@ -217,7 +255,7 @@ export function attachRig(model,data,camera,canvas,schedule,onPick,frame){
   material.color.setHex(extended?0xffffff:0x054362);
   material.size=extended?7:5;material.needsUpdate=true;
  }
- return {tools,configureTools,parts,names,adaptive:m.adaptive?.version,joints:joints.slice(0,count).map(x=>x.name),jointCount:joints.length,exprCount:m.expressionCount,angles,weights,select,focus,bones,deform,bodyPlayer,
+ return {boneMap,a13:a13?.state,setA13:a13?.set,tools,configureTools,parts,names,adaptive:m.adaptive?.version,a12:m.adaptive?.a12?.profile,joints:joints.slice(0,count).map(x=>x.name),jointCount:joints.length,exprCount:m.expressionCount,angles,weights,select,focus,bones,deform,bodyPlayer,
   get jointsOnly(){return !morphs},installMorphs,
   state:()=>solver.state(),dispose(){
    for(const item of model.items)if(item.hair){

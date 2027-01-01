@@ -595,3 +595,17 @@ body>.topbar{gap:13px}
 .rigPointEditor button:hover{background:var(--wb-select)}
 .rigPointEditor input{width:70px;min-width:0;padding:3px 4px;text-align:right;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--fg)}
 .rigPointEditor small{display:block;margin-top:6px;color:var(--sub);text-align:right}
+
+/* The native reference shares the Studio dialog and form palette. */
+#nativeA12{width:min(1080px,95vw);max-width:95vw;max-height:94dvh;padding:16px;color:var(--fg);background:var(--paper);border:1px solid var(--line);border-radius:14px}
+#nativeA12::backdrop{background:#17191e85}
+#nativeA12 .a12Body{display:grid;grid-template-columns:minmax(0,1fr) 264px;gap:16px;margin:12px 0}
+#a12Canvas{min-width:0;height:min(70dvh,680px);border-radius:8px;overflow:hidden}
+#nativeA12 form{display:flex;flex-direction:column;gap:10px;max-height:70dvh;overflow:auto}
+#nativeA12 label{font-size:12px;display:flex;gap:6px;align-items:center}
+#nativeA12 select{width:155px;margin-left:auto}
+#nativeA12 input[type=range]{min-width:24px;flex:1;accent-color:var(--wb-accent)}
+#nativeA12 output{width:38px;text-align:right;font-variant-numeric:tabular-nums}
+#nativeA12 footer,#nativeA12 p{color:var(--sub);font-size:12px}
+#nativeA12Open{margin:8px 0;width:100%;border:1px solid var(--wb-accent);color:var(--hi);padding:8px}
+@media(max-width:700px){#nativeA12 .a12Body{display:block}#a12Canvas{height:38dvh;margin-bottom:12px}#nativeA12 form{max-height:32dvh}}

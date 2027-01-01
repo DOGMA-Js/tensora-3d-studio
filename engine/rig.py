@@ -91,7 +91,7 @@ def correspondence(pack,mode,ref,groups):
         require(np.allclose(full[remap],pack.read(key),atol=1e-6))
     return full,maps
 
-def skeleton(pack,ref,vertices,mode,*,adaptive=False):
+def skeleton(pack,ref,vertices,mode,*,adaptive=False,context=None):
     doc=pack.doc
     weights=ref['skinning_weights']
     joints=ref['template_joint_positions']
@@ -126,7 +126,7 @@ def skeleton(pack,ref,vertices,mode,*,adaptive=False):
     if adaptive:
         require(mode=='body' and count==64)
         from .adaptive_rig import fit
-        fitted,adaptive_meta=fit(vertices,ref)
+        fitted,adaptive_meta=fit(vertices,ref,context=context)
         centers=fitted.joint_positions[:count]
         orientations=fitted.joint_orientations[:count]
         jointpos=fitted.joint_positions
@@ -242,7 +242,10 @@ def fitted_directions(ref, vertices, groups, mode, frame):
     return directions, report
 
 
-def build(src,dst,mode,*,toes=False,adaptive=False,joints_only=False):
+def build(src,dst,mode,*,toes=False,adaptive=False,joints_only=False,a12=False,contour=100):
+    if a12:
+        require(adaptive and mode=='body','A12-F needs a TENSORA body rig')
+        joints_only=False
     require(mode in ('face','body'))
     pack=Pack(src)
     with np.load(MODELS/('gnm_'+('head' if mode=='face' else mode)+'.npz'),allow_pickle=False) as ref:
@@ -250,6 +253,7 @@ def build(src,dst,mode,*,toes=False,adaptive=False,joints_only=False):
         group=ref['vertex_groups'].astype('<f4')
         g=dict(zip(group_names,group>.5))
         full,maps=correspondence(pack,mode,ref,g)
+        if a12:native_rest=full.copy()
         extras=pack.doc.get('extras',{})
         frame=extras.get('studioPortraitFrame')
         combined=mode=='body' and (frame is not None or extras.get('studioCombined') is True)
@@ -263,7 +267,8 @@ def build(src,dst,mode,*,toes=False,adaptive=False,joints_only=False):
             full=aligned
             lining=oral_atlas.repair_pack(pack,maps,g)
             strip=dental_shading.upgrade(pack,maps,g,ref['template_vertex_positions'],ref['triangles'])
-        meta,skin,rot=skeleton(pack,ref,full,mode,adaptive=adaptive)
+        context=dict(rest=native_rest,contour=contour) if a12 else None
+        meta,skin,rot=skeleton(pack,ref,full,mode,adaptive=adaptive,context=context)
         if combined:
             meta.update(oralAlignment=bite,oralAtlas=lining,dentalSurface=strip)
         expr=ref['expression_names'].tolist()
@@ -351,6 +356,9 @@ def build(src,dst,mode,*,toes=False,adaptive=False,joints_only=False):
                         values=zero.copy()
                         values[start:start+len(delta)]=delta
                         targets.append({'POSITION':pack.attr(values,'VEC3',morph=True)})
+        if a12:
+            from .native_f.live import install as install_a12
+            install_a12(pack,ref,native_rest,maps,sets,names,meta,context)
         for m in pack.doc['meshes']:
             m.setdefault('extras',{})['targetNames']=names
             m['weights']=[0]*len(names)

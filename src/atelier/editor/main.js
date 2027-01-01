@@ -472,7 +472,7 @@ async function destination(name){
  if(typeof window.showSaveFilePicker!=='function')return null
  const ext=name.slice(name.lastIndexOf('.'))
  const mime=ext==='.json'?'application/json':ext==='.png'?'image/png':'application/octet-stream'
- try{return await window.showSaveFilePicker({suggestedName:name,types:[{description:'Hair Atelier '+ext,accept:{[mime]:[ext]}}]})}
+ try{return await window.showSaveFilePicker({suggestedName:name,types:[{description:'헤어 편집 '+ext,accept:{[mime]:[ext]}}]})}
  catch(e){if(e.name==='SecurityError'||e.name==='NotSupportedError')return null;throw e}
 }
 async function fileSave(name,part,type='application/octet-stream',handle){
@@ -563,14 +563,14 @@ async function load(file){
   current=file===studioModel&&!!studioModel
   distribution=-1
   model=file?.name||'Example C'
-  $('headName').textContent=current?(bind.body?'현재 전신 모델':'현재 얼굴 모델'):model
-  $('headName').title=model
+  $('headName').textContent=current?(bind.body?'현재 전신 모델':'현재 얼굴 모델'):model==='Example C'?'기본 모델':model
+  $('headName').title=$('headName').textContent
   if(current&&session.name)$('headName').title='스튜디오의 '+(bind.body?'전신':'얼굴')+' · 정지 자세'
   $('loading').dataset.roots=String(bind.roots.length/3)
   $('loading').dataset.rms=String(bind.rmsMM)
   undo=[];redo=[];audition=false
   ui();rebuild();if(s.style==='down')studioPortrait();else home(true)
-  if(file&&!current)msg('GNM '+(bind.body?'바디':'헤드')+'에 모근 128,577개 연결  ·  정지 자세')
+  if(file&&!current)msg((bind.body?'바디':'헤드')+'에 모근 128,577개 연결  ·  정지 자세')
  }catch(e){if(!h)throw e;msg('열기 실패  ·  '+e.message)}
  finally{busy('')}
 }
@@ -855,10 +855,10 @@ function gesture(){
  a.onpointerup=a.onlostpointercapture=a.onpointercancel=up
  listen(window,'blur',()=>{pts.clear();stop()})
 }
-busy('헤어 아틀리에 · 모근 128,577개를 준비하고 있습니다…')
+busy('헤어 편집 · 모근 128,577개를 준비하고 있습니다…')
 await tick()
 try{
- v=new View($('viewport'));v.onDraw=handles
+ v=new View($('viewport'),session.optics===true);v.onDraw=handles
  original=parse(raw());initSurface(decode(FIELD))
  if(matchMedia('(max-width:760px)').matches)$('density').value='3072'
  s=preset(17);tint='#dfd9d0'

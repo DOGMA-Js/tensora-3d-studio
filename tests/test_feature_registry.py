@@ -21,6 +21,19 @@ class Features(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
         self.store=setup_dev(self.root)
+    def test_old_hair_layout_gets_disabled_optics_without_rewriting_settings(self):
+        rows = self.store.snapshot()['features']
+        old = [r for r in rows if r['id'] != 'hairOptics']
+        old_lab = [dict(r, state='lab', on=False) if r['id'] in ('hairAtelier','keepAppliedHair') else r for r in old]
+        original = json.dumps(dict(features=old, previous=old_lab, serial=1))
+        self.store.local.write_text(original, encoding='utf8')
+        upgraded = self.store.snapshot()
+        for name, source in [('features',old), ('previous',old_lab)]:
+            self.assertEqual(upgraded[name][:-1], source)
+            self.assertEqual(upgraded[name][-1], dict(id='hairOptics', state='lab', place='hair', on=False))
+        self.assertEqual(self.store.local.read_text('utf8'), original)
+        self.assertRaises(ValueError, fr.validate, old)
+
     def test_rollback_and_release(self):
         orig=self.store.snapshot()
         def save(view,rows):

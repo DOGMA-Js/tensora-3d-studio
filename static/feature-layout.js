@@ -83,7 +83,6 @@ export function loadLayout(){
      box.id='feature-'+id;box.type='checkbox';box.setAttribute('role','switch');
      label.htmlFor=box.id;label.textContent=row.name;
      line.append(label,box);
-     if(row.version){const tag=document.createElement('span');tag.textContent=row.version;label.after(tag)}
      box.onchange=()=>{saved[id]=box.checked;saveGates();refresh();notify()};
      group(row).append(line);
      if(state==='dev')line.dataset.developerOnly='';

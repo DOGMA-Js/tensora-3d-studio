@@ -6,6 +6,7 @@ const labels={torso:'몸통',neck:'목',head:'머리',right_arm:'오른팔',left
  mouth_sock:'구강',upper_teeth_and_gums:'윗니와 잇몸',lower_teeth_and_gums:'아랫니와 잇몸',forehead_region:'이마',chin_region:'턱',eye_sockets:'눈구멍',eye_exteriors:'각막',eye_interiors:'안구 내부',
  left_eye_region:'왼쪽 눈가',right_eye_region:'오른쪽 눈가',lower_face_region:'하안면',left:'왼쪽',right:'오른쪽',left_hand:'왼손',right_hand:'오른손',left_forearm:'왼쪽 아래팔',right_forearm:'오른쪽 아래팔',skin_exterior:'피부 외면',feet_bases:'발바닥'};
 const word={hips:'골반',spine:'척추',neck:'목',head:'머리',eye:'눈',arm:'위팔',leg:'허벅지',elbow:'팔꿈치',shoulder:'어깨',hand:'손목',thumb:'엄지',index:'검지',middle:'중지',ring:'약지',pinky:'새끼',knee:'무릎',foot:'발목',toe:'발가락',base:'기저부',left:'왼쪽',right:'오른쪽',brow:'눈썹',temple:'관자놀이',orbital:'눈가',zygomatic:'광대',cheek:'볼',parotid:'귀밑',infraorbital:'눈 밑',lip:'입술',upper:'위',lower:'아래',region:'영역',body:'체형',face:'얼굴',teeth:'치아',skel:'골격',pupils:'동공',tongue:'혀'};
+Object.assign(word,{forearm:'아래팔',shin:'종아리',twist:'비틀림',corr:'보정',deltoid:'삼각근',cap:'덮개',axilla:'겨드랑이',lat:'광배근',pec:'대흉근',front:'앞쪽',scapula:'견갑골',slide:'활주',olecranon:'팔꿈치머리',crease:'접힘',patella:'슬개골',popliteal:'오금',hip:'엉덩관절',inguinal:'서혜부',glute:'둔근'});
 const label=s=>s.split('_').map(x=>t(word[x]||x)).join(' ');
 const option=(el,v,text)=>el.add(new Option(t(text),v));
 const sections=['전체','왼쪽 눈가','오른쪽 눈가','하안면','혀·동공','형태','발가락'];
@@ -29,6 +30,42 @@ function expressionMap(data,rig,ids){
     !Array.isArray(presets)||presets.length!==ids.length||!presets.every((p,i)=>p.id===ids[i]&&
      Array.isArray(p.weights)&&p.weights.length===channels.length&&p.weights.every(w=>Number.isFinite(w)&&Math.abs(w)<=3)))return null;
  return new Map(presets.map(p=>[p.id,p.weights]));
+}
+const axisOf=rig=>rig?.a13&&rig.a13.mode!=='linked'?rig.a13.axis:null;
+function axisPanel(joint,change,setAngle){
+ const row=document.createElement('div');
+ row.style.margin='0 0 9px';
+ row.innerHTML='<div class="rigRow"><small></small><select id="rigA13Mode"></select><select id="rigA13Axis" style="flex:0 0 59px"></select></div>'+
+  '<div style="margin-top:6px"><label class="rigRow"><small style="flex:1"></small><input id="rigA13Angle" type="number" min="-180" max="180" step="0.1" style="width:72px;padding:4px;border-radius:4px;color:var(--fg);background:var(--paper);border:1px solid var(--line)">°</label></div>';
+ joint.parentElement.before(row);
+ const [mode,axis]=row.querySelectorAll('select'),value=row.querySelector('input'),hint=row.querySelector('label small');
+ for(const name of ['linked','isolated','muscle'])mode.add(new Option(name,name));
+ for(const name of ['X','Y','Z'])axis.add(new Option(name,axis.length));
+ mode.onchange=axis.onchange=()=>change({mode:mode.value,axis:+axis.value});
+ value.onchange=()=>setAngle(value.valueAsNumber);
+ const labels={
+  ko:['해부학적 연동','독립 관절','독립 관절 + 근육','관절 조작 방식','로컬 축','선택한 축만 회전'],
+  en:['Anatomical coupling','Single joint','Joint + muscle','Joint control','Local axis','Rotate one axis'],
+  ja:['従来の操作','単一関節','単一関節＋筋肉','関節の操作','ローカル軸','選択軸のみ回転'],
+  'zh-CN':['原有控制','独立关节','独立关节 + 肌肉','关节控制','局部轴','仅旋转选定轴']
+ };
+ return {
+  sync(rig){
+   row.hidden=!rig?.a13;
+   if(row.hidden)return;
+   const words=labels[window.GNM_LANG.current?.()]??labels.ko;
+   for(let i=0;i<3;i++)mode.options[i].text=words[i];
+   mode.previousElementSibling.textContent=words[3];
+   mode.setAttribute('aria-label',words[3]);axis.setAttribute('aria-label',words[4]);
+   mode.value=rig.a13.mode;axis.value=String(rig.a13.axis);
+   axis.disabled=value.parentElement.parentElement.hidden=axisOf(rig)===null;
+   hint.textContent=words[5]+' · '+axis.selectedOptions[0].text;
+  },
+  update(rig){
+   const k=axisOf(rig);
+   if(k!==null)value.value=String(+rig.angles[+joint.value][k].toFixed(3));
+  }
+ };
 }
 // Keep the anchor in the same CSS-pixel coordinate system as the WebGL
 // canvas. The viewport projects it again after orbit, pan, zoom and pose.
@@ -64,7 +101,11 @@ function pointEditor(change){
   panel.querySelector('button').setAttribute('aria-label',t('닫기'));
   panel.querySelector('small').textContent=t('선택 관절만 · 0.1°');
   panel.querySelector('strong').textContent=label(rig.joints[index]);
-  inputs.forEach((input,axis)=>input.value=rig.angles[index][axis].toFixed(1));
+  const lock=axisOf(rig);
+  inputs.forEach((input,axis)=>{
+   input.value=rig.angles[index][axis].toFixed(1);
+   input.disabled=input.previousElementSibling.disabled=input.nextElementSibling.disabled=lock!==null&&axis!==lock;
+  });
  }
  return {hide,sync,active:()=>index,
   open(rig,i,precise){index=i;editing=precise;sync(rig)},
@@ -145,7 +186,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
     const group=document.createElement('optgroup');group.label=key;
     groups.set(key,group);preset.append(group);
    }
-   groups.get(key).append(new Option(row.id+' · '+eye+' + '+mouth+' · '+row.level+'%'+(row.risk?' ⚠':''),row.id));
+   groups.get(key).append(new Option(eye+' + '+mouth+' · '+row.level+'%'+(row.risk?' ⚠':''),row.id));
   }
   preset.value=current;
  }
@@ -192,16 +233,41 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
   animation=requestAnimationFrame(tick);updateMotion();
  };
  const xyz=['X','Y','Z'].map(k=>$('rig'+k));
- let editor=null;
+ let editor=null,axes=null;
+ function syncAxes(){
+  if(!axes&&rig.a13)axes=axisPanel(joint,settings=>{
+   rig.tools.cancel();
+   rig.setA13(settings);
+   syncAxes();bone();deform();
+  },value=>{
+   const axis=axisOf(rig);
+   if(axis!==null&&Number.isFinite(value)){
+    rig.tools.angle(+joint.value,axis,value);
+    deform();
+   }
+   bone();
+  });
+  axes?.sync(rig);
+  const lock=axisOf(rig);
+  xyz.forEach((el,i)=>{
+   el.disabled=lock!==null&&lock!==i;
+   el.step=lock===null?'1':'0.1';
+   el.parentElement.style.opacity=el.disabled?'.48':'';
+  });
+ }
  function precision(index,axis,value){
   if(!rig||index!==+joint.value||editor.active()!==index)return;
-  if(value!==null&&rig.angles[index][axis]!==value){rig.angles[index][axis]=value;deform()}
+  if(value!==null&&rig.angles[index][axis]!==value){
+   if(axisOf(rig)===null)rig.angles[index][axis]=value;
+   else rig.tools.angle(index,axis,value);
+   deform();
+  }
   bone();
  }
  function directHint(){
   const hint=$('rigDirectHint');
   hint.hidden=$('rigDirectRow').hidden||!$('rigDirect').checked;
-  hint.textContent=t(!$('rigBones').checked||isolate.checked?'선택만 보기를 끄고 골격 표시를 켜세요.':'골격의 점이나 선을 끌어 포즈를 바꿉니다. 빈 곳이나 Alt를 누르고 끌면 카메라가 회전합니다.');
+  hint.textContent=t(!$('rigBones').checked||isolate.checked?'선택만 보기를 끄고 골격 표시를 켜세요.':'끌면 화면 평면에서 움직입니다. 연동 모드에서 끌던 중 Shift를 누르고 시작점 주위를 돌리면 비틀립니다. Alt는 시점 회전입니다.');
  }
  $('rigDirect').onchange=e=>{
   if(!rig||rig.joints.length!==64)return;
@@ -212,9 +278,26 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
   }
   setRigDirect(enabled);
  };
+ function boneLabel(i){
+  const {name,driver,area}=rig.boneMap[i];
+  const title=label(name.replace('_elbow_twist','_forearm_twist').replace('_knee_twist','_shin_twist'));
+  return '#'+(i+1)+' '+title+(area!==i&&area>=0?' ['+t('표시 영역')+' #'+(area+1)+']':'')+(i===driver?'':' → '+label(rig.joints[driver]));
+ }
+ function boneOptions(){
+  const old=part.value;
+  part.querySelectorAll('optgroup[data-bones]').forEach(g=>g.remove());
+  if(rig.boneMap&&rigTools().rigExtendedPicking){
+   const g=document.createElement('optgroup');g.dataset.bones='1';g.label=t('전체 관절 선택');
+   rig.boneMap.forEach(({name},i)=>{
+    const o=new Option(boneLabel(i),'bone:'+i);o.title=o.text;g.append(o);
+   });
+   part.append(g);part.value=old;
+  }else if(old.startsWith('bone:')){part.value='';select()}
+ }
  function refreshTools(){
   if(!rig)return;
   const flags=rigTools();
+  if(joint.options.length)boneOptions();
   const prior=$('rigDirect').checked;
   $('rigDirectRow').hidden=rig.joints.length!==64;
   $('rigDirect').checked=!$('rigDirectRow').hidden&&flags.rigDirectManipulation===true;
@@ -310,7 +393,8 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
    const value=rig.angles[+joint.value][i];
    el.value=value;$(el.id+'Out').textContent=Math.round(value*10)/10+'°';
   });
-  joint.title=rig.joints[+joint.value];
+  joint.title=label(rig.joints[+joint.value]);
+  axes?.update(rig);
   editor?.sync(rig);
  }
  function shape(){
@@ -326,7 +410,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
   rig.names.forEach((s,i)=>{
    const c=category(i,s,rig.exprCount);
    if(group.value&&+group.value!==c)return;
-   const title=c===6?toeLabel(s):s;
+   const title=c===6?toeLabel(s):label(s);
    if(q&&!((s+' '+title+' '+label(s)+' '+t(sections[c])).toLowerCase().includes(q)))return;
    option(channel,i,title);
   });
@@ -337,17 +421,19 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
  function pick(key,b,precise){
   editor?.hide();
   part.value=key;joint.value=String(b);bone();select();
+  if(key.startsWith('bone:')&&+key.slice(5)!==b)precise=false;
   if(precise!==undefined){
    editor??=pointEditor(precision);
-   editor.open(rig,b,precise);
+   editor.open(rig,key.startsWith('bone:')?+key.slice(5):b,precise);
+   rig.tools.refresh();
   }
   const region=key==='left_eye'?1:key==='right_eye'?2:['mouth','upper_lip','lower_lip','chin_region','nose_region'].includes(key)?3:['tongue','pupils'].includes(key)?4:0;
   if(region||group.value){group.value=region?String(region):'';find.value='';filter()}
  }
  function stats(){
-  $('rigStats').textContent=(rig.adaptive?'TENSORA Rig · ':'')+t('{0}개 관절',rig.joints.length)+(rig.jointCount>rig.joints.length?' + '+t('보조 {0}',rig.jointCount-rig.joints.length):'');
+  $('rigStats').textContent=t('{0}개 관절',rig.joints.length)+(rig.jointCount>rig.joints.length?' + '+t('보조 {0}',rig.jointCount-rig.joints.length):'');
   if(rig.adaptive&&rigTools().rigExtendedPicking){
-   $('rigStats').textContent='TENSORA Rig · '+t('제어 {0} · 자동 보조 {1}',rig.joints.length,rig.jointCount-rig.joints.length);
+   $('rigStats').textContent=t('제어 {0} · 자동 보조 {1}',rig.joints.length,rig.jointCount-rig.joints.length);
   }
   $('rigStats2').textContent=t('표정 {0}  ·  형태 {1}',rig.exprCount,rig.names.length-rig.exprCount);
  }
@@ -356,23 +442,25 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
   queueMicrotask(()=>{buildGroups();updateMotion()});
   $('rigTabLabel').textContent=t(loading?'준비 중…':'부위 · 리깅');
   if(!rig)return;
-  for(const o of part.options)o.text=o.value?t(labels[o.value]||label(o.value)):t('전체 메시');
+  boneOptions();
+  for(const o of part.options)if(!o.value.startsWith('bone:'))o.text=o.value?t(labels[o.value]||label(o.value)):t('전체 메시');
   for(const o of joint.options)o.text=label(rig.joints[+o.value]);
   for(const o of group.options)o.text=t(sections[+o.value]);
   if(rig.names.some(name=>name.includes('_Toe_')))filter();
   if(channel.options[0]?.value==='')channel.options[0].text=t('검색 결과 없음');
-  stats();directHint();editor?.sync(rig);
+  stats();directHint();axes?.sync(rig);editor?.sync(rig);
  });
  function init(){
   stop();edited=false;motion.value='';
   preset.value='neutral';strength.value=100;showPreset();
   part.replaceChildren();option(part,'','전체 메시');
   for(const k of rig.parts)option(part,k,labels[k]||label(k));
+  boneOptions();
   joint.replaceChildren();rig.joints.forEach((s,i)=>option(joint,i,label(s)));
   group.replaceChildren();sections.forEach((s,i)=>{if(i!==6||rig.names.some(n=>n.includes('_Toe_')))option(group,i||'',s)});
   find.value='';$('rigBones').checked=false;isolate.checked=false;
   stats();
-  select();bone();filter();$('rigPane').scrollTop=0;
+  syncAxes();select();bone();filter();$('rigPane').scrollTop=0;
  }
  $('meshTab').onclick=()=>{
   stop();
@@ -380,15 +468,25 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
   panel(false);if(rig){rig.select();rig.bones(false)}};
  part.onchange=()=>{
   const k=part.value;
+  if(k.startsWith('bone:'))return pick(k,rig.boneMap[+k.slice(5)].driver,false);
   const b=({mouth:'head',torso:'hips',right_palm:'right_hand',left_palm:'left_hand',right_forearm:'right_elbow',left_forearm:'left_elbow',eyes:'left_eye'})[k]||k;
   const i=rig.joints.indexOf(b);pick(k,i>=0?i:Math.max(0,rig.joints.indexOf('head')));
  };
  isolate.onchange=select;
  $('rigFocus').onclick=()=>part.value?rig.focus():viewport().home();
  $('rigBones').onchange=e=>{rig.bones(e.target.checked);directHint()};
- joint.onchange=()=>{editor?.hide();bone()};
+ joint.onchange=()=>{
+  editor?.hide();
+  if(rig.boneMap&&rigTools().rigExtendedPicking)return pick('bone:'+joint.value,+joint.value,false);
+  bone();
+ };
  xyz.forEach((el,i)=>el.oninput=()=>{rig.tools.angle(+joint.value,i,+el.value);bone();deform()});
- $('rigRest').onclick=()=>{rig.angles[+joint.value].fill(0);bone();deform()};
+ $('rigRest').onclick=()=>{
+  const axis=axisOf(rig);
+  if(axis===null)rig.angles[+joint.value].fill(0);
+  else rig.tools.angle(+joint.value,axis,0);
+  bone();deform();
+ };
  group.onchange=filter;find.oninput=filter;channel.onchange=shape;
  amount.oninput=()=>{
   if(!channel.value||rig.jointsOnly)return;
@@ -397,10 +495,12 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
   shape();deform();
  };
  $('rigZero').onclick=()=>{amount.value=0;amount.oninput()};
- $('rigReset').onclick=()=>{rig.angles.forEach(v=>v.fill(0));rig.weights.fill(0);init();rig.bones(false);deform();edited=false;viewport().home()};
+ $('rigReset').onclick=()=>{rig.setA13?.({mode:'linked',axis:2});rig.angles.forEach(v=>v.fill(0));rig.weights.fill(0);init();rig.bones(false);deform();edited=false;viewport().home()};
  function applySaved(saved){
   if(!rig||!saved||!Array.isArray(saved.angles)||!Array.isArray(saved.weights))return;
   if(saved.angles.length!==rig.angles.length||saved.weights.length!==rig.weights.length)return;
+  rig.setA13?.(saved.a13??{mode:'linked',axis:2});
+  syncAxes();
   saved.angles.forEach((row,i)=>{for(let k=0;k<3;k++)rig.angles[i][k]=Number(row[k])||0});
   saved.weights.forEach((v,i)=>{rig.weights[i]=Number(v)||0});
   pendingSaved=saved;
@@ -429,7 +529,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
   get attached(){return !!rig},
   get loading(){return loading},
   get loadingChannels(){return loadingChannels},
-  get posed(){return !!rig&&(!!motion.value||rig.weights.some(Boolean)||rig.angles.some(axis=>axis.some(Boolean)))},
+  get posed(){return !!rig&&(axisOf(rig)!==null||!!motion.value||rig.weights.some(Boolean)||rig.angles.some(axis=>axis.some(Boolean)))},
   get dirty(){return edited&&this.posed},
   markSaved(){edited=false},
   snapshot(){
@@ -437,6 +537,7 @@ export function rigDesk({req,viewport,safe,onChange,onFailure,allowRig=()=>true,
    stop();
    if(!this.posed)return {clear:true};
    return {
+    ...(axisOf(rig)!==null?{a13:{mode:rig.a13.mode,axis:rig.a13.axis}}:{}),
     angles:rig.angles.map(row=>[+row[0],+row[1],+row[2]]),
     weights:Array.from(rig.weights,v=>+v),
     preset:preset.value||'neutral',

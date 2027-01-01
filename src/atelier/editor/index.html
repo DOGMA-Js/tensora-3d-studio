@@ -1,7 +1,7 @@
 
 <header>
  <button type="button" id="closeStudio" title="스튜디오로 돌아가기 (Esc)" aria-label="스튜디오로 돌아가기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 5-7 7 7 7"/></svg><span>스튜디오</span></button>
- <div class="brand"><svg viewBox="0 0 46 40" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 35C3 5 34 0 43 10M11 37C8 16 32 4 43 14M21 37C10 18 33 10 43 18M32 37C12 25 33 15 43 22M42 36C25 31 27 20 43 26"/></svg><div><b>TENSORA</b><span>Hair Atelier</span></div></div>
+ <div class="brand"><svg viewBox="0 0 46 40" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 35C3 5 34 0 43 10M11 37C8 16 32 4 43 14M21 37C10 18 33 10 43 18M32 37C12 25 33 15 43 22M42 36C25 31 27 20 43 26"/></svg><div><b>헤어 편집</b></div></div>
  <div id="hist"><button data-icon="undo" id="undo" title="실행 취소 (Ctrl Z)"></button><button id="redo" data-icon="redo" title="다시 실행 (Ctrl Y)"></button></div>
  <div class="actions"><button id="returnModel" hidden>현재 모델</button><button id="removeStudio" hidden>적용 해제</button><button id="open" data-icon="open">불러오기</button><button id="save" data-icon="save">작업 저장</button><button id="export" data-icon="download">내보내기</button><button id="applyStudio" class="main" data-icon="apply">모델에 적용</button></div>
 </header>
@@ -16,7 +16,7 @@
    <button id="compareClose" title="비교 종료 (Esc)">비교 종료</button>
   </div>
  </div>
- <div class="model"><i></i><span id="headName">Example C</span><small>GNM v4</small></div>
+ <div class="model"><i></i><span id="headName">기본 모델</span></div>
  <button id="scalp" aria-pressed="false" title="원본 GLB의 두피 확인">두피 보기</button>
  <select id="density" aria-label="화면 표시 밀도"><option value="3072">빠르게 · 3K</option><option selected value="8192">표준 · 8K</option><option value="16384">정밀 · 16K</option></select>
  <div class="motionBar">
@@ -34,7 +34,7 @@
 <aside>
  <div class="inset">
   <div class="row"><h1>스타일</h1><button id="reset" data-icon="reset">초기화</button></div>
-  <div id="lumiLook" aria-label="루미 컬렉션"></div>
+  <div id="lumiLook" aria-label="헤어 스타일"></div>
   <div class="looks" id="looks" role="group" aria-label="기본 스타일"></div>
   <div class="row"><h2>이미지 조형</h2><button id="compareToggle" type="button" aria-pressed="false" aria-controls="comparison" disabled>나란히 비교</button><button id="lookbookButton" aria-haspopup="dialog" aria-controls="lookbook">4방향 참고 이미지</button></div>
   <div class="looks" id="photoLooks" role="group" aria-label="이미지 조형"></div>
@@ -83,10 +83,10 @@
  <details class="inset" id="length"><summary>모발 길이 설정 <b id="lengthValue"></b></summary>
   <p>앞머리는 위의 앞머리 길이로, 나머지는 여기서 조절합니다. 빗질, 정돈, 묶음 이동 중에는 구간별 길이가 고정됩니다.</p><div id="lengthControls"></div>
  </details>
- <div class="bottom"><span>DOT V9 &nbsp; · &nbsp; ATELIER 5 &nbsp; / &nbsp; 128,577 ROOTS</span><button id="question" data-icon="help">사용법</button></div>
+ <div class="bottom"><span>모근 128,577개</span><button id="question" data-icon="help">사용법</button></div>
 </aside>
 </main>
-<div id="loading">모근과 GNM 헤드를 불러오고 있습니다…</div>
+<div id="loading">모근과 머리 모델를 불러오고 있습니다…</div>
 <div role="status" id="toast" hidden></div>
 <input type="file" accept=".glb,.json" hidden id="file">
 <dialog id="lookbook" aria-labelledby="bookTitle">
@@ -100,7 +100,7 @@
  <button id="full" class="tile"><b>전체 128,577가닥 · NPZ</b><small>기본 자세 · PC 권장 · 약 105MB · 가닥별 재계산</small></button>
  <button id="image" class="tile"><b>이미지 · PNG</b><small>도구와 메뉴를 숨긴 현재 화면</small></button>
  <p id="outNote"></p></dialog>
-<dialog id="about"><div class="row"><h2>Hair Atelier 사용법</h2><button class="close">닫기</button></div>
+<dialog id="about"><div class="row"><h2>헤어 편집 사용법</h2><button class="close">닫기</button></div>
  <p><b>나란히 비교</b>　이미지 조형에서 스타일을 고르고 나란히 비교를 누르세요. 왼쪽 모델을 돌리다 놓으면 가장 가까운 방향에 맞춰 오른쪽 그림이 바뀝니다. 비교 종료 또는 Esc로 원래 구도에 돌아갑니다.</p>
  <p><b>커트 (C)</b>　가위 반경을 정하고 자를 높이에서 클릭하거나 옆으로 드래그하세요. 원의 가운데 선에서 머리끝까지 잘립니다. 묶은 머리는 고무줄 아래에서 자를 수 있습니다. 한 번의 드래그는 실행 취소 한 번으로 되돌립니다.</p>
  <p><b>결 정돈 (S)</b>　반경과 강도를 정하고 엉킨 곳을 누르거나 쓸어 보세요. 주변 가닥을 따라 결이 정돈됩니다. 빗질과 정돈, 커트 중에는 실시간 움직임이 멈춥니다.</p>
@@ -116,7 +116,7 @@
  <p><b>묶기</b>　먼저 스타일을 고르고 묶기 도구를 켜세요. 뒷모습에서 원을 끌면 높이와 좌우 위치를 조절하기 쉽습니다. 영역을 끄면 그 부분만 풀립니다. 길이가 부족한 가닥은 묶음에서 빠집니다.</p>
  <p><b>빗질과 정돈</b>　묶은 가닥은 고무줄 아래부터, 풀린 가닥은 뿌리 다음부터 바뀝니다. 부위 선택은 모근을 기준으로 합니다. 스타일을 바꾸면 커트를 포함한 손질 기록이 초기화되며 실행 취소로 복구할 수 있습니다.</p>
  <p><b>불러오기</b>　GNM v4 원본 구조를 유지한 GLB 또는 작업 JSON을 선택하세요. 다른 헤드에서 저장한 작업은 동일한 GLB를 먼저 열고 JSON을 선택하세요. 몸통과 어깨의 간섭은 따로 확인해야 합니다. 모든 처리는 이 기기에서 실행됩니다.</p>
- <p><b>루미 포니테일</b>　랜딩 H01에서 가져온 은빛 포니테일입니다. 꼬리 길이 74 cm는 원래 배율입니다. 가닥별 실제 길이는 서로 다릅니다.</p>
+ <p><b>포니테일</b>　은빛 포니테일입니다. 꼬리 길이 74 cm는 원래 배율입니다. 가닥별 실제 길이는 서로 다릅니다.</p>
  <p><b>모델에 적용</b>　현재 열었던 스튜디오 모델에 정지 상태의 헤어를 미리 봅니다. 실험실을 끄거나 모델을 바꾸면 미리보기가 해제됩니다. 원본 GLB는 바뀌지 않습니다. 편집은 작업 저장으로, 모발 곡선은 NPZ로 따로 보관하세요.</p>
  <button id="demo" class="tile">기본 헤드로 돌아가기</button>
 </dialog>

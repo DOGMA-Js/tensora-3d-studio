@@ -262,7 +262,7 @@ function mountMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,onSpeed,o
   duration.textContent=t('{0}초',(v.duration||0).toFixed(1));
   if(g.category==='arms')play.querySelector('.bm-versions').textContent=v.label;
   if(v.styleId)play.querySelector('.bm-versions').textContent=walkHeight?walkHeight+'cm':t('맨발');
-  title(play,g.title+' · '+(g.description||v.source+' · '+v.clip));
+  title(play,g.title+' · '+(g.description||v.label));
  }
  function renderList(){
   const words=query.value.trim().split(/\s+/).map(norm).filter(Boolean);
@@ -342,7 +342,7 @@ function mountMotionPanel({root,groups,onSelect,onToggle,onStop,onSeek,onSpeed,o
     if(has){
      if(!entry.variant.styleId)for(const v of entry.group.variants)variant.append(option(v.id,v.label));
      variant.value=state.clipId;
-     origin.textContent=entry.variant.description||entry.group.description||entry.variant.source+' · '+entry.variant.clip;
+     origin.textContent=entry.variant.description||entry.group.description||entry.variant.label;
      origin.title=origin.textContent;variant.title=entry.variant.label;
     }else{origin.textContent=initialHint;origin.title=origin.textContent}
     travel.disabled=!has||entry.variant.travel===false;

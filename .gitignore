@@ -15,6 +15,14 @@ models/
 !/engine/bust_topology.npz
 !/engine/bust_anchor.npz
 !/engine/atlas_v5.npz
+# Reviewed native rig corrections only. Keep other model archives private.
+!/engine/native_f/a10_f.npz
+!/engine/native_f/a11_f.npz
+!/engine/native_f/a12_f.npz
+!/engine/native_f/a23_reference.npz
+!/engine/native_f/a78.npz
+!/engine/native_f/a9_f.npz
+!/engine/native_f/refit_mask.npz
 # Reviewed hand and foot atlas patches and sculpt offsets only.
 !/presets/limbs/forefoot.npz
 !/presets/limbs/female-feet.npz

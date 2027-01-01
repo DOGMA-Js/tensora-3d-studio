@@ -51,8 +51,8 @@ function hairV10Panel(){
  const group=(id,label,labels)=>`<div class="limbRow" role="radiogroup" aria-label="${label}"><span>${label}</span>
     ${Object.entries(labels).map(([k,name])=>`<label><input type="radio" name="lab-hair-${id}" value="${k}"><span>${name}</span></label>`).join('')}</div>`;
  return `<div class="labOptions labGeneration">
-  <div class="labRow"><div><label for="lab-hairV10">헤어 V10 물리 생성</label><span>다음 생성부터</span>
-   <p class="sub" id="labHairV10Hint">물리 SDF 표면 슬라이딩과 3단 클럼핑으로 두상에 맞춘 독립 헤어 메시를 함께 생성합니다. 전신+얼굴과 얼굴 단독에 적용되며 원본 두상·리깅 메시는 유지됩니다. 다시 생성해야 합니다.</p></div>
+  <div class="labRow"><div><label for="lab-hairV10">헤어 물리 생성</label><span>다음 생성부터</span>
+   <p class="sub" id="labHairV10Hint">모발을 두피 표면에 따라 모아 두상에 맞춘 독립 헤어 메시를 함께 생성합니다. 전신+얼굴과 얼굴 단독에 적용되며 원본 두상·리깅 메시는 유지됩니다. 다시 생성해야 합니다.</p></div>
    <input id="lab-hairV10" type="checkbox" role="switch" aria-describedby="labHairV10Hint"></div>
   <div id="labHairV10Options" hidden>
    ${group('style','스타일',hairStyleLabels)}
@@ -97,18 +97,18 @@ function limbPanel(){
 // Keep the original controls mounted so closing a group never resets an option.
 const comparisonLabels={
  earTrace:['기존 추정','윤곽 추적'],
- autoEars:['자동 복원 전','자동 복원 후'],hairV10:['원본 두상','V10 · 단발'],
+ autoEars:['자동 복원 전','자동 복원 후'],hairV10:['원본 두상','단발'],
  limbs:['사진 유지','발 프리셋'],light:['기본 조명','원본 색상'],
  region:['보정 전','주변색 보정'],
- adaptiveRig:['GNM · 88','TENSORA · 108'],
- bustTopo:['기존 GNM','V4 · 중앙 쿼드']
+ adaptiveRig:['기본 리그','체형 맞춤 리그'],
+ bustTopo:['기본 메시','중앙 사각면']
 };
-function experiment(id,body,date='',version=''){
+function experiment(id,body,date=''){
  const [before,after]=comparisonLabels[id]||['적용 전','적용 후'];
  const picture=(side,label)=>`<figure><img loading="lazy" decoding="async" width="600" height="434"
      src="/static/lab-examples/${id}-${side}.${id==='bustTopo'&&side===1?'png':'jpg'}" alt="${label}"><figcaption>${label}</figcaption></figure>`;
  return `<div class="labExperiment" data-experiment="${id}">
-  ${date?`<div class="labDate">${version?`<b>${version}</b>`:''}<time datetime="${date}+09:00">${date.slice(5,10).replace('-','.')} · ${date.slice(11)}</time></div>`:''}
+  ${date?`<div class="labDate"><time datetime="${date}+09:00">${date.slice(5,10).replace('-','.')} · ${date.slice(11)}</time></div>`:''}
   ${body}
   <details class="labExample">
    <summary><i data-i="Images" aria-hidden="true"></i><span>전후 비교</span><i data-i="ChevronDown" aria-hidden="true"></i></summary>
@@ -139,7 +139,7 @@ export function generationTools(){
 }
 export function sculptTools(){
  return `<button type="button" id="openAtlasV5" data-body-only aria-expanded="false" aria-controls="atlasV5Panel">
-  <i data-i="SlidersHorizontal"></i>Shape Atlas<i data-i="ChevronDown"></i>
+  <i data-i="SlidersHorizontal"></i>체형 조형<i data-i="ChevronDown"></i>
  </button>
  <section id="atlasV5Panel" aria-labelledby="openAtlasV5" hidden></section>
  <div class="scFinishGrid">
@@ -150,7 +150,7 @@ export function sculptTools(){
  <label class="scGuide"><input id="lab-guide" type="checkbox">좌우 대칭 가이드</label>
  <details data-body-only class="nextGeneration"><summary>다음 모델 생성 설정</summary>
  <label><input type="checkbox" id="atlasPrefit" aria-describedby="atlasOrderHint">텍스처를 입히기 전에 사진에 맞추기</label>
- <p class="sub" id="atlasOrderHint">전신 자동 보정에 Shape Atlas를 적용합니다.</p>
+ <p class="sub" id="atlasOrderHint">전신 자동 보정에 체형 조형을 적용합니다.</p>
  <label><input type="checkbox" id="lab-humanDelight">인체 디라이팅</label>
  ${limbPanel()}
  </details>`;
@@ -165,10 +165,10 @@ const rigRows=[['rigDefault','rigAdaptive','rigSummary','rigHint','rigTitle'],
                ['labDefaultRig','lab-adaptiveRig','labRigSummary','labRigHint','labRigTitle'],
                ['paneDefaultRig','paneAdaptiveRig','paneRigSummary','paneRigHint','paneRigTitle']];
 const rigText={
- ko:['전신 리그','기본 GNM · 88본','TENSORA Rig · 108본','정적 메시','한 번에 하나만 켤 수 있습니다. 둘 다 끄면 전신 포즈·표정과 모션이 꺼집니다. 일반 GLB와 OBJ 저장은 유지됩니다.','리그를 불러오는 동안에는 변경할 수 없습니다.','모션이나 조형을 종료하고 편집한 포즈를 저장하거나 초기화한 뒤 전환하세요.','부위·리깅 탭에서 전신 리그를 켜세요.'],
- en:['Body rig','GNM default · 88 bones','TENSORA Rig · 108 bones','Static mesh','Choose one rig. Turn both off to disable body poses, expressions and motion. Standard GLB and OBJ exports remain available.','Wait for the rig to finish loading.','Exit motion or sculpting and save or reset any pose edits before switching.','Enable a body rig in the Rigging tab.'],
- ja:['全身リグ','標準 GNM · 88ボーン','TENSORA Rig · 108ボーン','静的メッシュ','選択できるリグは1つです。両方をオフにすると全身のポーズ・表情・モーションは無効になります。通常のGLBとOBJは保存できます。','リグの読み込み中です。','モーションや造形を終了し、編集したポーズを保存またはリセットしてください。','リギングタブで全身リグを有効にしてください。'],
- 'zh-CN':['全身绑定','默认 GNM · 88 根骨骼','TENSORA Rig · 108 根骨骼','静态网格','一次只能开启一种绑定。全部关闭后，全身姿势、表情和动作将停用，仍可导出普通 GLB 和 OBJ。','请等待绑定加载完成。','请退出动作或雕刻模式，并保存或重置编辑过的姿势。','请在绑定选项卡中开启全身绑定。']
+ ko:['전신 리그','기본 리그','체형 맞춤 리그','정적 메시','한 번에 하나만 켤 수 있습니다. 둘 다 끄면 전신 포즈·표정과 모션이 꺼집니다. 일반 GLB와 OBJ 저장은 유지됩니다.','리그를 불러오는 동안에는 변경할 수 없습니다.','모션이나 조형을 종료하고 편집한 포즈를 저장하거나 초기화한 뒤 전환하세요.','부위·리깅 탭에서 전신 리그를 켜세요.'],
+ en:['Body rig','Basic rig','Adaptive rig','Static mesh','Choose one rig. Turn both off to disable body poses, expressions and motion. Standard GLB and OBJ exports remain available.','Wait for the rig to finish loading.','Exit motion or sculpting and save or reset any pose edits before switching.','Enable a body rig in the Rigging tab.'],
+ ja:['全身リグ','標準リグ','体型適応リグ','静的メッシュ','選択できるリグは1つです。両方をオフにすると全身のポーズ・表情・モーションは無効になります。通常のGLBとOBJは保存できます。','リグの読み込み中です。','モーションや造形を終了し、編集したポーズを保存またはリセットしてください。','リギングタブで全身リグを有効にしてください。'],
+ 'zh-CN':['全身绑定','基础绑定','体型适配绑定','静态网格','一次只能开启一种绑定。全部关闭后，全身姿势、表情和动作将停用，仍可导出普通 GLB 和 OBJ。','请等待绑定加载完成。','请退出动作或雕刻模式，并保存或重置编辑过的姿势。','请在绑定选项卡中开启全身绑定。']
 };
 function rigLabels(){return rigText[globalThis.window?.GNM_LANG?.current?.()]||rigText.ko}
 export function rigPanel(page='general'){
@@ -183,10 +183,10 @@ export function rigPanel(page='general'){
  </section>`;
 }
 const rigTools=[
- ['rigDirectManipulation','리그 직접 드래그','골격의 점이나 선을 끌어 포즈를 바꿉니다. 빈 곳이나 Alt를 누르고 끌면 카메라가 회전합니다.'],
+ ['rigDirectManipulation','리그 직접 드래그','끌면 화면 평면에서 움직입니다. 연동 모드에서 끌던 중 Shift를 누르고 시작점 주위를 돌리면 비틀립니다. Alt는 시점 회전입니다.'],
  ['rigLinkedMotion','팔·머리 관절 연동','드래그와 관절 회전 슬라이더에서 같은 쪽 어깨·팔꿈치·손목 또는 머리와 목이 함께 움직입니다.'],
  ['rigPointEditor','관절 정밀 조절','골격의 점을 클릭해 그 자리에서 선택한 관절만 0.1° 단위로 조절합니다.'],
- ['rigExtendedPicking','TENSORA 관절 선택 확장','파란색 제어 관절 64개와 연결선의 선택 범위를 넓힙니다. 회색 보조 본 44개는 자동으로 따라옵니다. GNM은 유지됩니다.']
+ ['rigExtendedPicking','전체 관절 선택','부위 목록과 골격에서 108개 본을 선택합니다. 회색 보조 본 44개는 화살표 뒤의 제어 관절로 조절합니다. 겹친 점은 반복 클릭하세요.']
 ];
 function rigToolRows(){
  return rigTools.map(([id,name,hint])=>`<div class="labRow">
@@ -204,36 +204,36 @@ export function labPanel(){
   </div>
   <p id="labError" class="sub" role="status" hidden></p>
   <div id="labSections">
-  ${group('head','ScanFace','헤어','헤어 아틀리에 · V10 물리 생성',`
-   ${experiment('hairV10',hairV10Panel(),'2026-12-28T22:24','V10')}
-   ${experiment('hairAtelier',`<div class="labRow"><div><label for="lab-hairAtelier">헤어 아틀리에</label><span>현재 모델 · 즉시 적용</span>
-    <p class="sub" id="labAtelierHint">왼쪽 헤어 아이콘으로 루미 포니테일 등 11가지 스타일을 편집합니다. 원본과 작업 기록은 유지됩니다. 설정을 끄면 적용한 헤어가 사라집니다.</p>
-    </div><input id="lab-hairAtelier" type="checkbox" role="switch" aria-describedby="labAtelierHint"></div>`,'2026-12-30T00:08','5.2')}
+  ${group('head','ScanFace','헤어','헤어 편집 · 물리 생성',`
+   ${experiment('hairV10',hairV10Panel(),'2026-12-28T22:24')}
+   ${experiment('hairAtelier',`<div class="labRow"><div><label for="lab-hairAtelier">헤어 편집</label><span>현재 모델 · 즉시 적용</span>
+    <p class="sub" id="labAtelierHint">왼쪽 헤어 아이콘으로 포니테일 등 11가지 스타일을 편집합니다. 원본과 작업 기록은 유지됩니다. 설정을 끄면 적용한 헤어가 사라집니다.</p>
+    </div><input id="lab-hairAtelier" type="checkbox" role="switch" aria-describedby="labAtelierHint"></div>`,'2026-12-30T00:08')}
    <div class="labRow">
     <div><label for="lab-keepAppliedHair">적용한 헤어 유지</label><span>현재 탭 · 재생성 필요 없음</span>
-     <p class="sub" id="keepAppliedHairHint">헤어 아틀리에를 켜고 헤어를 적용하세요. 메뉴를 옮기거나 같은 모델을 다시 열면 마지막으로 적용한 헤어를 보여 줍니다. 끄면 기억한 헤어와 복원된 미리보기를 지웁니다. 원본과 작업 기록은 바뀌지 않습니다.</p></div>
+     <p class="sub" id="keepAppliedHairHint">헤어 편집을 켜고 헤어를 적용하세요. 메뉴를 옮기거나 같은 모델을 다시 열면 마지막으로 적용한 헤어를 보여 줍니다. 끄면 기억한 헤어와 복원된 미리보기를 지웁니다. 원본과 작업 기록은 바뀌지 않습니다.</p></div>
     <input id="lab-keepAppliedHair" type="checkbox" role="switch" aria-describedby="keepAppliedHairHint">
    </div>
   `)}
-  ${group('body','PersonStanding','전신','다중 시점 깊이 추정 · GNM / TENSORA Rig',`
+  ${group('body','PersonStanding','전신','다중 시점 깊이 추정 · 전신 리그',`
    ${experiment('photoDepth',`<div class="labRow">
     <div><label for="lab-photoDepth">다중 시점 깊이 추정</label><span>다음 전신+얼굴 자동 보정부터</span>
      <p class="sub" id="labDepthHint">그림자 대신 정면·사선·측면의 윤곽으로 깊이를 추정합니다. 가려지거나 서로 맞지 않는 곳은 유지합니다. 겨드랑이 음영 분리와 디라이팅은 별도입니다. 다시 생성해야 합니다.</p>
     </div>
     <input id="lab-photoDepth" type="checkbox" role="switch" aria-describedby="labDepthHint">
-   </div>`,'2026-12-28T15:19','')}
-   ${experiment('adaptiveRig',rigPanel('lab'),'2026-12-30T01:00','2.7.4')}
+   </div>`,'2026-12-28T15:19')}
+   ${experiment('adaptiveRig',rigPanel('lab'),'2026-12-30T01:00')}
    <p class="sub">부위 · 리깅에서 골격 표시를 켜세요. 재생성 없이 사용할 수 있으며 실험을 꺼도 편집한 포즈는 유지됩니다.</p>
    ${rigToolRows()}
   `)}
-  ${group('mesh','Layers3','가슴 메시와 내보내기','V4 · 보강',`
+  ${group('mesh','Layers3','가슴 메시와 내보내기','메시 보강',`
    ${experiment('bustTopo',`<div class="labRow">
-    <div><label for="lab-bustTopo">가슴 보강 토폴로지 복원</label><span>V4 · 전신+얼굴 완료 작업에서 별도 GLB 저장</span>
+    <div><label for="lab-bustTopo">가슴 보강 토폴로지 복원</label><span>전신+얼굴 완료 작업에서 별도 GLB 저장</span>
      <p class="sub" id="topoHint">자동 보정 결과와 원본 사진 00·01·02·06·07이 필요합니다. 원본은 유지합니다. 보강 사본은 골격 포즈 전용이며 표정·조형·기존 작업으로 다시 열기는 지원하지 않습니다.</p>
-     <p class="sub" id="topoLimit">V4의 한계 · 체형에 비해 가슴이 매우 큰 경우 사진 속 크기와 형태를 그대로 복원하지 못합니다.</p>
+     <p class="sub" id="topoLimit">체형에 비해 가슴이 매우 큰 경우 사진 속 크기와 형태를 그대로 복원하지 못합니다.</p>
     </div>
     <input id="lab-bustTopo" type="checkbox" role="switch" aria-describedby="topoHint topoLimit">
-   </div>`,'2026-12-29T00:01','V4')}
+   </div>`,'2026-12-29T00:01')}
    <div class="labOptions labGeneration" id="labChestNotice">
    <div class="labRow"><div><strong>가슴 입체 보정</strong>
     <p class="sub">실험적 기능이며 아직 구현이 충분하지 않습니다.</p>
@@ -375,6 +375,8 @@ export function createLab(refresh,rigOptions={}){
  if(!allowed('adaptiveRig')&&rigMode==='adaptive')rigMode='gnm';
  function renderRig(){
   const words=rigLabels(),locked=!!rigOptions.locked?.();
+  const sheet=by('feature-refitA12F');
+  if(sheet)sheet.disabled=locked;
   for(const [a,b,status,hint,title] of rigRows){
    if(!by(a)||!by(b))continue;
    by(a).checked=rigMode==='gnm';
@@ -382,7 +384,7 @@ export function createLab(refresh,rigOptions={}){
    by(a).disabled=by(b).disabled=locked;
    by(title).textContent=words[0];
    by(a+'Label').textContent=words[1];by(b+'Label').textContent=words[2];
-   by(status).textContent=rigMode==='none'?words[3]:rigMode==='gnm'?'GNM':'TENSORA';
+   by(status).textContent=rigMode==='none'?words[3]:rigMode==='gnm'?words[1]:words[2];
    by(hint).textContent=locked?words[rigOptions.loading?.()?5:6]:words[4];
    by(hint).hidden=hint==='paneRigHint'&&!locked&&rigMode!=='none';
   }
@@ -463,7 +465,7 @@ export function createLab(refresh,rigOptions={}){
   by('launchPhotoFit').hidden=!photoFit;
   policy?.refresh();
   const options={...tools,hairAtelier,keepAppliedHair,bustTopo,hairV10:hairV10.enabled,photoDepth,photoFit,continuousRegionPaint,historyDelete,floatingPanels,exportFolder,stableRigLoading};
-  by('labReset').disabled=inLab('adaptiveRig')&&rigMode!=='gnm'?!!rigOptions.locked?.():
+  by('labReset').disabled=(by('feature-refitA12F')?.checked||inLab('adaptiveRig')&&rigMode!=='gnm')?!!rigOptions.locked?.():
    !policy?.gateActive()&&!Object.entries(options).some(([id,value])=>inLab(id)&&value);
   updateGroups();
   by('labError').hidden=!error;
@@ -620,7 +622,7 @@ export function createLab(refresh,rigOptions={}){
   const styleName=Object.hasOwn(hairStyleLabels,hair.style)?t(hairStyleLabels[hair.style]):'';
   const partName=Object.hasOwn(hairPartingLabels,hair.parting)?t(hairPartingLabels[hair.parting]):'';
   const qualityName=Object.hasOwn(hairQualityLabels,hair.quality)?t(hairQualityLabels[hair.quality]):'';
-  label.textContent=[t('실험실'),t('헤어 V10 물리 생성'),styleName,partName,qualityName,hair.build].filter(Boolean).join(' · ');
+  label.textContent=[t('실험실'),t('헤어 물리 생성'),styleName,partName,qualityName,hair.build].filter(Boolean).join(' · ');
   container.append(label);
  }
  window.addEventListener('gnm:language',()=>{
@@ -638,7 +640,8 @@ export function createLab(refresh,rigOptions={}){
   setRigDirect(enabled){if(!allowed('rigDirectManipulation'))return;tools.rigDirectManipulation=enabled===true;persist()},
   historyDelete:()=>historyDelete,enableHistoryDelete(){if(!allowed('historyDelete'))return;historyDelete=true;persist()},refreshRigLock(){
   const locked=!!rigOptions.locked?.();
-  if(by('lab-adaptiveRig')&&by('lab-adaptiveRig').disabled!==locked)render();
+  if(by('feature-refitA12F')&&by('feature-refitA12F').disabled!==locked)render();
+  else if(by('lab-adaptiveRig')&&by('lab-adaptiveRig').disabled!==locked)render();
   else if(by('paneAdaptiveRig')&&by('paneAdaptiveRig').disabled!==locked)renderRig();
  },adaptiveRig:()=>rigMode==='adaptive',rigMode:()=>rigMode,offHint:()=>rigLabels()[7],preview,annotate,annotateHair,bustTopo:()=>bustTopo,photoFit:()=>photoFit,earMode:()=>allowed('autoEars')?earMode({autoEars}):null,syncLink,generationHeaders,atelierEnabled:()=>hairAtelier,keepAppliedHair:()=>keepAppliedHair,hairHeaders:()=>hairV10Headers(hairV10)};
 }

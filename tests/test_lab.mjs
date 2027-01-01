@@ -115,7 +115,7 @@ test('automatic ear fitting remains opt-in in generation',()=>{
  assert.doesNotMatch(row,/checked/);
 });
 
-test('Lab groups keep every experiment reachable once, with ordered versions and paired local renders',async()=>{
+test('Lab groups keep every experiment reachable once, with ordered dates and functional labels and paired local renders',async()=>{
  const {readFileSync}=await import('node:fs');
  const html=labPanel();
  const groups=[...html.matchAll(/<details class="labGroup" id="labGroup-(\w+)">/g)];
@@ -138,7 +138,9 @@ test('Lab groups keep every experiment reachable once, with ordered versions and
  for(const id of ['chestContour','localChest','photoCurves','bustSix','sphereStudy','bustLines']){
   assert.ok(!cards.includes(id),id);
  }
- assert.ok(html.includes('<b>V4</b>')&&!html.includes('<b>V5</b>'));
+ const visible=(html+gallery+sculptTools()+generationTools()).replace(/<[^>]+>/g,' ');
+ assert.doesNotMatch(visible,/루미|TENSORA|GNM|Shape Atlas|A1[123]-?F?|\bV\d+\b|\b\d+\.\d+\.\d+\b/i);
+ for(const name of ['기본 리그','체형 맞춤 리그','전체 관절 선택','체형 조형','헤어 편집','헤어 물리 생성'])assert.ok(visible.includes(name),name);
  const pictures=[...(html+gallery).matchAll(/src="\/static\/lab-examples\/([a-zA-Z0-9]+-[01]\.(?:jpg|png))"/g)].map(m=>m[1]);
  assert.equal(pictures.length,2*cards.length);
  for(const id of cards){

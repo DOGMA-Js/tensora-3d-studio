@@ -48,7 +48,7 @@ export function adaptiveSolver(meta){
   throw Error('TENSORA Rig 데이터가 일치하지 않습니다.');
  const axes=a.frames.map(x=>new Quaternion(...x)),inv=axes.map(q=>q.clone().invert());
  const rest=a.bind.map(x=>new Vector3(...x));
- return (local,world,pos,bind,points,edges)=>{
+ return (local,world,pos,bind,points,edges,independent=false)=>{
   const drivers=local.map((q,i)=>inv[i].clone().multiply(q).multiply(axes[i]).normalize());
   const dq=world.map(q=>q.clone());
   for(let i=0;i<108;i++){
@@ -59,7 +59,11 @@ export function adaptiveSolver(meta){
     dq[i]=world[parent].clone();
     if(i>=88){
      const rule=a.helpers[i-88];
-     const [swing,slide]=evaluate(rule,drivers[rule.driver]);
+     // Only the thorax-parented scapula slide may lift the shoulder
+     // independently of its clavicle. Preserve local cap, axilla and pec
+     // support on both sides of the switch to avoid pinning the upper arm.
+     const hold=independent&&parent===3&&(rule.driver===9||rule.driver===33);
+     const [swing,slide]=hold?[new Quaternion(),new Vector3()]:evaluate(rule,drivers[rule.driver]);
      offset.add(slide.applyQuaternion(axes[i]));
      dq[i].multiply(axes[i]).multiply(swing).multiply(inv[i]);
     }

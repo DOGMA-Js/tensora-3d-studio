@@ -1,8 +1,9 @@
 import * as T from 'three';
+import {enableFibers,fiberIndex} from '../atelier/editor/fibers.js';
 
 // Receive a local captureHair result only. Never deserialize a GLB or a saved
 // hairstyle as this packet. Those inputs are parsed in the editor first.
-export function attachHair(model, packet) {
+export function attachHair(model, packet, optics=false) {
   const group = new T.Group();
   const source = model?.root?.children[0];
   if (!source || packet?.version !== 1 || !!model.body !== packet.body ||
@@ -57,8 +58,9 @@ export function attachHair(model, packet) {
       vertexShader:packet.vertex, fragmentShader:packet.fragment
     }));
     const geometry = own(new T.BufferGeometry());
-    geometry.setIndex(new T.BufferAttribute(packet.indices,1));
+    geometry.setIndex(new T.BufferAttribute(optics?fiberIndex(packet.data,packet.count):packet.indices,1));
     const hair = new T.Mesh(geometry,material);
+    if(optics)enableFibers(hair);
     hair.name='Atelier strands';
     hair.renderOrder=4;
     hair.frustumCulled=false;

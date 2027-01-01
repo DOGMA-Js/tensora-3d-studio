@@ -1,13 +1,13 @@
 import {createAppliedHair} from './applied-hair.js';
 // Keep third-party editor code and GPU buffers out of the initial page load.
-export function installAtelier({experimental=()=>true,enabled, keepAppliedHair, notify, state, get, prepare}){
- const hair=createAppliedHair({enabled,keepAppliedHair,notify});
+export function installAtelier({optics=()=>false,experimental=()=>true,enabled, keepAppliedHair, notify, state, get, prepare}){
+ const hair=createAppliedHair({optics,enabled,keepAppliedHair,notify});
  const rail=document.getElementById('atelierRail');
  let popup=null,editor=null,epoch=0;
  const t=label=>window.GNM_LANG?.t(label)??label;
  function sync(){
   rail.dataset.enabled=String(enabled());
-  rail.title=rail.ariaLabel=t('헤어 아틀리에')+(enabled()?'':' · '+t(experimental()?'실험실':'일반'));
+  rail.title=rail.ariaLabel=t('헤어 편집')+(enabled()?'':' · '+t(experimental()?'실험실':'일반'));
   hair.sync();
   rail.classList.toggle('atelier-applied',hair.applied);
  }
@@ -43,13 +43,13 @@ export function installAtelier({experimental=()=>true,enabled, keepAppliedHair, 
   const initial=state(),stamp=++epoch;
   const dialog=popup=document.createElement('dialog');
   dialog.id='atelierDialog';
-  dialog.setAttribute('aria-label',t('헤어 아틀리에'));
+  dialog.setAttribute('aria-label',t('헤어 편집'));
   const shell=document.createElement('div');shell.className='atelier-load';
   dialog.append(shell);document.body.append(dialog);
   dialog.oncancel=e=>{e.preventDefault();if(editor)editor.close();else exit()};
   dialog.showModal();rail.setAttribute('aria-busy','true');
   if(initial.busy){showMessage(shell,t('현재 작업이 끝나면 다시 열어 주세요.'),exit);return}
-  showMessage(shell,t('헤어 아틀리에를 준비하고 있습니다…'),exit);
+  showMessage(shell,t('헤어 편집을 준비하고 있습니다…'),exit);
   const model=initial.item?.status==='done'?initial.item:null;
   const name=model?model.id+'-'+initial.selected+'.glb':'Example C';
   const valid=()=>epoch===stamp&&enabled()&&state().item===initial.item&&state().selected===initial.selected;
@@ -63,7 +63,7 @@ export function installAtelier({experimental=()=>true,enabled, keepAppliedHair, 
    dialog.replaceChildren(host);
    const root=host.attachShadow({mode:'open'});
    const instance=await module.mount(root,{
-    name,bytes,applied:hair.applied,project:hair.project,
+    name,bytes,optics:optics(),applied:hair.applied,project:hair.project,
     close(action,packet,next){
      if(!valid())throw Error(t('모델이 변경되었습니다. 다시 열어 주세요.'));
      try{hair.close(initial,action,packet,next)}
@@ -76,7 +76,7 @@ export function installAtelier({experimental=()=>true,enabled, keepAppliedHair, 
   }catch(e){
    if(epoch!==stamp)return;
    dialog.replaceChildren(shell);
-   showMessage(shell,t('헤어 아틀리에를 열 수 없습니다.')+' '+String(e?.message||'').slice(0,230),exit);
+   showMessage(shell,t('헤어 편집을 열 수 없습니다.')+' '+String(e?.message||'').slice(0,230),exit);
   }
  }
  // The existing rail button still has a legacy preview action in older shells.

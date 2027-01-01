@@ -2,6 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {K,L} from './groom.js'
 import {retarget} from './rebind.js'
+import {enableFibers,fiberIndex} from './fibers.js'
 import {coverage} from './coverage.js'
 // Estimate light transmittance through the posed layers once per groom.
 // Pack the result into unused high bits in the existing WebGL data texture.
@@ -42,6 +43,11 @@ function occlusion(h){
  return shade
 }
 const vertexShader=`
+
+#ifdef HAIR_FIBERS
+ varying vec4 fiberFilter;
+ varying vec2 lockTone;
+#endif
 uniform sampler2D data;
 uniform float widthMM;
 uniform float boost;
@@ -55,16 +61,64 @@ uniform float shaped;
 varying float occl;
 varying float streak;
 vec4 pt(int i){return texelFetch(data,ivec2(i%1024,i/1024),0);}
+#ifdef HAIR_FIBERS
+uniform float fiberPixels;
+float spinSeed(float x){return fract(52.982*fract(.06711*x+.00584));}
+// Walk the original bent curve by fractional sample number. Children end
+// at different lengths; no child starts off the scalp or changes a pin.
+vec3 fiberPoint(int root,int row,float reach,vec3 fan,vec3 wave,float phase){
+ float u=max(0.,float(row-1)/64.);
+ float s=row<2?float(row):1.+64.*u*reach;
+ int k=min(64,int(s));
+ vec3 p=mix(pt(root+k).xyz,pt(root+k+1).xyz,s-float(k));
+ float bloom=smoothstep(0.,.048,u)*(.82+.18*u);
+ return p+bloom*(fan*(1.+.17*sin(phase+13.*u))+wave*sin(phase+6.5*u));
+}
+#endif
+
 void main(){
  // Each preview strip begins at the actual barycentric surface anchor.
  // Side filaments taper back into the same simulated shaft near its root.
  int ribbon=gl_VertexID/2;
+
+#ifdef HAIR_FIBERS
+ int follicle=ribbon/660,slot=(ribbon/66)%10;
+ int size=slot<1?1:slot<3?2:slot<6?3:4;
+ int member=slot-size*(size-1)/2;
+ int layer=0;
+#else
  int follicle=ribbon/594, layer=(ribbon/66)%9;
+#endif
  int j=ribbon%66, i=follicle*66+j;
  float side=(gl_VertexID%2==0)?-1.:1.;
  vec4 p=pt(i);
  float f=max(0.,float(j-1)/64.);
  vec3 tangent=pt(i+(j==65?0:1)).xyz-pt(i-(j==0?0:1)).xyz;
+
+#ifdef HAIR_FIBERS
+ int root=follicle*66;
+ vec3 anchor=pt(root).xyz;
+ float groupSeed=fract(pt(root+2).w);
+ float individual=spinSeed(537.13*groupSeed+float(member)*9.73);
+ float phi=6.283185*(groupSeed+float(member)/float(size)+.12*(individual-.5));
+ vec3 normal=normalize((anchor-vec3(0.,305.,25.))/vec3(6000.,10600.,8800.));
+ vec3 axis=abs(normal.y)<.92?vec3(0,1,0):vec3(1,0,0);
+ vec3 right=normalize(cross(normal,axis)),up=cross(normal,right);
+ float fine=pt(root).w<0.? .48:1.;
+ float spread=fine*clamp(widthMM*2.18,.47,1.57)*(.73+.48*individual);
+ vec3 fan=(cos(phi)*right+sin(phi)*up)*spread*(member==0?0.:1.);
+ vec3 wave=(cos(phi)*up-sin(phi)*right)*spread*(member==0?0.:.28);
+ float reach=member==0?1.:.902+.091*individual;
+ p.xyz=fiberPoint(root,j,reach,fan,wave,phi);
+ tangent=fiberPoint(root,min(65,j+1),reach,fan,wave,phi)-fiberPoint(root,max(0,j-1),reach,fan,wave,phi);
+ // Continuous fields in rest scalp coordinates, independent of the camera
+ // and of tip motion. Break up the sheen of neighbouring locks.
+ vec3 q=anchor*.32;
+ float a=dot(q,vec3(.77,.41,.52))+1.2*sin(.65*q.y+.38*q.z);
+ float b=dot(q,vec3(-.38,.64,.53))+.65*sin(.8*q.x);
+ lockTone=vec2(.53*sin(a)+.29*cos(1.61*b)+.18*sin(b-1.3*a),
+               .59*cos(.71*a+.62*b)+.41*sin(1.12*b));
+#endif
  tangentV=normalize(mat3(viewMatrix)*tangent);
  // The two texels preceding the rest of each strand carry per-root
  // data. Streamed poses change xyz only. Negative rim marks a fine wisp.
@@ -79,6 +133,9 @@ void main(){
  occl=floor(p.w/128.)/63.;
  p.w=mod(p.w,128.);
  float rnd=fract(p.w);
+#ifdef HAIR_FIBERS
+ rnd=fract(.72*individual+.28*groupSeed);
+#endif
  float kind=mod(floor(p.w*.5),4.);
  float region=floor(p.w*.125)/15.;
  float thick=boost*region;
@@ -208,13 +265,53 @@ void main(){
   scale*=softness*clamp(boost,0.,1.)*(wisp?0.:.76);
   opacity*=.72;
  }
+#ifdef HAIR_FIBERS
+ float halfWidth=scale*widthMM*(.73+rnd*.48)*mix(1.,.68,face)*
+  (j==0?.16:.58+.42*smoothstep(.0,.025,f))*(1.+.35*(1.-face)*(1.-smoothstep(.03,.28,f)))*(1.-.96*pow(f,4.0));
+ // Expand geometry only for sampling. Integrate the actual strip in pixels.
+ float unitMM=length(modelViewMatrix[0].xyz);
+ float px=.5*fiberPixels*projectionMatrix[1][1]*unitMM;
+ // Keep a continuous central shaft when a clump projects below one pixel.
+ float balance=member==0?1.:size==2?.72:size==3?.62:.54;
+ if(!wisp)balance*=1.+.22*(1.-smoothstep(.15,.95,f));
+ float radius=max(0.,halfWidth*balance*(.86+.28*individual));
+ float widthPx=radius*px;
+ // Avoid a uniform see-through band at the ends of long locks as the
+ // sample frequency falls. Keep fine fringe and scalp attachment unmodified.
+ if(member==0&&!wisp&&face<.5&&layers<.5){
+  float taper=1.-smoothstep(.81+.11*groupSeed,1.,f);
+  float floorPx=.49*taper*smoothstep(.015,.16,f);
+  widthPx=max(widthPx,min(floorPx,2.3*widthPx));
+ }
+ float support=widthPx+.71;
+ fiberFilter=vec4(side*support,widthPx,abs(edge));
+ v.xy+=edge*side*(support/max(.0001,px));
+#else
  v.xy+=scale*side*edge*widthMM*(.73+rnd*.48)*mix(1.,.68,face)*
   (j==0?.16:.58+.42*smoothstep(.0,.025,f))*(1.+.35*(1.-face)*(1.-smoothstep(.03,.28,f)))*(1.-.96*pow(f,4.0));
+#endif
  info=vec4(side,f,rnd,mod(floor(p.w),2.));
  gl_Position=projectionMatrix*vec4(v,1.);
 }
 `
 const fragmentShader=`
+
+#ifdef HAIR_FIBERS
+ varying vec4 fiberFilter;
+ varying vec2 lockTone;
+#endif
+
+#ifdef HAIR_FIBERS
+// CDF of a pixel square projected onto the ribbon normal. The projection
+// is triangular for a diagonal, uniform when aligned to an axis.
+uniform float fiberMSAA;
+float pixelArea(float x,vec2 n){
+ float a=max(max(n.x,n.y),.70710678),b=min(n.x,n.y);
+ float r=abs(x),tail=max(.5*(a+b)-r,0.);
+ float outside=r<.5*(a-b)? .5-r/a : tail*tail/(2.*a*max(b,.00001));
+ return x<0.?outside:1.-outside;
+}
+#endif
 uniform vec3 base;
 uniform float highlight;
 varying vec3 tangentV;
@@ -235,10 +332,25 @@ void main(){
  vec3 rim=normalize(vec3(.64,.54,-.56));
  float random=info.z;
  float side=clamp(info.x,-1.,1.);
+ float alpha=opacity;
+#ifdef HAIR_FIBERS
+ vec2 n=fiberFilter.zw/max(length(fiberFilter.zw),.0001);
+ float x=fiberFilter.x,r=fiberFilter.y;
+ float coverage=clamp(pixelArea(x+r,n)-pixelArea(x-r,n),0.,1.);
+ // On a multisample target alpha modulates both sample coverage and
+ // blending. Compensate for the two stages; skip weak edges without MSAA.
+ alpha=sqrt(clamp(alpha*coverage*1.29,0.,1.));
+ if(fiberMSAA<.5&&coverage<.22)discard;
+ if(alpha<.035)discard;
+ side=clamp(x/max(r,.55),-1.,1.);
+#endif
  float grain=.78+random*.45-.165*side*side;
  float filament=sin(8.5*side+random*20.+.8*sin(info.y*21.+random*9.));
  grain*=1.+filament*.095;
  float shift=(random-.5)*.065;
+#ifdef HAIR_FIBERS
+ shift+=.055*lockTone.y;
+#endif
  float diffuse=sqrt(max(.0,1.-pow(abs(dot(T,key)),2.)));
  float shadow=.38+.62*smoothstep(-.36,.82,dot(ns,key));
  shadow=mix(shadow,.69,smoothstep(.30,.82,info.y))*(.43+.70*loft);
@@ -269,6 +381,12 @@ void main(){
   c*=vec3(1.+.265*streak,1.+.235*streak,1.+.20*streak);
   c*=dark*(.21+.70*ao)*(.82+.21*lobe+.11*loft);
  }
+#ifdef HAIR_FIBERS
+ float band=smoothstep(.01,.19,info.y)*(1.-.56*smoothstep(.76,1.,info.y));
+ float valley=1.+(.09+.095*band)*lockTone.x;
+ float glint=spec(T,key,.065+shift,92.)*band*(.5+.5*lockTone.y);
+ c=c*valley+(.019+.064*sqrt(max(base,vec3(0.))))*glint*shadow*(1.-.7*occl);
+#endif
  c*=grain;
  // Gently compress the brightest, lightly occluded silver fibres.
  if(shaped>1.5){
@@ -276,7 +394,7 @@ void main(){
   if(peak>.54)c*= (.54+.42*(1.-exp(-2.38*(peak-.54))))/peak;
  }
  if(highlight>.5&&info.w>.5)c=mix(c,vec3(.22,.54,.44),.63);
- gl_FragColor=vec4(c,opacity);
+ gl_FragColor=vec4(c,alpha);
  #include <colorspace_fragment>
 }`
 // Remove heavy unused morph data from the in-memory preview manifest only.
@@ -302,7 +420,8 @@ function lightBuffer(bytes){
 }
 function clean(o){if(!o)return;o.removeFromParent();o.traverse(c=>{c.geometry?.dispose();for(let m of [c.material].flat())if(m){m.map?.dispose();m.dispose()}})}
 export class View {
- constructor(host){
+ constructor(host,optics=false){
+  this.optics=optics
   const r=this.r=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})
   host.prepend(r.domElement);this.host=host
   this.cam=new T.OrthographicCamera(-1,1,1,-1,.1,4000)
@@ -397,8 +516,10 @@ export class View {
      index[gap++]=q+1;index[gap++]=q+3;index[gap++]=q+2
     }
    }
-   geo.setIndex(new T.BufferAttribute(index,1))
+   this.baseIndices=index
+   if(!this.optics)geo.setIndex(new T.BufferAttribute(index,1))
    this.mesh=new T.Mesh(geo,mat)
+   if(this.optics)enableFibers(this.mesh)
    this.mesh.renderOrder=4
    this.mesh.frustumCulled=false;this.mesh.visible=!this.hidden
    this.scene.add(this.mesh)
@@ -414,6 +535,9 @@ export class View {
    a[i++]=this.anchors[idx];a[i++]=this.anchors[idx+1];a[i++]=this.anchors[idx+2];a[i++]=h.fine[m]?-h.rim[m]:h.rim[m]
    const gauge=(h.rearRim[m]?-1:1)*(h.radius[m]*2000/(h.diameter||79)+(h.rearRim[m]===2?2:0))
    for(let j=0;j<K;j++){a[i++]=p[t++];a[i++]=p[t++];a[i++]=p[t++];a[i++]=j===0?gauge:(shade?Math.min(meta,Math.floor(meta)+.9995)+128*shade[m*K+j]:meta)}
+  }
+  if(this.optics&&!this.mesh.geometry.index){
+   this.mesh.geometry.setIndex(new T.BufferAttribute(fiberIndex(a,h.count),1))
   }
   this.tex.needsUpdate=true
   this.bandMat.color.set(h.style==='lumi'?0x1d1614:0x291b19)

@@ -16,7 +16,7 @@ import {assign,assignPortrait,dirs,faceDirs,drawSet,drawPortrait} from './combin
 import {installReview} from './inspector.js';
 import {R} from './review-text.js';
 import {icons} from './icons.js';
-import {createViewport} from './viewport/index.js';
+import {createViewport,openNativeA12} from './viewport/index.js';
 
 const {t,bind,current,setLanguage,renderShell}=window.GNM_LANG;
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
@@ -44,7 +44,7 @@ const viewNames=['정면','왼쪽 45°','왼쪽 90°','왼쪽 135°','후면','�
 let reviewTools;
 const fmt=n=>Number(n).toLocaleString(current());
 const titles={face:'얼굴',body:'전신',combined:'전신+얼굴'};
-const defaultIdentityHint='0%는 T자 기본 얼굴을 유지합니다. 100%는 GNM 추적점 729개를 이용해 얼굴을 사진에 최대한 맞춥니다. 가려진 점은 적게 반영합니다.';
+const defaultIdentityHint='0%는 T자 기본 얼굴을 유지합니다. 100%는 추적점 729개를 이용해 얼굴을 사진에 최대한 맞춥니다. 가려진 점은 적게 반영합니다.';
 const defaultEarHint='반영률과 별개로 기준 측면의 귀 굴곡을 양쪽에 대칭으로 적용합니다. 귀 텍스처는 각 방향 사진을 그대로 사용합니다.';
 let currentNote='',lastStage='',lastToast='',cancelLabel='생성 취소';
 let appVersion='1.2.0',appBuild='';
@@ -115,19 +115,35 @@ const safe=fn=>async(...a)=>{try{return await fn(...a)}catch(e){error(e)}};
 function on(id,fn){$('#'+id).addEventListener('click',safe(fn))}
 async function req(url,{headers={},...opt}={}){
  const method=String(opt.method||'GET').toUpperCase();
+ let fitting;
  if((url.startsWith('rig/')||url.startsWith('bust-topology/')||
      (url.startsWith('atlas-v5/')&&url.endsWith('/rig')))&&!allowRig())throw Error(lab.offHint());
  if(url.startsWith('rig/')&&lab.adaptiveRig()&&item?.mode==='body'&&url.startsWith('rig/'+item.id+'/')){
   headers={...headers,'X-Tensora-Rig':'2.7.4'};
+  if(refitActive()){
+   headers['X-Tensora-Refit']='1';
+   const id=item.id;
+   headers['X-Tensora-Contour']=String(pecValue(id));
+   if(url.endsWith('/preview')&&pendingContour.has(id))fitting={id,value:pecValue(id)};
+  }
  }
  if(method==='POST'&&layout.enabled('exportFolder')&&$('#chooseExportFolder')?.checked&&
     /^(?:export\/[^/]+\/(?:glb|obj|base)|rig\/[^/]+\/(?:model|base)\/(?:export|blend)|bust-topology\/[^/]+|atlas-v5\/[^/]+\/(?:glb|obj|rig))$/.test(url)){
   headers={...headers,'X-Studio-Choose-Folder':'1'};
  }
+ function finishFit(ok){
+  if(!fitting||!pendingContour.has(fitting.id)||pecValue(fitting.id)!==fitting.value)return;
+  const {id,value}=fitting;
+  if(ok){
+   try{localStorage.setItem(pecKey(id),JSON.stringify(value))}catch{}
+  }else contourSettings.set(id,pendingContour.get(id));
+  pendingContour.delete(id);
+ }
  const send=()=>fetch('/api/'+url,{...opt,headers:{...headers,'X-Studio-Key':key},cache:'no-store'});
  let r;
  try{r=await send()}
  catch{
+  finishFit(false);
   if(opt.signal?.aborted)throw opt.signal.reason;
   if(method==='GET'&&!userExited){
    await new Promise(ok=>setTimeout(ok,400));
@@ -139,6 +155,7 @@ async function req(url,{headers={},...opt}={}){
    throw Error('로컬 실행기 연결을 확인한 후 다시 열어 주세요.');
   }
  }
+ finishFit(r.ok);
  if(!r.ok){
   if(r.status===403){
    const alive=await checkHealth();
@@ -370,7 +387,45 @@ const generationRoot=$('#generationTools'),sculptExtras=$('#sculptExtras');
 generationRoot.innerHTML=generationTools();sculptExtras.innerHTML=sculptTools();
 drawIcons(sculptExtras);
 const translateGen=bind(generationRoot),translateExtras=bind(sculptExtras);
-const lab=createLab(()=>{desk.refreshTools();sculpt.syncFit();showRelief();syncActions();hairAtelier.sync()},{
+const refitActive=()=>layout.items.has('refitA12F')&&layout.enabled('refitA12F');
+let priorRefit=refitActive();
+const contourSettings=new Map(),pendingContour=new Map();
+const pecKey=id=>'tensora.nativeContour.v1.'+id;
+function pecValue(id){
+ if(!contourSettings.has(id)){
+  let value;
+  try{value=JSON.parse(localStorage.getItem(pecKey(id)))}catch{}
+  contourSettings.set(id,Number.isInteger(value)&&value>=0&&value<=150?value:100);
+ }
+ return contourSettings.get(id);
+}
+function syncContour(){
+ const el=$('#nativePec');
+ if(!el)return;
+ el.hidden=!(item?.mode==='body'&&lab.adaptiveRig()&&refitActive()&&desk.attached);
+ if(el.hidden)return;
+ const slider=$('#pecContour'),val=pecValue(item.id);
+ if(slider.dataset.job!==item.id||Number(slider.dataset.saved)!==val){
+  slider.dataset.job=item.id;slider.dataset.saved=String(val);
+  slider.value=String(val);$('#pecLevel').textContent=val+'%';
+ }
+ slider.disabled=!!(busy||switchingModel||desk.loading||savingLook||bodyMotion.active||sculpt.active||rigExporting||exportingTopo);
+ $('#pecApply').disabled=slider.disabled||slider.valueAsNumber===val;
+}
+$('#pecContour').oninput=e=>{$('#pecLevel').textContent=e.target.value+'%';syncContour()};
+on('pecApply',()=>{
+ if($('#nativePec').hidden||$('#pecApply').disabled)return;
+ const value=$('#pecContour').valueAsNumber;
+ if(!Number.isInteger(value)||value<0||value>150)return;
+ pendingContour.set(item.id,pecValue(item.id));
+ contourSettings.set(item.id,value);
+ changeBodyRig('adaptive');
+});
+const lab=createLab(()=>{
+ const changed=priorRefit!==refitActive();
+ priorRefit=refitActive();
+ if(changed&&lab.adaptiveRig()&&desk.attached)changeBodyRig('adaptive');
+ desk.refreshTools();sculpt.syncFit();showRelief();syncActions();hairAtelier.sync()},{
  policy:layout,
  locked:()=>!!(busy||switchingModel||savingLook||checkingZip||desk.loading||desk.dirty||bodyMotion.active||sculpt.active||rigExporting||exportingTopo),
  loading:()=>desk.loading,
@@ -414,6 +469,7 @@ function changeBodyRig(next){
 const wardrobe=installOutfit({notify:toast,onReady:()=>syncActions(),state:()=>({viewer,item,variant:selected,
  disabled:!!busy||switchingModel||sculpt.active||checkingZip||savingLook})});
 const hairAtelier=installAtelier({
+ optics:()=>layout.items.has('hairOptics')&&layout.enabled('hairOptics'),
  experimental:()=>layout.experimental('hairAtelier'),enabled:lab.atelierEnabled, keepAppliedHair:lab.keepAppliedHair, notify:toast, get, state:()=>({item,selected,viewer,busy:!!busy||switchingModel||desk.loading||sculpt.saving||savingLook}),
  prepare(){
   if(!leaveRepair())return false;
@@ -466,7 +522,7 @@ function photoFitted(r){
 function revisionName(r){
  const n=Number(r.editInfo.revision);
  if(r.editInfo.bodyFinish)return t(r.editInfo.bodyFinish.tool==='limbs'?'손발 프리셋':'인체 디라이팅')+' · '+n;
- if(r.editInfo.atlasV5)return 'Shape Atlas · '+n;
+ if(r.editInfo.atlasV5)return '체형 조형 · '+n;
  if(r.editInfo.changes?.surface==='patch'){
   const count=r.editInfo.regionSteps;
   return t('부분 보정 {0}',n)+(Number.isSafeInteger(count)&&count>0?' · '+t('{0}회 적용',count):'');
@@ -493,6 +549,13 @@ function pendingEarTitle(record){
  return t(sides.length===2?'양쪽 귀 텍스처 대기':sides[0]==='L'?'왼쪽 귀 텍스처 대기':'오른쪽 귀 텍스처 대기');
 }
 function syncActions(){
+ syncContour();
+ const refitEnabled=refitActive();
+ const referenceEnabled=layout.items.has('nativeA12F')&&layout.enabled('nativeA12F');
+ const a12Button=$('#nativeA12Open');
+ a12Button.textContent=t(refitEnabled?'현재 체형 비교':'기준 체형 비교');
+ a12Button.hidden=!((referenceEnabled||refitEnabled)&&
+  lab.adaptiveRig()&&item?.mode==='body'&&desk.attached&&!busy&&!switchingModel&&!bodyMotion.active);
  wardrobe.sync();
  lab.refreshRigLock();
  const options=$('#rigPane .rigOptions');
@@ -1241,7 +1304,7 @@ function renderHistory(message=''){
   lab.annotate(b.querySelector('div'),r.id,r.chestLab,r.humanDelight,r.photoDepth,r.localChest,r.photoCurves,r.bustSix);
   if(r.atlasPrefit){
    const badge=document.createElement('small');
-   badge.textContent=t(r.atlasPrefit.moved?'Shape Atlas · 텍스처 전 맞춤':'Shape Atlas · 원래 형상 유지');
+   badge.textContent=t(r.atlasPrefit.moved?'체형 조형 · 텍스처 전 맞춤':'체형 조형 · 원래 형상 유지');
    b.querySelector('div').append(badge);
   }
   lab.annotateHair(b.querySelector('div'),r.hairV10);
@@ -1257,7 +1320,7 @@ const makerLinks=`<p class="sub studioCredit">TENSORA 3D Studio는 Google과 제
 <p class="studioRepo"><b>제작 및 개발</b><span data-no-i18n>CHIEFLEE</span></p>
 <p class="studioRepo"><b>기여 개발자</b><a href="https://github.com/JS190-prog" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-no-i18n>JS190-prog</a><span>얼굴 형상 복원 및 텍스처 품질 개선</span></p>
 <p class="studioRepo"><b>GitHub</b><a href="https://github.com/DOGMA-Js/tensora-3d-studio" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/DOGMA-Js/tensora-3d-studio</a></p>
-<p class="studioSupport"><b>CHIEFLEE 후원하기</b><a href="https://buymeacoffee.com/dogmajs" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Buy Me a Coffee <span aria-hidden="true">↗</span></a></p>`;
+<p class="studioSupport"><b>후원하기</b><a href="https://buymeacoffee.com/dogmajs" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Buy Me a Coffee <span aria-hidden="true">↗</span></a></p>`;
 on('help',()=>{studioDialog('사용 가이드',`
 <h3>얼굴 · 1~4장</h3>
 <p class="sub">한 사람의 얼굴이 선명하게 나온 정면 00이 필요합니다. 좌측 02, 후면 04, 우측 06은 있는 사진만 추가하세요. 파일 이름 앞에 00·02·04·06을 붙이면 한 번에 선택할 수 있습니다. 이전 8방향 작업을 다시 생성할 때도 이 네 방향만 사용하며 원본은 작업 기록에 남습니다.</p>
@@ -1302,14 +1365,14 @@ on('conn',()=>{
   <p class="sub" id="langNotice" role="status">선택한 언어는 이 브라우저에 저장됩니다.</p>
   ${rigPanel()}
   <section id="blenderPrefs" aria-labelledby="blenderTitle">
-   <div class="between"><strong id="blenderTitle">Blender 실행 파일</strong></div>
+   <div class="between"><strong id="blenderTitle">내보내기 실행 파일</strong></div>
    <p class="sub" id="blenderStatus" role="status" data-no-i18n></p>
    <div class="actionRow">
-    <button class="cancelDim" type="button" id="blenderChoose" disabled>Blender 선택</button>
+    <button class="cancelDim" type="button" id="blenderChoose" disabled>실행 파일 선택</button>
     <button class="cancelDim" type="button" id="blenderReset" hidden>자동 탐색으로 복원</button>
    </div>
   </section>
-  <h3><span>로컬 실행기</span> · <span data-no-i18n>TENSORA 3D Studio v${appVersion}${appBuild?' (build '+appBuild+')':''}</span></h3>
+  <h3><span>로컬 실행기</span></h3>
   ${statusNote}
   <p class="sub">사진과 결과는 이 컴퓨터에 보관됩니다. 창을 닫거나 절전 상태가 되어도 실행기는 유지됩니다. 사용을 마치면 실행기 종료를 누르세요.</p>
   <div class="actionRow" style="justify-content:flex-start"><button class="cancelDim" id="checkUpdate">업데이트 확인</button><span class="sub" id="updateStatus" role="status"></span></div>
@@ -1418,7 +1481,7 @@ async function characterSave(){
  menu(false);
  const record=item,variant=selected,current=viewer,pose=desk.snapshot();
  const selection=bodyMotion.exportSelection();
- const rigName=record.mode==='face'?'GNM Head':lab.adaptiveRig()?'TENSORA Rig · 108':'GNM · 88';
+ const rigName=record.mode==='face'?t('얼굴 리그'):lab.adaptiveRig()?t('체형 맞춤 리그'):t('기본 리그');
  rigExporting=true;syncActions();
  const done=()=>{rigExporting=false;syncActions()};
  try{
@@ -1444,7 +1507,7 @@ const sculpt=sculptDesk({
  req,viewport,icon,photoFitEnabled:lab.photoFit,
  atlasSaved:safe(async copy=>{
   sculpt.close();await openEditedCopy(copy);
-  if(item?.id===copy.id)toast('Shape Atlas 사본을 저장했습니다.');
+  if(item?.id===copy.id)toast('체형 조형 사본을 저장했습니다.');
  }),
  onFrame:()=>activate('[data-view]','view','front'),
  onChange:()=>{syncActions();showRelief();reviewTools?.update()},
@@ -1534,6 +1597,12 @@ on('rigToggle',()=>{
  if(!item&&mode==='combined'&&!busy&&!checkingZip)return desk.options();
  if(displayed())return desk.open(rigURL());
 });
+on('nativeA12Open',()=>{
+ if(!$('#nativeA12Open').hidden)openNativeA12(req,item.id,t,{
+  refit:refitActive(),contour:pecValue(item.id),
+  reference:layout.items.has('nativeA12F')&&layout.enabled('nativeA12F')
+ });
+});
 on('rigSave',()=>{if(desk.attached&&canExport('rig'))$('[data-export=rig]').click()});
 function exportDialog(result,label,reveal){
  studioDialog('내보내기 완료','<p class="sub" id="signed"></p><div class="code" id="destination"></div><div class="actionRow"><button id="openFolder" class="cancelDim"><i data-i="FolderOpen"></i>폴더 열기</button><button id="ok" class="primary">확인</button></div>');
@@ -1553,7 +1622,7 @@ function revealLook(result){
 on('lookKit',async()=>{
  menu(false);
  const result=await (await req('studio-look/kit',{method:'POST'})).json();
- exportDialog(result,'Unity · Blender · '+t('기존 GLB용 재질 도구 · ZIP'),()=>revealLook(result));
+ exportDialog(result,t('기존 GLB용 재질 도구 · ZIP'),()=>revealLook(result));
 });
 all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
  const ext=b.dataset.export;
@@ -1589,7 +1658,7 @@ all('[data-export]').forEach(b=>b.onclick=safe(async()=>{
   desk.markSaved();lab.refreshRigLock();
   $('#toast').hidden=true;
  }
- const label=(blend?'Blender · Studio Look':normalMorphs?t('리깅 GLB · 정밀 법선'):rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
+ const label=(blend?t('재질과 리깅 저장'):normalMorphs?t('리깅 GLB · 정밀 법선'):rig?t('리깅 GLB'):ext.toUpperCase())+' · '+(result.bytes/1048576).toFixed(2)+' MB · '+t(rig?'관절과 블렌드셰이프 포함':ext==='glb'?'재질과 텍스처 포함':'형상만 저장')+(target.compare?' · '+resultLabel(target,rig?path.includes('/base/'):variant==='base'):'');
  const motion=rig&&options.body&&JSON.parse(options.body).motion;
  const detail=motion?' · '+$('#rigMotion').querySelector('[value="'+motion+'"]').text:'';
  const description=objBundle?t('원본 OBJ + 모션 GLB · ZIP')+' · '+(result.bundle.bytes/1048576).toFixed(2)+' MB':label;

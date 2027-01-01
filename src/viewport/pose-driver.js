@@ -1,3 +1,5 @@
+import {a12Driver} from './refit-driver.js';
+import {createA13} from './a13-runtime.js';
 import {sprintAt} from './lumi-stride.js';
 import {adaptiveSolver} from './adaptive-rig.js';
 import * as T from 'three';
@@ -26,10 +28,13 @@ function fitRollFrames(bind,ref,corrections,frames){
 export function createPoseDriver({m,block,angles,weights,packs,dom,model,lines,dots}){
  const count=m.controlCount;
  const baseBind=m.centers.map(v=>new T.Vector3(...v)),axes=m.axes.map(v=>new T.Vector3(...v).normalize());
+ const drive=m.adaptive?.a12?a12Driver(m.adaptive.a12,baseBind):null;
+ let a12;
  const adaptive=m.adaptive?adaptiveSolver(m):null;
- let rotation,translation,pivots;
+ const a13=createA13({m,baseBind,packs,dom,angles});
+ let rotation,translation,pivots,lastFK;
  function solve(pose){
-  const local=pose?.rotations??angles.map(v=>new T.Quaternion().setFromEuler(new T.Euler(...v.map(T.MathUtils.degToRad))));
+  const local=pose?.rotations?.slice()??angles.map(v=>new T.Quaternion().setFromEuler(new T.Euler(...v.map(T.MathUtils.degToRad))));
   const bind=baseBind.map(v=>v.clone()),direction=block(m.fittedJointIdentity);
   // Corrective targets can follow the identity table without joint deltas.
   const identityEnd=Math.min(weights.length,m.expressionCount+direction.length/(3*count));
@@ -38,6 +43,14 @@ export function createPoseDriver({m,block,angles,weights,packs,dom,model,lines,d
     const k=((j-m.expressionCount)*count+i)*3;
     bind[i].addScaledVector(new T.Vector3().fromArray(direction,k),weights[j]);
    }
+  }
+  if(a13?.independent){
+   // Do not carry linked corrective weights across a mode change.
+   a12=drive?new Float32Array(m.adaptive.a12.count):undefined;
+  }else if(drive?.applyPose){
+   const raw=!pose&&a13?local.map(q=>q.clone()):null;
+   a12=drive.applyPose(local,!!pose);
+   if(raw)a13.capture(raw,local);
   }
   const world=[],pos=[],points=[],edges=[];
   for(let i=0;i<count;i++){
@@ -48,7 +61,9 @@ export function createPoseDriver({m,block,angles,weights,packs,dom,model,lines,d
    points.push(...pos[i].toArray());
   }
   if(pose?.guard||pose?.heelCm){pose.pos=pos;pose.world=world}
-  const adaptiveDQ=adaptive?.(local,world,pos,bind,points,edges);
+  if(drive&&!drive.applyPose&&!a13?.independent)a12=drive(pos,world);
+  if(a13)lastFK={world,pos,bind};
+  const adaptiveDQ=adaptive?.(local,world,pos,bind,points,edges,a13?.independent);
   if(lines)for(const [g,raw] of [[lines,edges],[dots,points]]){
    if(!g.attributes.position)g.setAttribute('position',new T.Float32BufferAttribute(raw,3));
    else {g.attributes.position.array.set(raw);g.attributes.position.needsUpdate=true}
@@ -74,6 +89,9 @@ export function createPoseDriver({m,block,angles,weights,packs,dom,model,lines,d
  function evaluate(pose){
   let mats=solve(pose);
   if(pose?.guard?.(mats,pose))mats=solve(pose);
+  // Evaluate the muscle paths only after the last guard pass. A contact
+  // correction below is a rigid translation and cannot affect their lengths.
+  if(a13)a13.evaluate(lastFK.world,lastFK.pos,lastFK.bind);
   const shoeY=pose&&!pose.heelCm?model.wardrobe?.sole(mats):null;
   const correction=pose?.contact?.residual(mats,shoeY,pose.stride)??0;
   if(correction){
@@ -87,7 +105,7 @@ export function createPoseDriver({m,block,angles,weights,packs,dom,model,lines,d
    }
   }
 
-  return {rotation,translation,mats,pivots,pose};
+  return {rotation,translation,mats,pivots,pose,a12,muscle:a13?.values};
  }
  function player(reference,drive,deform=evaluate){
   if(count!==64||reference.length!==count)throw Error('전신 리그가 필요합니다.');
@@ -136,5 +154,6 @@ export function createPoseDriver({m,block,angles,weights,packs,dom,model,lines,d
   };
  }
 
- return {baseBind,adaptive,evaluate,player,state:()=>({rotation,translation,weights})};
+ return {baseBind,adaptive,a13,evaluate,player,state:()=>({rotation,translation,weights:a12?[...weights,...a12]:weights,
+  ...(a13?.active?{a13Surface:a13.encode()}:{})})};
 }

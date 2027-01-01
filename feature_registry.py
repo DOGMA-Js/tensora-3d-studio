@@ -19,21 +19,24 @@ CATALOG = {
     'earTrace': spec('귀 윤곽 추정', 'generation', 'head', native=True),
     'autoEars': spec('뾰족귀 자동 복원', 'generation', 'head', native=True),
     'axillaGuard': spec('겨드랑이 음영 분리', 'generation', 'body', native=True),
-    'atlas': spec('Shape Atlas', 'sculpt', 'sculpt', 'V5', action=True, native=True),
+    'atlas': spec('체형 조형', 'sculpt', 'sculpt', 'V5', action=True, native=True),
     'limbs': spec('손발 프리셋', 'sculpt', 'sculpt', 'V2', native=True),
     'region': spec('부분 텍스처 보정', 'sculpt', 'sculpt', action=True, native=True),
     'humanDelight': spec('인체 디라이팅', 'sculpt', 'sculpt', native=True),
     'guide': spec('좌우 대칭 가이드', 'sculpt', 'sculpt', native=True),
     'light': spec('텍스처 조명 비교', 'viewer', 'workspace', native=True),
     'hairV10': spec('헤어 물리 생성', 'generation general', 'head', 'V10'),
-    'hairAtelier': spec('헤어 아틀리에', 'hair general', 'head', '5.2'),
+    'hairAtelier': spec('헤어 편집', 'hair general', 'head', '5.2'),
+    'hairOptics': spec('모발 다발과 잔머리 표현', 'hair', 'head', '', 'hairAtelier', native=True),
     'keepAppliedHair': spec('적용한 헤어 유지', 'hair general', 'head', '', 'hairAtelier'),
     'photoDepth': spec('다중 시점 깊이 추정', 'generation general', 'body'),
-    'adaptiveRig': spec('TENSORA Rig', 'rig general', 'body', '2.7.4'),
+    'refitA12F': spec('체형별 리그 자동 맞춤', 'rig', 'body', '', 'adaptiveRig', native=True),
+    'nativeA12F': spec('기준 체형 비교', 'rig', 'body', '', 'adaptiveRig', native=True),
+    'adaptiveRig': spec('체형 맞춤 리그', 'rig general', 'body', '2.7.4'),
     'rigDirectManipulation': spec('리그 직접 드래그', 'rig general', 'body'),
     'rigLinkedMotion': spec('팔·머리 관절 연동', 'rig general', 'body'),
     'rigPointEditor': spec('관절 정밀 조절', 'rig general', 'body'),
-    'rigExtendedPicking': spec('TENSORA 관절 선택 확장', 'rig general', 'body', '', 'adaptiveRig'),
+    'rigExtendedPicking': spec('전체 관절 선택', 'rig general', 'body', '', 'adaptiveRig'),
     'bustTopo': spec('가슴 보강 토폴로지 복원', 'export generation general', 'mesh', 'V4'),
     'photoFit': spec('사진 맞춤', 'sculpt general', 'sculpt'),
     'continuousRegionPaint': spec('부분 텍스처 연속 보정', 'sculpt general', 'sculpt', '', 'region'),
@@ -71,7 +74,7 @@ def validate(rows, *, release=False):
         if rank[row['state']] > rank[seen[parent]['state']]:
             raise ValueError(CATALOG[key]['name'] + '에 필요한 ' + CATALOG[parent]['name'] + ' 상태를 먼저 변경하세요.')
         if key == 'keepAppliedHair' and row['on'] and not seen[parent]['on']:
-            raise ValueError('헤어 유지를 기본으로 켜려면 헤어 아틀리에도 기본으로 켜세요.')
+            raise ValueError('헤어 유지를 기본으로 켜려면 헤어 편집도 기본으로 켜세요.')
     return rows
 
 
@@ -134,7 +137,19 @@ class Registry:
         if not plain(self.local) or self.local.stat().st_size > 65536:
             raise ValueError('개발 설정 파일을 확인해 주세요.')
         data = json.loads(self.local.read_text('utf8'))
-        return validate(data['features']), validate(data['previous']), int(data['serial'])
+        # Extend the current and rollback layouts without changing saved settings.
+        def upgrade(rows):
+            if type(rows) is list and all(type(r) is dict for r in rows):
+                for key in ('hairOptics','nativeA12F','refitA12F'):
+                    if any(r.get('id')==key for r in rows):
+                        continue
+                    spec=CATALOG[key]
+                    parent=next((r for r in rows if r.get('id')==spec['needs']),{})
+                    state=parent.get('state')
+                    rows=rows+[dict(id=key,state=state if state in ('off','dev') else 'lab',
+                                   place=spec['places'][0],on=False)]
+            return validate(rows)
+        return upgrade(data['features']), upgrade(data['previous']), int(data['serial'])
 
     def snapshot(self):
         with LOCK:
@@ -145,10 +160,14 @@ class Registry:
     def permits(self, path, headers, *, tool=None):
         # Ignore unrelated requests. Existing saved models and ordinary exports stay readable.
         required = set()
+        if path == '/api/rig/native-a12':
+            required.update(('refitA12F' if 'X-Tensora-Refit' in headers else 'nativeA12F','adaptiveRig'))
         for prefix, key in [('/api/atlas-v5/', 'atlas'), ('/api/bust-topology/', 'bustTopo'),
                             ('/api/region/', 'region'), ('/api/history/delete', 'historyDelete')]:
             if path.startswith(prefix):
                 required.add(key)
+        if 'X-Tensora-Refit' in headers:
+            required.update(('refitA12F','adaptiveRig'))
         if 'X-Tensora-Rig' in headers:
             required.add('adaptiveRig')
         if 'X-Studio-Choose-Folder' in headers:

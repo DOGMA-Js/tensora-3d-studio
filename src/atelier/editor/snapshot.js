@@ -19,7 +19,7 @@ function studioShader(source) {
 }
 
 export function captureHair(view, bind) {
-  const indices = view?.mesh?.geometry.index?.array, image = view?.tex?.image;
+  const indices = view?.baseIndices??view?.mesh?.geometry.index?.array, image = view?.tex?.image;
   if (!bind?.transform || !indices?.length || !image?.data || !view.mat) {
     throw Error('편집할 헤어를 불러온 뒤 다시 적용해 주세요.');
   }

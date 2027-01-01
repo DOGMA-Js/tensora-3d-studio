@@ -11,7 +11,7 @@ const helper=s=>s.slice(s.indexOf('function updateRigNormals('),s.indexOf('\n}\n
 // Find the actual guarded helper, then compare its output with the source.
 const run=vm.runInNewContext(helper(source)+';updateRigNormals');
 function compiledHelper(){
- const guard=bundle.match(/\.some\(Boolean\)&&([\w$]+)\([\w$]+,[\w$]+\)/);
+ const guard=bundle.match(/\.some\(Boolean\)\|\|[\w$]+\?\.active\)&&([\w$]+)\([\w$]+,[\w$]+\)/);
  assert.ok(guard,'missing morph-weight guard in production viewer');
  const start=bundle.indexOf('function '+guard[1]+'(');
  assert.ok(start>=0);
@@ -23,7 +23,7 @@ function compiledHelper(){
  assert.fail('could not read deployed normal helper');
 }
 test('shipped bundle matches the native normal helper in editable source',()=>{
- assert.match(source,/if\(weights.some\(Boolean\)\)updateRigNormals\(items,n\)/);
+ assert.match(source,/if\(weights\.some\(Boolean\)\|\|a13\?\.active\)updateRigNormals\(items,n\)/);
  const deployed=compiledHelper();
  for(const d of [0,0.001,0.3,1,-1,4]){
   const fixture=()=>[item([0,1,2],[0,0,0,1,0,0,0,d,0],[0,1,2]),

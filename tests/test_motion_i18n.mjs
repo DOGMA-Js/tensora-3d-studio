@@ -24,7 +24,7 @@ test('local app requests no third-party translation and still uses its own langu
 
 test('all motion groups, heights and arm variants have localized display strings',()=>{
  const {t,setLanguage}=translations();
- const labels=new Set(['전신 모션','모션 검색','굽 높이','왼발 지지','보행 주기','Blender 선택']);
+ const labels=new Set(['전신 모션','모션 검색','굽 높이','왼발 지지','보행 주기','실행 파일 선택','전력질주','의상과 신발','헤어 편집','기준 체형 비교','현재 체형 비교','전체 관절 선택','체형 조형','기본 리그','체형 맞춤 리그','재질 도구','재질과 리깅 저장']);
  for(const group of catalog.groups){
   labels.add(group.title);labels.add(group.description);
   for(const v of group.variants){
