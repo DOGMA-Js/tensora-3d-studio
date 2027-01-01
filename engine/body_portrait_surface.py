@@ -76,7 +76,16 @@ def apply_shape_native(head, base_vertices):
     profile.update(planeNormal=normal.tolist(), offsetMm=float(origin))
     if head.percent:
         from face_detail import refine_native_detail
-        target, face = refine_native_detail(head, head_mm, template_mm, groups, tri, side, normal, mirror)
+        # Native Head uses mm. A missing measurement retains its legacy camera.
+        distance = getattr(head, 'camera_distance_mm', None)
+        if distance is not None:
+            head.validated_profiles = {int(k) for k, item in profile['sides'].items()
+                                       if item.get('available')}
+        target, face = refine_native_detail(
+            head, head_mm, template_mm, groups, tri, side, normal, mirror,
+            fixed_inv_dist=None if distance is None else 1. / distance)
+        if distance is not None:
+            face['referenceRig'].update(source='portrait-input', initialFovDeg=head.initial_fov_deg)
         if not np.isfinite(target).all():
             raise ValueError('얼굴 정점 위치를 확인해 주세요.')
         fixed, minimum = _protect(template_mm, target, tri)

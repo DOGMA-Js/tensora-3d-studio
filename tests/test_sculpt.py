@@ -61,6 +61,43 @@ class SculptTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_revision_fit_follows_photo_and_camera_distance(self):
+        source = pipeline.records[self.key]
+        lab = {'cameraDistance': True, 'neckTilt': True}
+        source.update(distance=155, portraitLab=lab)
+        options = {'distance': 155, 'portraitLab': lab}
+        (self.folder / 'portrait.json').write_text(json.dumps(options), encoding='utf8')
+        fit = self.folder / 'fit'
+        fit.mkdir()
+        for name in ('fit.json', 'source.png', 'geometry.npz'):
+            (fit / name).write_bytes(b'fixture')
+        current = {'version': pipeline.PORTRAIT_CACHE_VERSION, 'cameraDistance': True}
+        for manifest, reusable in [
+            ([], False),
+            ({**current, 'distance': 155, 'cameraDistance': False}, False),
+            ({**current, 'distance': 200}, False),
+            ({**current, 'distance': 155}, True),
+        ]:
+            (fit / 'manifest.json').write_text(json.dumps(manifest), encoding='utf8')
+            _, digest = self.post('preview', 200)
+            saved, _ = self.post('save', 201, headers={'X-Studio-Source': digest})
+            copy = json.loads(saved)
+            self.assertEqual(copy['distance'], 155)
+            self.assertEqual(copy['portraitLab'], lab)
+            folder = pipeline.JOBS / copy['id']
+            self.assertEqual(json.loads((folder / 'portrait.json').read_bytes()), options)
+            self.assertEqual((folder / 'fit' / 'manifest.json').exists(), reusable)
+            pipeline.records.pop(copy['id'])
+            pipeline.restore()
+            self.assertEqual(pipeline.records[copy['id']]['portraitLab'], lab)
+            self.assertEqual(pipeline.records[copy['id']]['distance'], 155)
+            for changed in (dict(distance=200), dict(portraitLab={})):
+                with self.assertRaises(pipeline.InputError):
+                    pipeline._generation_source(folder, dict(copy, **changed))
+            (folder / 'portrait.json').write_text('{}', encoding='utf8')
+            with self.assertRaises(pipeline.InputError):
+                pipeline._generation_source(folder, copy)
+
     def test_preview_and_copy_preserve_source(self):
         data, digest = self.post('preview', 200)
         self.assertEqual(data, b'SCP1')

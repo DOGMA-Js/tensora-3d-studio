@@ -446,10 +446,12 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
     if multi is not None and multi.head is not None:
         # The original full-body fit remains the camera calibration. The
         # fitted body surface is used by OBJ, GLB, skeleton and morph export.
-        from body_posture import observe, correct, manual_pose
+        from body_posture import observe, correct
+        from body_pitch import finish_pose
         head = multi.head
         if not hasattr(head, '_posture'):
-            head._posture = (observe(model, v, multi.photos)
+            head._posture = (observe(model, v, multi.photos,
+                                     calibrate=getattr(head, 'camera_distance_mm', None) is not None)
                              if head.automatic and head.percent else
                              dict(applied=False, shiftMm=0., reason='disabled'))
         v,shape=head.shape(model,v)
@@ -459,9 +461,11 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
         # The local photo solve and its UV cameras stay in the original
         # body frame. Correct the global pose only after those are frozen.
         v,shape['bodyPosture'] = correct(model,v,head,head._posture)
-        v,manual = manual_pose(model, v, head.mapping,
-                               getattr(head, 'head_pitch', 0), getattr(head, 'head_offset', 0))
-        shape['manualPosture'] = manual
+        v = finish_pose(model, v, head, multi.photos, shape)
+        from neck_width import fit_width, attach_neck
+        v, shape['neckWidth'] = fit_width(model, v, head, shape)
+        attach_neck(head, v, shape)
+        manual = shape['manualPosture']
         multi.info['portraitShape']=shape
         if head.percent or head.detail or manual['applied'] or shape['dentalAlignment']['applied']:
             n=normals(v,tri)
@@ -592,9 +596,9 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
     if multi is not None and multi.head is not None:
         skull = shape.get('bodySkull', {})
         if skull.get('applied') and skull.get('method') == 'shared-native-portrait':
-            # The manual pitch is applied after registration. The posture
-            # translation is recovered from the final skin's centroid at rig time.
-            angle = np.deg2rad(manual['pitchDeg'])
+            # Registration is already in the skull frame. Only add subsequent
+            # joint rotations here. Rigging recovers translation from the skin.
+            angle = np.deg2rad(shape['autoPitch']['pitchDeg'] + manual['pitchDeg'])
             cosine, sine = np.cos(angle), np.sin(angle)
             pitch = np.array([[1., 0., 0.], [0., cosine, sine], [0., -sine, cosine]])
             rotation = np.asarray(skull['rotation']) @ pitch
@@ -648,7 +652,10 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
             if multi is not None and multi.head is not None:
                 surface.update(baseColorFactor=[0.,0.,0.,.04],roughnessFactor=.06)
             else:
-                surface.update(baseColorFactor=[.95,.98,1.,.07],roughnessFactor=.14)
+                setting=job/'lab-cornea.json'
+                clear=(not setting.is_symlink() and setting.is_file() and
+                       json.loads(setting.read_text('utf8')).get('enabled') is True)
+                surface.update(baseColorFactor=[0.,0.,0.,.07] if clear else [.95,.98,1.,.07],roughnessFactor=.14)
         else:
             surface["baseColorTexture"] = dict(index=0)
         doc["materials"].append(material)
@@ -682,7 +689,10 @@ def export(job, model, v, points, photo, chart_normals=None, multi=None, chest=N
             pose = multi.info.get('portraitShape', {}).get('bodyPosture', {})
             if pose.get('applied'):
                 stats['note'] += f" 전신 양측면을 기준으로 머리 위치를 뒤로 {-pose['shiftMm']:.1f}mm 조정했습니다."
-            elif not manual['applied']:
+            auto_pitch = shape['autoPitch']
+            if auto_pitch['applied']:
+                stats['note'] += f" 양측면 기준 머리 숙임 {auto_pitch['pitchDeg']:+.1f}°."
+            elif not pose.get('applied') and not manual['applied']:
                 stats['note'] += " 전신의 목 자세를 유지했습니다."
             if manual['applied']:
                 stats['note'] += f" 머리 숙임 {manual['pitchDeg']:+g}°, 추가 앞뒤 이동 {manual['offsetMm']:+g}mm."

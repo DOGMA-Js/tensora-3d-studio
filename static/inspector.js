@@ -8,9 +8,9 @@ function describe(r){
  return [R(r.combined?'combined':r.mode),R('count',r.combined?12:1+(r.views?.length||Number(!!r.side))),R(r.auto?'auto':'base'),new Date(r.created*1000).toLocaleString(lang(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})].join(' · ')
 }
 
-export function installReview({req,modal,closeModal,toast,createViewport,current,reviewTarget,epoch,busy,showRevision}){
+export function installReview({req,modal,closeModal,toast,createViewport,current,reviewTarget,epoch,busy,showRevision,photoEnabled}){
  const auto=$('#autoCheck'),launch=$('#reviewOpen'),alert=$('#reviewAlert'),info=$('#autoInfo');
- const identity=$('#identityRange'),ear=$('#earCheck'),profile=$('#profileSide');
+ const identity=$('#identityRange'),ear=$('#earCheck'),profile=$('#profileSide'),distance=$('#distanceInput');
  const pitch=$('#headPitch'),offset=$('#headOffset');
  function headValue(input,unit,negative,positive){
    const value=input.valueAsNumber;
@@ -56,8 +56,13 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
      }
    }
    result.textContent=skipNotes.length?baseProfile+' ('+skipNotes.join(' · ')+')':baseProfile;
+   const distanceEnabled=!$('#distanceOptions').hidden;
+   const distanceChanged=Boolean(r?.portraitLab?.cameraDistance)!==distanceEnabled||
+      (distanceEnabled&&(r?.distance??200)!==distance.valueAsNumber);
+   const labChanged=r?.portrait&&['viewShape','photoBlend','neckTilt','clearCornea'].some(
+     id=>Boolean(r.portraitLab?.[id])!==Boolean(photoEnabled?.(id)));
    const shapeChanged=hasShape&&((r.identity??0)!==identity.valueAsNumber||Boolean(r.earDetail)!==ear.checked||
-      legacy||(r.profileSide??'auto')!==profile.value);
+      legacy||(r.profileSide??'auto')!==profile.value||distanceChanged||labChanged);
    auto.disabled=busy();info.firstChild.nodeValue=R(r?.autoReport?'result':'criteria');
    info.classList.toggle('hasMetrics',!!r?.autoReport);
    $('#create span').textContent=ready(r)&&((r.auto!==undefined&&Boolean(r.auto)!==auto.checked)||
@@ -66,7 +71,7 @@ export function installReview({req,modal,closeModal,toast,createViewport,current
  auto.onchange=update;
  $('#skinCheck').onchange=update;
  pitch.oninput=pitch.onchange=offset.oninput=offset.onchange=update;
- identity.oninput=identity.onchange=ear.onchange=profile.onchange=update;
+ identity.oninput=identity.onchange=ear.onchange=profile.onchange=distance.oninput=distance.onchange=update;
  function metricName(label){
    const names={
      '정면 몸통 윤곽 오차':['Torso outline · front','胴体輪郭の誤差','正面躯干轮廓误差'],

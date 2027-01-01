@@ -305,6 +305,7 @@ function restoreShape(nextMode,record,reset=false){
  $('#identityRange').value=shape?(record.identity??0):100;
  earWanted=!shape||(record.portrait&&![2,6].every(i=>record.views?.includes(i)))||record.earDetail===true;
  $('#profileSide').value=shape?(record.profileSide??'auto'):'auto';
+ $('#distanceInput').value=shape?(record.distance??200):200;
 }
 $('#earCheck').addEventListener('change',()=>{earWanted=$('#earCheck').checked});
 function shapeInputs(face){
@@ -315,7 +316,7 @@ function shapeInputs(face){
  profile.disabled=!!busy||(!available(2)&&!available(6));
  const both=available(2)&&available(6);
  ear.checked=both&&earWanted;ear.disabled=!!busy||!both;
- $('#identityRange').disabled=!!busy;
+ $('#identityRange').disabled=$('#distanceInput').disabled=!!busy;
  $('#identityHint').textContent=t(face?'0%는 T자 기본 얼굴입니다. 100%는 추적점 729개로 사진에 최대한 맞추며, 가려진 점은 적게 반영합니다.':defaultIdentityHint);
  $('#earHint').textContent=t(both?defaultEarHint:'좌측 02와 우측 06을 모두 넣으면 귀 굴곡과 양쪽 귀 텍스처를 보정할 수 있습니다.');
 }
@@ -425,7 +426,7 @@ const lab=createLab(()=>{
  const changed=priorRefit!==refitActive();
  priorRefit=refitActive();
  if(changed&&lab.adaptiveRig()&&desk.attached)changeBodyRig('adaptive');
- desk.refreshTools();sculpt.syncFit();showRelief();syncActions();hairAtelier.sync()},{
+ desk.refreshTools();sculpt.syncFit();showRelief();syncActions();hairAtelier.sync();reviewTools?.update()},{
  policy:layout,
  locked:()=>!!(busy||switchingModel||savingLook||checkingZip||desk.loading||desk.dirty||bodyMotion.active||sculpt.active||rigExporting||exportingTopo),
  loading:()=>desk.loading,
@@ -1076,6 +1077,13 @@ async function poll(){
 on('create',async()=>{
  const dual=mode==='combined';
  if(busy||(dual&&checkingZip)||mode==='body'||!files[0]||(dual&&!dirs.every((_,i)=>files[i])))return;
+ const distance=$('#distanceInput');
+ const cameraDistance=lab.photoEnabled('cameraDistance');
+ if(cameraDistance&&(!distance.validity.valid||!/^[1-9][0-9]{1,3}$/.test(distance.value))){
+  toast('촬영 거리는 20~1000cm 사이로 설정해 주세요.');
+  distance.focus();
+  return;
+ }
  const ids=dual?dirs.map((_,i)=>i).slice(1):faceDirs.slice(1);
  const slotIds=[0,...ids];
  const reuseJobs=new Set(slotIds.map(i=>files[i]?._reuse?.job).filter(Boolean));
@@ -1093,6 +1101,8 @@ on('create',async()=>{
   'X-Studio-Photo-Preset':String(photoMask()),
   'X-Studio-Skin-Gradient':String(photoMask()?skinGradient:0)
  };
+ if(cameraDistance)headers['X-Studio-Distance']=distance.value;
+ Object.assign(headers,lab.portraitHeaders(dual));
  const earMode=lab.earMode();
  if(earMode)headers['X-Studio-Defer-Ears']=earMode;
  Object.assign(headers,lab.hairHeaders());
@@ -1710,5 +1720,5 @@ async function showRevision(record,previous){
  if(reviewTarget()?.id===previous&&seq===token)await show(record,'model',true);
  toast(R('newVersion'))
 }
-reviewTools=installReview({req,modal,closeModal,toast,createViewport,current:()=>item,reviewTarget,epoch:()=>token,busy:()=>Boolean(busy),showRevision});
+reviewTools=installReview({req,modal,closeModal,toast,createViewport,current:()=>item,reviewTarget,epoch:()=>token,busy:()=>Boolean(busy),showRevision,photoEnabled:lab.photoEnabled});
 start().catch(e=>{error(e);note('시작 파일로 스튜디오를 다시 열어 주세요.')});

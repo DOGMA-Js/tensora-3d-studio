@@ -8,7 +8,7 @@ import os, io, json, time, re, uuid, sys, subprocess, threading, struct, signal,
 from pathlib import Path
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from engine.runtime import ROOT, GNM_HOME, MODELS, BODY, HEAD, GLR, GMR
+from engine.runtime import ROOT, GNM_HOME, MODELS, BODY, HEAD, GLR, GMR, CAMERA_CM, CAMERA_RANGE, PORTRAIT_CACHE_VERSION
 JOBS = ROOT / "jobs"
 SAMPLES = ROOT / "samples"
 LOCK = threading.RLock()
@@ -553,8 +553,16 @@ def _generation_source(root, record):
                 try:
                     verified=_recover(root,current)
                     if any(current.get(k)!=verified.get(k) for k in ('combined','portrait','auto','identity','earDetail',
-                                                                     'editOf','regionMaskVersion','revisionEvidence')):
+                                                                     'distance','portraitLab','editOf','regionMaskVersion','revisionEvidence')):
                         raise ValueError('Completion metadata mismatch')
+                    if verified.get('portraitLab'):
+                        if verified.get('portrait') or verified.get('combined'):
+                            options=json.loads(_checked_file(root/'portrait.json').read_bytes())
+                            if (options.get('distance')!=verified.get('distance') or
+                                    options.get('portraitLab')!=verified['portraitLab']):
+                                raise ValueError('Portrait settings mismatch')
+                        elif json.loads(_checked_file(root/'lab-cornea.json').read_bytes()).get('enabled') is not True:
+                            raise ValueError('Cornea settings mismatch')
                     if not all(_local(root/name) for name in required):
                         raise ValueError('Missing source reports')
                 except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
@@ -588,14 +596,17 @@ def stage_inputs(folder,record):
         dst.parent.mkdir(exist_ok=True,parents=True)
         shutil.copyfile(_checked_file(original),dst)
     for name in ('auto-report.json','body-views.json','portrait-report.json','portrait.json',
-                 'auto.json','limb-texture.json','lab-hair-v10.json','skin-fill.json','chest.json','settings.json','lab-chest.json','lab-delight.json','lab-depth.json','lab-local-chest.json','lab-photo-curves.json','lab-bust-six.json'):
+                 'auto.json','limb-texture.json','lab-hair-v10.json','skin-fill.json','chest.json','settings.json','lab-chest.json','lab-delight.json','lab-depth.json','lab-local-chest.json','lab-photo-curves.json','lab-bust-six.json','lab-cornea.json'):
         f=evidence/name
         if os.path.lexists(f):shutil.copyfile(_checked_file(f),folder/name)
     if record.get('combined') or record.get('portrait'):
         head=folder/'head' if record.get('combined') else folder
         source=evidence/'head' if record.get('combined') else evidence
         if (head/'front.png').is_file():
-            _reuse_fit(source,head,_file_hash(head/'front.png'))
+            lab = record.get('portraitLab')
+            _reuse_fit(source,head,bytes.fromhex(_file_hash(head/'front.png')),
+                       record.get('distance',CAMERA_CM),
+                       camera_distance=isinstance(lab,dict) and lab.get('cameraDistance') is True)
     pose=root/'rig-state-model.json'
     if os.path.lexists(pose):
         source=_checked_file(pose)
@@ -632,7 +643,7 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
     stats=dict(record['stats'])
     (folder/'stats.json').write_text(json.dumps(stats,ensure_ascii=False),encoding='utf8')
     new={k:record[k] for k in ('mode','combined','portrait','side','views','headViews','identity','earDetail',
-                               'profileSide','headPitch','headOffset','settings','chest','skinFill','auto','photoPreset','skinGradient',
+                               'profileSide','distance','portraitLab','headPitch','headOffset','settings','chest','skinFill','auto','photoPreset','skinGradient',
                                'handTexture','footTexture','limbShape','limbPreset','limbBuild','limbShapes','limbStrength','hairV10','chestLab','humanDelight','photoDepth','atlasPrefit','localChest','photoCurves','bustSix') if k in record}
     new.update(id=uuid.uuid4().hex,created=time.time(),status='done',progress=100,stats=stats,
                compare=True,editOf=key,editInfo=dict(changes=changes,revision=revision,**info))
@@ -654,13 +665,19 @@ def stage_revision(folder, record, changes, revision, source_hash, *, manual=Fal
 
     return new,info
 
-def _reuse_fit(source,head,signature):
+def _reuse_fit(source,head,signature,distance=CAMERA_CM,*,camera_distance=False):
     # An older job may have been moved or replaced since restore().
     names=("fit.json","manifest.json","geometry.npz","source.png")
     try:
         if not all(_local(source/"fit"/k) for k in names):return False
         front=_checked_file(source/"front.png")
         if hashlib.sha256(front.read_bytes()).digest()!=signature:return False
+        manifest=json.loads(_checked_file(source/"fit"/"manifest.json").read_bytes())
+        # Old fits use a different camera model or lack a flag to identify it.
+        if not isinstance(manifest,dict) or manifest.get("version")!=PORTRAIT_CACHE_VERSION:return False
+        previous=manifest.get("distance")
+        if (manifest.get("cameraDistance",False) is not camera_distance
+                or type(previous) is not int or previous!=distance):return False
         dest=head/"fit"
         dest.mkdir(exist_ok=True)
         if not _local(dest,directory=True):return False
@@ -701,7 +718,8 @@ def check_head_controls(mode, head_pitch, head_offset):
     if mode != 'combined' and (head_pitch or head_offset):
         raise InputError('고개 각도와 머리 앞뒤 위치는 전신+얼굴에서만 설정할 수 있습니다.')
 
-def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,
+def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,identity=None,ear_detail=False,profile_side=None,chest=None,reuse_job=None,reuse_slots=None,*,distance=None,view_shape=False,photo_blend=False,neck_tilt=False,clear_cornea=False,
+           hand_texture="photo",foot_texture="photo",limb_shape=False,limb_build=None,photo_preset=0,skin_gradient=0,head_pitch=0,head_offset=0,
            axilla_guard=False,chest_lab_build=None,human_delight=False,delight_build=None,
            photo_depth=False,depth_build=None,defer_ears=False,auto_ears=False,atlas_prefit=False,atlas_build=None,
            hair_v10=False,hair_style="bob",hair_parting="part50",hair_color="brown",hair_quality="standard",hair_build=None):
@@ -771,6 +789,20 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
             return load_reused_png(reuse_job, reuse_slots[slot_key])
         return normalize(blob)
     portrait=mode=='portrait'
+    camera_distance=distance is not None
+    if camera_distance:
+        if (mode not in ('portrait','combined') or type(distance) is not int
+                or not CAMERA_RANGE[0]<=distance<=CAMERA_RANGE[1]):
+            raise InputError('촬영 거리는 20~1000cm 사이로 설정해 주세요.')
+    else:
+        distance=CAMERA_CM
+    if (any(type(value) is not bool for value in (view_shape,photo_blend,neck_tilt,clear_cornea))
+            or ((view_shape or photo_blend or neck_tilt) and not portrait)
+            or (clear_cornea and mode not in ('portrait','body'))):
+        raise InputError('사진 복원 실험 설정을 확인해 주세요.')
+    portrait_lab={key:True for key,enabled in (
+        ('cameraDistance',camera_distance),('viewShape',view_shape),('photoBlend',photo_blend),
+        ('neckTilt',neck_tilt),('clearCornea',clear_cornea)) if enabled}
     if identity is None:identity=100 if portrait else 0
     if type(skin_fill) is not bool or (skin_fill and mode in ('face','portrait')):raise InputError('전신 피부 채우기 설정을 확인해 주세요.')
     combined=mode=="combined"
@@ -866,9 +898,10 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
                 frame.save(folder/'head'/('front.png' if i==0 else f'view{i}.png'),compress_level=2)
             r.update(combined=True,headViews=list(HEAD_SLOTS))
         if combined or portrait:
-            options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side)
+            options=dict(identity=identity,earDetail=ear_detail,profileSide='auto' if profile_side is None else profile_side,distance=distance)
             if portrait:r['portrait']=True
             if combined:options.update(headPitch=head_pitch,headOffset=head_offset)
+            if portrait_lab:options['portraitLab']=portrait_lab
             if defer_ears:options['deferEars']=True
             if auto_ears:r['autoEars']=True
             options['photoPreset']=photo_preset
@@ -887,10 +920,13 @@ def create(mode,front,side,views=(),settings=None,auto=False,skin_fill=False,ide
                         or prev['status']!='done' or not VALID_ID.fullmatch(prev['id'])):continue
                 old=JOBS/prev['id']
                 if prev.get('combined'):old=old/'head'
-                if _reuse_fit(old,head,signature):
+                if _reuse_fit(old,head,signature,distance,camera_distance=camera_distance):
                     if portrait:r['reused']=True
                     break
         if mode=='body':
+            if clear_cornea and not combined:
+                r['portraitLab']=portrait_lab
+                _atomic_json(folder/'lab-cornea.json',dict(enabled=True))
             # The legacy chest adjustment is informational only in 1.2.
             # Keep the history field for older readers, but don't pass a
             # chest.json instruction to the engine, even from a stale tab.

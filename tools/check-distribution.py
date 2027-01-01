@@ -17,7 +17,7 @@ PINNED = {
     "static/atelier/editor.js": "290185e6864cde41d2faef39322e1bf27e4198d47a52cb008fa0c3684b96de35",
     "presets/demo-motion.json": "0d01b7168b5fa3975554f66381cc050add1b5721d6d303fdabd43f4101d77fc8",
     "presets/expressions.json": "59cc0bcec3acb5ad4046e5eabb591a4a7c46730f30c618bb872144122512753f",
-    "engine/fit_one.py": "224eee76f380280241c8fe3c80b7cbd142c957e0d77b05a3c5c8628db9fc625d",
+    "engine/fit_one.py": "2edb8fffaebc70d3883febd2ac60beee3acebe2d970e71ac0e484d4bbbabe5f9",
     "mcp/server.mjs": "77be951010f5728126590b34319d9ce5aef7052dcde4af03bf5f26db6a7c98f7",
     "mcp/NOTICES.txt": "015fc785485b7055d41fa4d923b84715e9a99e6cff40b81364e8fce0a06a2841",
     "static/viewport/index.js": "c0cd2134cafbaac03795bb8897416b4f1ae1c0c19f768b66b4362d5bff1756b1",
@@ -108,9 +108,9 @@ for folder, names in {
         shoulder_profile.py upper_atlas.py upper_contours.py waistband.py
         ear_detail.py face.py face_auto.py face_outline.py face_texture.py face_views.py hair_v10.py
         identity.py mesh_edit.py region.py sculpt_detail.py photo_hull.py ear_trace.py ear_projection.py photo_reproject.py portrait.py portrait_surface.py profile_lips.py
-        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py blender_path.py export_folder.py runtime.py side_tracks.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py forefoot.py surface_detail.py toe_caps.py t_face.py
+        profile_symmetry.py rig.py rig_delivery.py expression_motion.py studio_look.py blender_path.py export_folder.py runtime.py side_tracks.py views_fit.py skin_base.py photo_skin.py photo_layer.py texture_transfer.py limb_texture.py forefoot.py surface_detail.py toe_caps.py t_face.py
         alar_fit.py body_ear_detail.py body_head_camera.py body_portrait.py body_portrait_surface.py
-        body_posture.py body_skull.py bridge_fit.py dental_shading.py ear_fit.py
+        neck_width.py body_pitch.py body_posture.py body_skull.py bridge_fit.py dental_shading.py ear_fit.py
         expression_fit.py eyelid_contact.py eyelid_fit.py face_detail.py feature_fit.py
         front_color.py jaw_fair.py jaw_fit.py lip_curve.py lip_fit.py
         mandible.py neck_pose.py nose_fit.py nostril_fit.py nostril_texture.py
@@ -125,8 +125,8 @@ for folder, names in {
     "src/viewport": "adaptive-rig.js ambient.js body-contact.js heel-shoes.js pocket-fit.js finish.js model.js rig.js sculpt.js region.js viewer.js photo-hull.js",
     "static": """body-motion.js motion-panel.js motion-panel.css app.js connect.js combined.js fonts.css i18n.js icons.js index.html inspector.js mark.svg
         photo-guide.css photo-guide.js photo-zip.js region-ui.js region.css photo-hull.css photo-hull.js review-text.js review.css rig-ui.js sculpt-ui.js sculpt-live.js sculpt-icons.js sculpt.css style.css theme.js ui-motion.js lab.js workbench.css workbench.js""",
-    "tests": """__init__.py test_adaptive_rig.mjs test_adaptive_rig.py test_blender_path.py test_export_folder.py test_motion_i18n.mjs test_body_camera.py test_upper_contours.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_region.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_lab.mjs test_hair_v10.py test_hair_v10_lab.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs
-        photo_cornea.test.mjs hair_shader.test.mjs profile_light.test.mjs test_body_posture.py test_body_skull.py test_bridge_fit.py
+    "tests": """__init__.py test_adaptive_rig.mjs test_adaptive_rig.py test_blender_path.py test_export_folder.py test_motion_i18n.mjs test_body_camera.py test_upper_contours.py test_body_motion.py test_body_motion.mjs test_updater.py test_sculpt.py test_region.py test_sculpt_detail.py test_sculpt_live.mjs test_photo_hull.py test_local_session.py test_pipeline_integrity.py test_review_sources.py test_dependency_pins.py test_camera_distance.py test_portrait_options.py test_rig_normals.mjs test_connection_ui.mjs test_rig_export_ui.mjs test_rig_morph_export.py test_workbench_ui.mjs test_ui_motion.mjs test_lab.mjs test_hair_v10.py test_hair_v10_lab.mjs test_surface_detail.py test_limb_texture.py test_skin_base.py test_photo_skin.py test_photo_layer.py test_texture_transfer.py test_toe_caps.py test_reference_prompts.mjs
+        photo_cornea.test.mjs hair_shader.test.mjs profile_light.test.mjs test_nose_bake.py test_neck_width.py test_body_pitch.py test_body_posture.py test_body_skull.py test_combined_camera.py test_skull_transition.py test_bridge_fit.py
         test_ear_fit.py test_eyelid_contact.py test_eyelid_fit.py test_feature_fit.py test_lip_curve.py
         test_lip_fit.py test_nose_fit.py test_oral_alignment.py test_oral_atlas.py test_oral_clearance.py
         test_oral_contact.py test_shared_portrait.py""",

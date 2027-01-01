@@ -361,6 +361,7 @@ def _fit_identity(head, tpl_mm, groups, tri, side, ids, B, fixed_inv_dist, *, sk
         side_slots.append((side, 1.0))
         other = 8 - side
         if (head.profile_side == 'auto' and other in head.profiles
+                and other in getattr(head, 'validated_profiles', head.profiles)
                 and head.side_points.get(other) is not None
                 and head.detections.get(str(other), {}).get('detected')):
             side_slots.append((other, .90))

@@ -280,7 +280,20 @@ def _compose(base, lookup, width, depth, side, strength, observations, incidence
     result = np.rint(base+strength[:, None]*(colour-base)).clip(0, 255).astype(np.uint8)
     profiles = [(a, colour, ramp(a@incidence[slot], .06, .40), 0.)
                 for slot, (a, colour, _) in observations.items() if slot]
-    return _refine_front(result, observations[0], depth, strength, incidence[0], low, span, report, profiles)
+    result = _refine_front(result, observations[0], depth, strength, incidence[0], low, span, report, profiles)
+    corrected = _attenuate_inner_highlight(result, depth, strength, dark, low, span)
+    if report is not None:
+        report['innerHighlightTexels'] = int((corrected != result).any(1).sum())
+    return corrected
+
+
+def _attenuate_inner_highlight(base, depth, strength, dark, low, span):
+    """Keep bright projected skin from splitting the shadow inside an opening."""
+    wall = ramp(depth, .18, .46)*ramp(depth, .92, .70)
+    level = (base@_LUMA-low)/span
+    excess = np.maximum(level-.19, 0.)/np.maximum(level, .001)
+    weight = wall*strength*excess
+    return np.rint(base+weight[:, None]*(dark-base)).clip(0, 255).astype(np.uint8)
 
 
 def _refine_front(base, front, depth, strength, facing, low, span, report, profiles=()):

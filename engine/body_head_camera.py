@@ -38,7 +38,7 @@ def _euler_front(yaw, pitch, roll):
     return np.vstack((u, v, r2))
 
 
-def side_camera(body, template, groups, ids, points, slot, photo):
+def side_camera(body, template, groups, ids, points, slot, photo, *, distance_mm=None):
     # Use the visible brow, orbit, forehead, temple and zygomatic area plus
     # occipital silhouette to solve a full pinhole perspective camera.
     # Keep mouth, nose tip and chin out of this calibration estimate.
@@ -59,7 +59,8 @@ def side_camera(body, template, groups, ids, points, slot, photo):
         return None
 
     def make_cam(v):
-        az, pitch, roll, ratio, du, dv, inv_d = v
+        az, pitch, roll, ratio, du, dv = v[:6]
+        inv_d = v[6] if distance_mm is None else 1. / distance_mm
         # Base lateral frame:
         # +u points along facial forward/backward direction on the image,
         # +v points downward, +depth points *toward* the side camera (+sign*X).
@@ -99,16 +100,19 @@ def side_camera(body, template, groups, ids, points, slot, photo):
             v[:3] * [38., 60., 48.],
             (v[3] - 1.) * 95.,
             v[4:6] * 3.,
-            (v[6] - PRIOR_INV_DIST) * 700.,
+            (v[6] - PRIOR_INV_DIST) * 700. if distance_mm is None else 0.,
         ]
 
     v0 = np.array([.07, 0., 0., 1., 0., 0., PRIOR_INV_DIST])
     lo = np.array([-.18, -.21, -.22, .88, -5., -5., 0.0])
     hi = np.array([.45, .21, .22, 1.12, 5., 5., MAX_INV_DIST])
+    if distance_mm is not None:
+        # Match the native solve, including close-ups inside the free-fit bound.
+        v0, lo, hi = v0[:6], lo[:6], hi[:6]
     sol = least_squares(loss, v0, loss='soft_l1', f_scale=2., bounds=(lo, hi)).x
     cam = make_cam(sol)
     reproj = np.linalg.norm((cam.project(p) - measured) / scale0, axis=1)
-    if np.median(reproj) > 5.:
+    if not np.isfinite(reproj).all() or np.median(reproj) > 5.:
         return None
     return cam
 
@@ -131,7 +135,8 @@ def select_side(head, base):
         if slot not in sides:
             side_info[str(slot)]=dict(used=False,available=True,reason=None)
             continue
-        if side_camera(base,template.astype(float)*1000.,groups,indices(),pts,slot,head.profiles[slot]) is None:
+        if side_camera(base,template.astype(float)*1000.,groups,indices(),pts,slot,head.profiles[slot],
+                       distance_mm=getattr(head, 'camera_distance_mm', None)) is None:
             side_info[str(slot)]=dict(used=False,available=False,reason='camera_solve_failed')
             continue
         # Rank usable photos, never mix their 3D constraints. Prefer a

@@ -7,9 +7,9 @@ import numpy as np
 
 engine = str(Path(__file__).resolve().parents[1]/'engine')
 with patch.object(sys, 'path', [engine, *sys.path]):
-    from runtime import BODY, head_to_body
+    from runtime import BODY, HEAD, head_to_body
     from skull_mask import skull_weights
-    from body_posture import support, observe, correct
+    from body_posture import support, observe, correct, fair_nape
 
 
 class PostureTest(unittest.TestCase):
@@ -52,3 +52,39 @@ class PostureTest(unittest.TestCase):
         self.assertTrue(reliable['applied'])
         self.assertLess(reliable['shiftMm'],0.)
         self.assertLessEqual(abs(reliable['shiftMm']),11.*np.ptp(v[:,1])+.001)
+
+    @unittest.skipUnless(BODY.exists() and HEAD.exists(), 'requires local GNM v4')
+    def test_nape_crease_eases_only_on_the_posterior_posture_band(self):
+        m = head_to_body()
+        with np.load(BODY) as src, np.load(HEAD) as frame:
+            original = src['template_vertex_positions'].copy()
+            template = frame['template_vertex_positions']
+            groups = dict(zip(frame['vertex_group_names'], frame['vertex_groups']>.5))
+            tri = frame['triangles']
+        head = SimpleNamespace(mapping=m, surface=(template, groups, tri, None))
+        with patch.object(sys, 'path', [engine, *sys.path]):
+            self.assertIs(fair_nape(original, head)[0], original)
+            # Model a mismatch between a rigid cranium and the fixed neck.
+            posed = original.copy()
+            posed[m] += skull_weights(m)[:, None] * np.array([0., -.004, .008])
+            posed[m, 2] -= support(m)*.015
+            snapshot = posed.copy()
+            result, report = fair_nape(posed, head)
+            with patch('body_posture.check_band', return_value=None):
+                refused, failed = fair_nape(posed, head)
+        self.assertIs(refused, posed)
+        self.assertEqual(failed['reason'], 'nape-surface-guard')
+        np.testing.assert_array_equal(posed, snapshot)
+        self.assertTrue(report['applied'])
+        self.assertLess(report['afterP95Deg'], report['beforeP95Deg'])
+        self.assertLessEqual(report['afterPeakDeg'], report['beforePeakDeg'])
+        self.assertLessEqual(report['maxShiftMm'], 2.501)
+        self.assertGreater(report['surfaceGuard']['minProjectedAreaRatio'], .095)
+        self.assertEqual(report['surfaceGuard']['addedCrossings'], 0)
+        self.assertEqual(report['surfaceGuard']['addedFolds'], 0)
+        allowed = np.zeros(len(posed), bool)
+        alpha = support(m)
+        allowed[m] = ((alpha > 2./3.) & (skull_weights(m) < 1.) & (template[:, 2] < -.013)
+                      & groups['skin_exterior'] & ~groups['ears'])
+        np.testing.assert_array_equal(result[~allowed], posed[~allowed])
+        self.assertGreater(np.linalg.norm(result[allowed]-posed[allowed]), 0.)

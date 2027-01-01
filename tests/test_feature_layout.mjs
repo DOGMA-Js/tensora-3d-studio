@@ -66,3 +66,22 @@ test('unmet dependencies and demotion block incompatible settings',()=>{
  rows[0].state='stable';assert.equal(issues(rows,catalog).length,1);
  rows[0].on=true;assert.deepEqual(issues(rows,catalog),[]);
 });
+
+test('portrait switches round trip and never change the combined head solve',t=>{
+ const {lab,by}=boot(t,{});
+ const headers={viewShape:'View-Shape',photoBlend:'Photo-Blend',neckTilt:'Neck-Tilt',clearCornea:'Clear-Cornea'};
+ assert.equal(by('distanceOptions').hidden,true);
+ assert.deepEqual(lab.portraitHeaders(false),{});
+ for(const [id,name] of Object.entries(headers)){
+  by('lab-'+id).onchange({target:{checked:true}});
+  assert.deepEqual(lab.portraitHeaders(false),{['X-Studio-'+name]:'1'});
+  assert.deepEqual(lab.portraitHeaders(true),{});
+  by('lab-'+id).onchange({target:{checked:false}});
+  assert.deepEqual(lab.portraitHeaders(false),{});
+ }
+ by('lab-cameraDistance').onchange({target:{checked:true}});
+ assert.equal(by('distanceOptions').hidden,false);
+ by('labReset').onclick();
+ assert.equal(by('distanceOptions').hidden,true);
+ assert.deepEqual(lab.portraitHeaders(false),{});
+});

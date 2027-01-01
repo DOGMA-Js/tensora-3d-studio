@@ -24,6 +24,12 @@ TAG='TENSORA-3D-Studio/1.2.0'
 EXAMPLE_C_SHA256='224781e1890ca2dc5a354e825f96ef8f4ef385868c2b7ede6ec3b0d4a4ac3b26'
 MIME={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.obj':'application/octet-stream','.ico':'image/x-icon'}
 types='Content-Type'
+PHOTO_LAB_HEADERS={
+    'X-Studio-View-Shape':'view_shape',
+    'X-Studio-Photo-Blend':'photo_blend',
+    'X-Studio-Neck-Tilt':'neck_tilt',
+    'X-Studio-Clear-Cornea':'clear_cornea',
+}
 EXPORTS=BASE/'exports'
 
 def prepare_local_dirs():
@@ -490,7 +496,7 @@ class Handler(BaseHTTPRequestHandler):
             if u=='/api/jobs':
                 if self.headers.get_content_type()!='application/octet-stream':return self.error(415)
                 if any(len(self.headers.get_all(k,[]))>1 for k in
-                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Atlas-Prefit','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse')):
+                       ('X-Studio-Mode','X-Studio-Defer-Ears','X-Studio-Hair-V10','X-Studio-Hair-Style','X-Studio-Hair-Parting','X-Studio-Hair-Color','X-Studio-Hair-Quality','X-Studio-Auto','X-Studio-Skin-Fill','X-Studio-Photo-Preset','X-Studio-Skin-Gradient','X-Studio-Chest','X-Studio-Axilla-Guard','X-Studio-Human-Delight','X-Studio-Photo-Depth','X-Studio-Atlas-Prefit','X-Studio-Hand-Texture','X-Studio-Foot-Texture','X-Studio-Limb-Shape','X-Studio-Limb-Preset','X-Studio-Identity','X-Studio-Ears','X-Studio-Profile','X-Studio-Distance','X-Studio-Head-Pitch','X-Studio-Head-Offset','X-Front-Size','X-Studio-Views','X-Studio-Settings','X-Studio-Source-Job','X-Studio-Reuse',*PHOTO_LAB_HEADERS)):
                     return self.error(400)
                 mode=self.headers.get('X-Studio-Mode','')
                 portrait=mode=='portrait'
@@ -572,6 +578,21 @@ class Handler(BaseHTTPRequestHandler):
                 if (not re.fullmatch(r'0|[1-9][0-9]?|100',identity) or ears not in ('0','1')
                         or (not (combined or portrait) and ('X-Studio-Identity' in self.headers or 'X-Studio-Ears' in self.headers))):
                     return self.error(400,'얼굴 형상 반영률과 귀 설정을 확인해 주세요.')
+                distance=self.headers.get('X-Studio-Distance')
+                if distance is not None:
+                    if not (combined or portrait) or not re.fullmatch(r'[1-9][0-9]{1,3}',distance):
+                        return self.error(400,'촬영 거리는 20~1000cm 사이로 설정해 주세요.')
+                    distance=int(distance)
+                    if not pipe.CAMERA_RANGE[0]<=distance<=pipe.CAMERA_RANGE[1]:
+                        return self.error(400,'촬영 거리는 20~1000cm 사이로 설정해 주세요.')
+                photo_lab={}
+                for header,key in PHOTO_LAB_HEADERS.items():
+                    if header not in self.headers:continue
+                    enabled=self.headers[header]
+                    if (enabled not in ('0','1')
+                            or not (portrait or (mode=='body' and key=='clear_cornea'))):
+                        return self.error(400,'사진 복원 실험 설정을 확인해 주세요.')
+                    photo_lab[key]=enabled=='1'
                 source_job=self.headers.get('X-Studio-Source-Job')
                 reuse_raw=self.headers.get('X-Studio-Reuse')
                 if (source_job is None) != (reuse_raw is None):
@@ -645,7 +666,7 @@ class Handler(BaseHTTPRequestHandler):
                                                         head_pitch=head_pitch,head_offset=head_offset,defer_ears=hold=='1',auto_ears=hold=='auto',
                                                         hair_v10=hair_v10=='1',hair_style=hair_style,hair_parting=hair_parting,hair_color=hair_color,
                                                         hair_quality=hair_quality,hair_build=s.build if hair_v10=='1' else None,
-                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,
+                                                        identity=int(identity),ear_detail=ears=='1',profile_side=profile,chest=chest,distance=distance,
                                                         hand_texture=hand,foot_texture=foot,limb_shape=sculpt=='1',
                                                         limb_build=s.build if preset_id else None,
                                                         axilla_guard=guard=='1',
@@ -653,9 +674,11 @@ class Handler(BaseHTTPRequestHandler):
                                                         human_delight=delight=='1',delight_build=s.build if delight=='1' else None,
                                                         atlas_prefit=prefit=='1',atlas_build=s.build if prefit=='1' else None,
                                                         photo_depth=depth=='1',depth_build=s.build if depth=='1' else None,
-                                                        reuse_job=source_job,reuse_slots=reuse_map or None))
-                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,photo_preset=int(preset),skin_gradient=int(gradient),
-                                                    reuse_job=source_job,reuse_slots=reuse_map or None))
+                                                        reuse_job=source_job,reuse_slots=reuse_map or None,
+                                                        **photo_lab))
+                    return self.reply(202,pipe.create(mode,a,b,auto=auto,skin_fill=fill=='1',chest=chest,distance=distance,photo_preset=int(preset),skin_gradient=int(gradient),
+                                                    reuse_job=source_job,reuse_slots=reuse_map or None,
+                                                    **photo_lab))
                 finally:s.slots.release()
             finish=re.fullmatch(r'/api/finish/([a-f0-9]{32})/(preview|save)',u)
             if finish:

@@ -1,7 +1,7 @@
 """Calibrate head views and bake them onto the fitted body mesh only."""
 from pathlib import Path
 import json, sys
-from runtime import HEAD, head_to_body
+from runtime import HEAD, head_to_body, CAMERA_RANGE
 import cv2
 import numpy as np
 from PIL import Image
@@ -11,25 +11,58 @@ from body_views import ramp
 def progress(p,label):
     print("PROGRESS",p,label,file=sys.__stdout__,flush=True)
 
+def _lens(fit, distance_cm):
+    """Check the initial pinhole fit before reusing it for the native head solve."""
+    try:
+        meta = json.loads((fit/'fit.json').read_text('utf8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(meta, dict):
+        return None
+    meters, angle = meta.get('distance_m'), meta.get('fov_degrees')
+    if (type(meters) not in (float, int) or meters != distance_cm/100 or
+            type(angle) not in (float, int) or not 1 < angle < 120):
+        return None
+    return distance_cm*10., float(angle)
+
+
 def portrait(job):
     folder=job/'head'
     if folder.is_symlink() or folder.resolve().parent!=job:
         raise face.InputError("얼굴 사진 저장 경로를 확인해 주세요.")
-    fit=folder/'fit'
-    face.progress=lambda p,label:progress(3+int(.40*p),label)
-    if not face.cache_valid(folder,fit):
-        with Image.open(folder/'front.png') as photo:
-            face.fit_portrait(folder,photo.convert('RGB'),fit)
-    if not face.cache_valid(folder,fit):
-        raise face.InputError("얼굴 기준점 저장 결과를 확인할 수 없습니다.")
     config=job/'portrait.json'
     opts=json.loads(config.read_text('utf8')) if config.is_file() else {}
+    if not isinstance(opts, dict) or not isinstance(opts.get('portraitLab', {}), dict):
+        raise face.InputError('얼굴 사진의 복원 설정을 확인해 주세요.')
+    lab=opts.get('portraitLab',{})
+    if type(lab.get('cameraDistance', False)) is not bool:
+        raise face.InputError('촬영 거리 보정 설정을 확인해 주세요.')
+    measured=lab.get('cameraDistance') is True
+    distance=opts.get('distance',None if measured else face.CAMERA_CM)
+    if type(distance) is not int or not CAMERA_RANGE[0]<=distance<=CAMERA_RANGE[1]:
+        raise face.InputError('촬영 거리는 20~1000cm 사이로 설정해 주세요.')
+    fit=folder/'fit'
+    face.progress=lambda p,label:progress(3+int(.40*p),label)
+    def cached():
+        if not face.cache_valid(folder, fit, distance, measured=measured):
+            return None
+        return _lens(fit, distance) if measured else ()
+
+    lens = cached()
+    if lens is None:
+        with Image.open(folder/'front.png') as photo:
+            face.fit_portrait(folder,photo.convert('RGB'),fit,distance,measured=measured)
+        lens = cached()
+    if lens is None:
+        raise face.InputError("얼굴 기준점 저장 결과와 촬영 거리를 확인해 주세요.")
     auto = job/'auto.json'
     automatic = (auto.is_file() and
                  json.loads(auto.read_text('utf8')).get('enabled') is True)
     subject = Portrait(folder,fit,opts.get('identity',0),opts.get('earDetail',False),
                        opts.get('profileSide','auto'), automatic=automatic,
                        photo_preset=opts.get('photoPreset',0), skin_gradient=opts.get('skinGradient',0))
+    if measured:
+        subject.camera_distance_mm, subject.initial_fov_deg = lens
     subject.defer_ears = opts.get('deferEars') is True
     subject.head_pitch = opts.get('headPitch', 0)
     subject.head_offset = opts.get('headOffset', 0)
@@ -642,7 +675,10 @@ class Portrait:
             underlay(self,weights,neck,fill)
         attrs=[np.column_stack([xy-.5,neck[ids]]).astype('f')]
         images=[texture]
-        for (image,pt,_),weight in zip(self.cameras,weights.T):
+        for col, ((image,pt,_),weight) in enumerate(zip(self.cameras,weights.T)):
+            if col == 2 and getattr(self, 'attached_neck', None) is not None:
+                from neck_width import nape_samples
+                pt = nape_samples(self, pt, weight)
             images.append(image)
             attrs.append(np.column_stack((pt[ids],weight[ids])).astype('f'))
         from profile_color import append_crown_detail

@@ -10,6 +10,7 @@ from runtime import BODY
 from skull_mask import skull_weights
 from skull_guard import check_band
 from jaw_fair import fair_jaw
+from face_auto import normals, shared_edges, unit
 
 
 def body_basis(mapping, skull, start, mirror, groups):
@@ -86,7 +87,78 @@ def _seat(body, fitted, tri, patch, rim, core):
     return step*min(strength, limit/max(np.linalg.norm(step), 1.e-8))
 
 
-def _bridge(native, body, groups, tri, skull, dtype):
+def _place_head(body, placed, tri, skull, core, band, fixed, dtype):
+    displacement = (placed-body)*skull[:, None]
+    field = fair_jaw(body, displacement, tri, band)
+    result = body.copy()
+    result[core] = placed[core]
+    result[band] += field[band]
+    rounded = (result*.001).astype(dtype).astype(float)*1000.
+    rounded[fixed] = body[fixed]
+    return rounded
+
+
+def _neck_angles(points, faces, a, b, rear):
+    normal = unit(normals(points, faces))
+    cosine = np.einsum('ij,ij->i', normal[a], normal[b])
+    angle = np.degrees(np.arccos(cosine.clip(-1., 1.)))
+    back, front = angle[rear], angle[~rear]
+    return np.array([np.percentile(back, 95), back.max(),
+                     np.percentile(front, 95), front.max()])
+
+
+def _refine_seating(body, result, placed, template, tri, patch, rim,
+                    skull, core, band, fixed, dtype, guard):
+    """Test a small sagittal shift to ease the rear seam without rotating the head."""
+    rear_rim = rim[template[rim, 2] < -.013]
+    if len(rear_rim) < 3:
+        return result, np.zeros(3), guard
+    incident = tri[np.isin(tri, rim).any(1)]
+    n = np.zeros_like(body)
+    area = normals(body, incident)
+    for column in incident.T:
+        np.add.at(n, column, area)
+    # Do not adjust left/right alignment. Fit only vertical and depth movement.
+    n = unit(n[rear_rim])
+    gap = np.einsum('ij,ij->i', n, (result-body)[rear_rim])
+    axes = n[:, 1:]
+    step = np.linalg.solve(axes.T@axes+.05*len(axes)*np.eye(2), -axes.T@gap)
+    size = np.linalg.norm(step)
+    if not np.isfinite(size) or size < .1:
+        return result, np.zeros(3), guard
+    step = np.r_[0., step*min(1., 1.5/size)]
+
+    # Include edges between a moving triangle and the fixed skin.
+    ring = np.unique(tri[patch])
+    local = np.isin(tri, ring).any(1)
+    faces, active = tri[local], patch[local]
+    a, b = shared_edges(faces)
+    near = active[a] | active[b]
+    a, b = a[near], b[near]
+    depth = template[faces, 2].mean(1)
+    rear = (depth[a]+depth[b])*.5 < -.013
+    if not rear.any() or rear.all():
+        return result, np.zeros(3), guard
+    measures = _neck_angles(result, faces, a, b, rear)
+    reference = _neck_angles(body, faces, a, b, rear)
+    if measures[0] <= max(7., reference[0]+1.):
+        return result, np.zeros(3), guard
+    for factor in (1., .5):
+        shift = factor*step
+        trial = _place_head(body, placed+shift, tri, skull, core, band, fixed, dtype)
+        turns = _neck_angles(trial, faces, a, b, rear)
+        if (turns[0] > measures[0]-.2 or turns[1] > measures[1] or
+                turns[2] > measures[2]+.25 or turns[3] > measures[3]+.5):
+            continue
+        checked = check_band(body, trial, tri, patch)
+        if checked is None or checked['minProjectedAreaRatio'] < .9*guard['minProjectedAreaRatio']:
+            continue
+        if check_band(result, trial, tri, patch) is not None:
+            return trial, shift, checked
+    return result, np.zeros(3), guard
+
+
+def _bridge(native, body, groups, tri, skull, dtype, *, template=None):
     """Keep the whole solved cranium rigid. Change only its placement on retry."""
     fixed, core = skull == 0., skull == 1.
     band = ~fixed & ~core
@@ -107,19 +179,20 @@ def _bridge(native, body, groups, tri, skull, dtype):
         seat = _seat(body, skull_fit, tri, patch, rim, core)
         for adjustment in ([seat, np.zeros(3)] if seat.any() else [seat]):
             placed = skull_fit+adjustment
-            displacement = (placed-body)*skull[:, None]
-            field = fair_jaw(body, displacement, tri, band)
-            result = body.copy()
-            result[core] = placed[core]
-            result[band] += field[band]
-            rounded = (result*.001).astype(dtype).astype(float)*1000.
-            rounded[fixed] = body[fixed]
+            rounded = _place_head(body, placed, tri, skull, core, band, fixed, dtype)
             guard = check_band(body, rounded, tri, patch)
             if guard is not None:
+                shift = np.zeros(3)
+                if template is not None:
+                    rounded, shift, guard = _refine_seating(
+                        body, rounded, placed, template, tri, patch, rim, skull,
+                        core, band, fixed, dtype, guard)
+                placed += shift
                 return rounded, dict(applied=True, appliedFraction=1., bandGuard=guard,
                                      scale=float(scale), rotation=rotation.tolist(),
-                                     translationMm=(translation+adjustment).tolist(), rimWeight=ratio,
-                                     seatingMm=adjustment.tolist(),
+                                     translationMm=(translation+adjustment+shift).tolist(), rimWeight=ratio,
+                                     seatingMm=(adjustment+shift).tolist(),
+                                     neckSeatingMm=shift.tolist(),
                                      matchedVertices=int(core.sum()),
                                      maxTransferErrorMm=float(np.linalg.norm(
                                          rounded[core]-placed[core], axis=1).max()))
@@ -166,7 +239,8 @@ def fit_body(head, model, v):
 
     # The body auto pass may export twice. Keep one immutable local solution
     # per input portrait; register it anew on each actual body and posture.
-    key = (head.percent, head.detail, head.profile_side, head.automatic)
+    key = (head.percent, head.detail, head.profile_side, head.automatic,
+           getattr(head, 'camera_distance_mm', None))
     memo = getattr(head, '_native_portrait', None)
     if memo is None or memo[0] != key:
         photo, report, _, auto = solve_portrait(head, head.automatic)
@@ -184,7 +258,7 @@ def fit_body(head, model, v):
         info['nativeAuto'] = dict(auto, enabled=True)
     status['dentalAlignment'] = dental
     status['portraitCenter'] = native[groups['hockey_mask']].astype(float).mean(0).tolist()
-    fitted, quality = _bridge(native.astype(float)*1000., body, groups, tri, skull, v.dtype)
+    fitted, quality = _bridge(native.astype(float)*1000., body, groups, tri, skull, v.dtype, template=template)
     status.update(quality)
     if quality['applied']:
         result[mapping[~pins]] = fitted[~pins]*.001

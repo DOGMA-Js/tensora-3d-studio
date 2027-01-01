@@ -21,16 +21,16 @@ The laws of the Republic of Korea govern this agreement. To the extent the parti
 
 ## Accepting for a pull request
 
-Follow the [contribution policy](CONTRIBUTING.md). The pull request author and each contributor, including co-authors, must post the following statement in a separate comment from their own GitHub account. Use the current head commit after the last change to the pull request.
+Follow the [contribution policy](CONTRIBUTING.md). The posting procedure applies to the pull request author and each contributor, including co-authors. Only the grant recipient’s own comment may be waived under the verified upstream conditions in the contribution policy. Each participant required to accept must post the following statement in a separate comment from their own GitHub account. Use the current head commit after the last change to the pull request.
 
 > I agree to the TENSORA 3D Studio Contributor License Agreement v1.2 for my contributions in this pull request through commit FULL_COMMIT_SHA.
 
-Replace `FULL_COMMIT_SHA` with the exact 40-character head commit ID. Each participant must comment after the PR opens and after the latest update to its source branch. This applies even when the branch returns to a previously accepted commit. Comments in the same second as either event cannot establish order. Wait a second and post a new comment. A withdrawn or edited acceptance must be replaced with a new comment before merge. If an organization owns the rights, obtain authorization before accepting. Do not post private details or signatures.
+Replace `FULL_COMMIT_SHA` with the exact 40-character head commit ID. Each required signer must comment after the PR opens and after the latest update to its source branch. This applies even when the branch returns to a previously accepted commit. Comments in the same second as either event cannot establish order. Wait a second and post a new comment. A withdrawn or edited acceptance must be replaced with a new comment before merge. If an organization owns the rights, obtain authorization before accepting. Do not post private details or signatures.
 
-Before merging, maintainers must check the authors, authority, third-party notices and acceptance for the final contributions. Record the pull request, acceptance comment links, covered commit IDs and agreement version in the pull request. Do not merge uncovered contributions. If the agreement changes, retain the accepted version in the history and obtain fresh consent for new terms.
+Before merging, maintainers must check the authors, authority, third-party notices and acceptance for the final contributions. Record the pull request, required acceptance comment links, any verified recipient exception, covered commit IDs and agreement version in the pull request. Do not merge uncovered contributions. If the agreement changes, retain the accepted version in the history and obtain fresh consent for new terms.
 
 ## 한국어 요약
 
-권리를 부여받는 사람은 DOGMA-Js와 CHIEFLEE라는 이름을 사용하는 동일한 개인 개발자입니다. 기여자는 본인 코드의 저작권을 유지합니다. 프로젝트 관리자는 동의한 기여분을 커뮤니티판과 상업판에 포함하고 다른 조건으로 다시 라이선스할 수 있습니다. PR 작성자와 모든 공동 기여자가 각자 권한을 확인하고 최신 커밋 ID 40자와 위 영문 동의문을 자기 계정으로 남겨야 합니다. 이전 커밋으로 돌아와도 전원이 다시 동의합니다. PR을 열거나 브랜치를 갱신한 시각과 같은 초에 작성한 댓글은 순서를 확인할 수 없으므로 다음 초에 새 댓글을 남겨 주세요. 법적 명의와 주소는 필요한 경우 비공개로 확인합니다. 관리자가 병합 전에 동의 기록과 권한을 검토합니다.
+권리를 부여받는 사람은 DOGMA-Js와 CHIEFLEE라는 이름을 사용하는 동일한 개인 개발자입니다. 기여자는 본인 코드의 저작권을 유지합니다. 프로젝트 관리자는 동의한 기여분을 커뮤니티판과 상업판에 포함하고 다른 조건으로 다시 라이선스할 수 있습니다. PR 작성자와 모든 공동 기여자는 각자 권한을 확인합니다. [기여 안내](CONTRIBUTING.md#한국어-안내)의 원본 저장소 및 본인 확인 조건을 충족하는 경우에만 권리를 받는 사람 자신의 댓글을 면제합니다. 동의 대상자는 최신 커밋 ID 40자와 위 영문 동의문을 자기 계정으로 남겨야 하며 이전 커밋으로 돌아와도 다시 동의합니다. PR을 열거나 브랜치를 갱신한 시각과 같은 초에 작성한 댓글은 순서를 확인할 수 없으므로 다음 초에 새 댓글을 남겨 주세요. 법적 명의와 주소는 필요한 경우 비공개로 확인합니다. 관리자가 병합 전에 동의 기록과 권한을 검토합니다.
 
 준거법은 대한민국 법률입니다. 유효한 서면 합의가 가능한 범위에서만 서울중앙지방법원을 제1심 전속관할로 합니다. 강행법규와 소비자 보호, 법정 관할에 따른 권리는 유지됩니다. 영문 계약이 기준입니다.

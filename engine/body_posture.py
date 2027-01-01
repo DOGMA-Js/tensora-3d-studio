@@ -40,7 +40,36 @@ def support(mapping):
     return u*u*(3.-2.*u)
 
 
-def observe(model, vertices, photos):
+def _profile_offsets(model, vertices, photos, edges, levels, height, native, offset):
+    """Estimate apparent head offset caused by the two body cameras alone.
+
+    Fit on the torso and limbs, then reproject the unaltered model at the
+    actual sample rows. Distances here use 1,000 units per standing height.
+    The measured portrait distance never enters either body camera.
+    """
+    from body_camera import calibrate, frame
+    cameras, records = calibrate(model, vertices, {i: photos[i] for i in (0, 2, 6)})
+    pos = frame(vertices)
+    adjustments, report = {}, {}
+    for slot, sign in ((2, -1.), (6, 1.)):
+        photo, cam, fit = photos[slot], cameras.get(slot), records[str(slot)]
+        entry = report[str(slot)] = dict(method=fit.get('method', 'unavailable'),
+            fovDeg=fit.get('fovDeg'), heldBefore=fit.get('heldBefore'), heldAfter=fit.get('heldAfter'))
+        if cam is None or not fit['applied']:
+            continue
+        projected, _ = _section(cam.project(pos), edges, photo.iy(levels).astype(float))
+        if not np.isfinite(projected).all():
+            continue
+        apparent = offset((projected-photo.cx)*sign*height/(1000.*photo.step))
+        delta = native-apparent
+        # Large corrections can be caused by an occluding arm, hair or crop.
+        if abs(delta) <= .004*height:
+            adjustments[slot] = float(delta)
+            entry['offsetMm'] = float(delta)
+    return adjustments, report
+
+
+def observe(model, vertices, photos, *, calibrate=False):
     """Compare head relative to the upper torso. Cancel framing and lateral offset."""
     if not all(slot in photos for slot in (2,6)):
         return dict(applied=False, shiftMm=0., reason='need-paired-body-profiles')
@@ -72,9 +101,21 @@ def observe(model, vertices, photos):
                 np.ptp(mm[upper].mean(1))>.038*height):
             return dict(applied=False,shiftMm=0.,reason='unstable-body-outline')
         measured[str(slot)] = offset(mm)
+    extra = {}
+    if calibrate and 0 in photos:
+        shifts, cameras = _profile_offsets(model, vertices, photos, edges, levels, height, native, offset)
+        extra = dict(bodyCameras=cameras, rawObservedMm=measured, cameraAdjusted=False)
+        # Never let a single uncertain view override the paired observation.
+        if len(shifts) == 2:
+            trial = {str(i): measured[str(i)]+shifts[i] for i in (2,6)}
+            spread = np.ptp(list(measured.values()))
+            if (spread <= .014*height and max(measured.values()) < native-2.
+                    and np.ptp(list(trial.values())) <= spread):
+                measured = trial
+                extra['cameraAdjusted'] = True
     targets = np.array(list(measured.values()))
     info = dict(applied=False, shiftMm=0., reference='body-02-06', beforeMm=native,
-                observedMm=measured, afterMm=native)
+                observedMm=measured, afterMm=native,**extra)
     if np.ptp(targets)>.014*height or targets.max()>=native-2.:
         return dict(info,reason='no-consistent-forward-excess')
     # Both images must support the direction and magnitude. Limit the shift
@@ -115,6 +156,11 @@ def manual_pose(model, vertices, mapping, pitch, offset):
     """
     if type(pitch) is not int or type(offset) is not int or not (-6 <= pitch <= 8 and -15 <= offset <= 15):
         raise ValueError('머리 숙임 각도 또는 앞뒤 위치가 허용 범위를 벗어났습니다.')
+    return _joint_pose(model, vertices, mapping, pitch, offset)
+
+
+def _joint_pose(model, vertices, mapping, pitch, offset):
+    """Shared deformation for manual input and fractional automatic pitch."""
     report = dict(requestedPitchDeg=pitch, requestedOffsetMm=offset, applied=False,
                   pitchDeg=0., offsetMm=0., fraction=0.)
     if not pitch and not offset:
@@ -143,3 +189,66 @@ def manual_pose(model, vertices, mapping, pitch, offset):
                                offsetMm=offset*fraction, pivotMm=pivot.tolist(),
                                fraction=fraction, surfaceGuard=guard)
     return vertices, dict(report, reason='posture-surface-guard')
+
+
+def fair_nape(vertices, head, *, reseated=False):
+    """Ease a crease in the posed neck after the skull and shoulders are fixed.
+
+    Only the upper posterior part of the existing posture falloff is free.
+    Use the original v4 Head frame for selection, never the posed model's Z.
+    """
+    from face_auto import shared_edges, normals, unit, dot
+    from jaw_fair import fair_jaw
+
+    template, groups, tri, _ = head.surface
+    alpha = support(head.mapping)
+    free = ((alpha > 2./3.) & (alpha < 1.) & (template[:, 2] < -.013)
+            & groups['skin_exterior'] & ~groups['ears'])
+    patch = free[tri].any(1)
+    if not patch.any():
+        return vertices, dict(applied=False, reason='no-nape-band')
+    # Measure all adjacent facets, including the joins to stationary skin.
+    ring = np.zeros(len(template), bool)
+    ring[tri[patch]] = True
+    local = tri[ring[tri].any(1)]
+    a, b = shared_edges(local)
+    touching = free[local].any(1)
+    near = touching[a] | touching[b]
+    a, b = a[near], b[near]
+
+    def bends(points):
+        n = unit(normals(points, local))
+        turns = np.degrees(np.arccos(np.clip(dot(n[a], n[b]), -1., 1.)))
+        return float(np.percentile(turns, 95)), float(turns.max())
+
+    source = vertices[head.mapping].astype(float)*1000.
+    before, peak = bends(source)
+    report = dict(applied=False, beforeP95Deg=before, beforePeakDeg=peak)
+    # The unbridged v4 bodies stay below 5 degrees at the 95th percentile.
+    # A corrective rigid placement may have moved the same ridge just below
+    # the trigger. Check the remaining bend against the clean-body range.
+    if before <= (5. if reseated else 6.):
+        return vertices, dict(report, reason='within-margin')
+    # Minimize jumps of the actual surface tangent. The bridge has already
+    # regularized displacement, which alone does not prevent a visible ridge.
+    target = fair_jaw(source, source, tri, free)
+    delta = target[free] - source[free]
+    limit = np.linalg.norm(delta, axis=1).max()
+    if not np.isfinite(limit) or limit <= 1.e-6:
+        return vertices, dict(report, reason='no-safe-improvement')
+    trial = source.copy()
+    trial[free] += delta * min(1., 2.5/limit)
+    ids = head.mapping[free]
+    result = vertices.copy()
+    result[ids] = trial[free]*.001
+    final = result[head.mapping].astype(float)*1000.
+    after, top = bends(final)
+    if after >= before or top > peak:
+        return vertices, dict(report, reason='no-safe-improvement')
+    guard = check_band(source, final, tri, patch)
+    if guard is None:
+        return vertices, dict(report, reason='nape-surface-guard')
+    distance = np.linalg.norm(final[free]-source[free], axis=1)
+    return result, dict(report, applied=True, afterP95Deg=after, afterPeakDeg=top,
+                        maxShiftMm=float(distance.max()), moved=int((distance > 0.).sum()),
+                        surfaceGuard=guard)
