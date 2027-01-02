@@ -68,7 +68,7 @@ const fields = {
 
 // Each page is bound to the same live PR and head. Check for gaps or repeats
 // rather than silently accepting a partial page during concurrent changes.
-export async function inspect(graphql, sha, readActivity) {
+async function inspectRevision(graphql, sha, readActivity) {
   let author, snapshot, branch, openedAt
   async function currentRevision() {
     return revision(await readActivity(branch.repository, branch.ref), branch.ref, sha)
@@ -138,7 +138,12 @@ export async function inspect(graphql, sha, readActivity) {
   const after = await currentRevision()
   requireEvidence(before.id === after.id && before.at === after.at && before.actor === after.actor,
     'Branch changed during verification')
-  return verify(sha, author, commits, comments, openedAt, after.at, { ...branch.source, actor: after.actor })
+  const missing = verify(sha, author, commits, comments, openedAt, after.at, { ...branch.source, actor: after.actor })
+  return { missing, branch }
+}
+
+export async function inspect(graphql, sha, readActivity) {
+  return (await inspectRevision(graphql, sha, readActivity)).missing
 }
 
 export async function run(env = process.env, request = fetch) {
@@ -170,17 +175,34 @@ export async function run(env = process.env, request = fetch) {
     requireEvidence(res.ok)
     return res.json()
   }
+  let sourceStatus
   let state = 'error', description = 'Insufficient or changed evidence. Check identities, branch activity and API access.'
   try {
-    const missing = await inspect(graphql, HEAD_SHA, readActivity)
+    const { missing, branch } = await inspectRevision(graphql, HEAD_SHA, readActivity)
+    // Use the same stable, unique PR and verified live revision as the CLA check.
+    // A fork named develop must never qualify. Other targets cannot grant this status.
+    if (branch.source.base === 'main') {
+      const allowed = branch.source.project === projectId && branch.source.headProject === projectId
+        && branch.repository.toLowerCase() === GITHUB_REPOSITORY.toLowerCase()
+        && branch.ref === 'refs/heads/develop'
+      sourceStatus = {
+        context: 'Release / develop',
+        state: allowed ? 'success' : 'failure',
+        description: allowed ? 'Verified the upstream develop revision.' : 'Open a PR from this repository’s develop branch to main.',
+      }
+    }
     state = missing ? 'failure' : 'success'
     description = missing ? `Missing ${missing} current CLA acceptance(s). See CONTRIBUTING.md.` : 'CLA v1.2 requirements met for this head.'
   } catch {
     // Never print GitHub responses, commit messages, comment bodies or author details.
   }
-  await post(`repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}`, {
+  // Publish the source verdict before releasing the pending CLA status.
+  const endpoint = 'repos/' + GITHUB_REPOSITORY + '/statuses/' + HEAD_SHA
+  if (sourceStatus) await post(endpoint, sourceStatus)
+  await post(endpoint, {
     context, state, description,
     target_url: `https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`,
   })
+  if (state === 'success' && sourceStatus?.state === 'failure') return sourceStatus
   return { state, description }
 }
