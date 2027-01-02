@@ -79,11 +79,12 @@ function fixture(modify = () => {}) {
 const recipient = 'U_kgDOE1H3ZQ', project = 'R_kgDOWeXYlg'
 const ownerActivity = async () => [{ ...change, activity_type: 'branch_creation', actor: { node_id: recipient } }]
 
-function ownerFixture({ owner = recipient, openerId = recipient, base = 'main', target = project,
+function ownerFixture({ owner = recipient, openerId = recipient, base = 'main', target = project, ref = 'change/one',
   source = project, changes = [commit(head, recipient)], replies = [] } = {}) {
   const read = fixture((kind, pr, page) => {
     pr.author = { id: openerId }
     pr.baseRefName = base
+    pr.headRefName = ref
     pr.headRepository = { id: source, nameWithOwner: 'DOGMA-Js/tensora-3d-studio' }
     if (kind === 'open') return
     page.nodes = kind === 'commits' ? changes : replies
@@ -266,3 +267,53 @@ test('public fork lookup is scoped to its source without forwarding the base tok
   assert.equal(checks, 2)
   assert.equal(result.state, 'success')
 })
+
+for (const [label, options, expected] of [
+  ['verified develop', {}, 'success'],
+  ['dev', { ref: 'dev' }, 'failure'],
+  ['release branch', { ref: 'release/next' }, 'failure'],
+  ['case mismatch', { ref: 'Develop' }, 'failure'],
+  ['fork named develop', { source: 'fork' }, 'failure'],
+  ['another target', { base: 'develop' }, null],
+  ['changed SHA', { changed: true }, null],
+  ['shared SHA', { duplicate: true }, null],
+  ['unavailable status API', { rejectStatus: true }, 'success'],
+]) {
+  test('main source policy: ' + label, async () => {
+    const ref = options.ref ?? 'develop'
+    const read = ownerFixture({ ref, ...options })
+    const writes = []
+    const env = { GH_TOKEN: 'fake-test', GITHUB_REPOSITORY: 'DOGMA-Js/tensora-3d-studio',
+      GITHUB_RUN_ID: '10', PR_NUMBER: '1', HEAD_SHA: head }
+    const publish = () => run(env, async (url, init) => {
+      if (init.method === 'GET') return { ok: true, json: async () => [
+        { ...change, ref: 'refs/heads/' + ref, after: options.changed ? old : head, actor: { node_id: recipient } },
+      ] }
+      const body = JSON.parse(init.body)
+      if (url === 'https://api.github.com/graphql') {
+        const data = await read(body.query, body.variables.after)
+        const open = data.repository.pullRequests
+        if (open && options.duplicate) {
+          open.nodes.push({ number: 2, headRefOid: head })
+          open.totalCount++
+        }
+        return { ok: true, json: async () => ({ data }) }
+      }
+      assert.equal(url, 'https://api.github.com/repos/DOGMA-Js/tensora-3d-studio/statuses/' + head)
+      writes.push(body)
+      return { ok: !options.rejectStatus, json: async () => ({}) }
+    })
+    if (options.rejectStatus) {
+      await assert.rejects(publish, /Incomplete GitHub evidence/)
+      assert.deepEqual(writes.map(x => x.context), ['Release / develop'])
+      return
+    }
+    const result = await publish()
+    assert.equal(writes.at(-1).context, 'CLA / consent')
+    const checks = writes.filter(x => x.context === 'Release / develop')
+    assert.deepEqual(checks.map(x => x.state), expected ? [expected] : [])
+    if (expected === 'success') assert.equal(result.state, 'success')
+    if (expected === 'failure') assert.equal(result.state, 'failure')
+    if (options.duplicate || options.changed) assert.equal(writes.at(-1).state, 'error')
+  })
+}
