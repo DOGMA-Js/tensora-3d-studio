@@ -1,6 +1,6 @@
 # TENSORA 3D Studio 1.2.0 by CHIEFLEE
 
-**[릴리즈 로그](https://dogma-js-tensora-3d-studio.static.hf.space/release-log/index.html?lang=ko)** · [프로그램 ZIP 다운로드](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [사용설명서](#사용설명서) · [Windows 설치](#설치) · [English](README.md)
+**[릴리즈 로그](https://dogma-js-tensora-3d-studio.static.hf.space/release-log/index.html?lang=ko)** · **[Windows용 1.2.0 다운로드](https://github.com/DOGMA-Js/tensora-3d-studio/releases/download/v1.2.0/TENSORA-3D-Studio-1.2.0.zip)** · [소스 ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [사용설명서](#사용설명서) · [Windows 설치](#설치) · [English](README.md)
 
 [Google GNM](https://github.com/google/GNM)을 활용해 사진으로 고해상도 3D 메시를 만들고 리깅과 표정을 조정하는 로컬 도구입니다. CHIEFLEE가 독립적으로 개발했으며 Google의 공식 제품이 아닙니다.
 
