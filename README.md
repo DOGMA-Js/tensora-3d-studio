@@ -1,6 +1,6 @@
 # TENSORA 3D Studio 1.2.0 by CHIEFLEE
 
-**[Release log](https://dogma-js-tensora-3d-studio.static.hf.space/release-log/index.html?lang=en)** · [Download Studio ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [User guide](#user-guide) · [Windows setup](#setup) · [한국어](README.ko.md)
+**[Release log](https://dogma-js-tensora-3d-studio.static.hf.space/release-log/index.html?lang=en)** · **[Download 1.2.0 for Windows](https://github.com/DOGMA-Js/tensora-3d-studio/releases/download/v1.2.0/TENSORA-3D-Studio-1.2.0.zip)** · [Source ZIP](https://github.com/DOGMA-Js/tensora-3d-studio/archive/refs/heads/main.zip) · [User guide](#user-guide) · [Windows setup](#setup) · [한국어](README.ko.md)
 
 Create high-resolution 3D meshes from photos, pose the skeleton and animate facial expressions with [Google GNM](https://github.com/google/GNM). This independent project by CHIEFLEE is not affiliated with or endorsed by Google.
 
